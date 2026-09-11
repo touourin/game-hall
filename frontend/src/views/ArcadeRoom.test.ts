@@ -748,7 +748,7 @@ describe('ArcadeRoom', () => {
 
     await wrapper.get('.dissolve-room-trigger').trigger('click')
     expect(document.body.querySelector('.dissolve-room-modal')?.textContent).toContain(
-      '所有等待中的玩家都会返回大厅',
+      '所有等待中的玩家都会返回游戏入口',
     )
     expect(dissolveRoom).not.toHaveBeenCalled()
 

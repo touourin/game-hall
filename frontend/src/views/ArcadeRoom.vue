@@ -39,7 +39,10 @@ import {
 import { gameRegistration } from '../game-platform/registry'
 import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 
-const props = defineProps<{ snapshot: ArcadeSnapshot }>()
+const props = withDefaults(defineProps<{
+  snapshot: ArcadeSnapshot
+  backLabel?: string
+}>(), { backLabel: '返回游戏入口' })
 const emit = defineEmits<{ settings: []; back: [] }>()
 const arcade = useArcadeStore()
 const registration = computed(() => gameRegistration(props.snapshot.gameKey))
@@ -171,7 +174,7 @@ function openSharedChat() {
       :title="roomHeaderTitle"
     >
       <template #navigation>
-        <BackNavigationButton :label="isSpectating ? '返回大厅（结束观战）' : '返回大厅（保留座位）'" @click="emit('back')" />
+        <BackNavigationButton :label="`${backLabel}（${isSpectating ? '结束观战' : '保留座位'}）`" @click="emit('back')" />
       </template>
       <template v-if="moduleHeaderDetails" #details>
         <component :is="moduleHeaderDetails" :snapshot="snapshot" />

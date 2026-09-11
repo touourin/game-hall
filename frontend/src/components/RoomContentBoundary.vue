@@ -16,7 +16,7 @@ watch(() => props.roomKey, retry)
 
 <template>
   <section v-if="failed" class="surface room-content-error" role="alert">
-    <p>房间画面加载失败，你的座位仍然保留。可以重试，或使用上方入口返回大厅、退出房间。</p>
+    <p>房间画面加载失败，你的座位仍然保留。可以重试，或使用上方按钮返回游戏入口、退出房间。</p>
     <UiButton @click="retry">重新加载画面</UiButton>
   </section>
   <slot v-else :key="attempt" />

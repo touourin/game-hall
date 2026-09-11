@@ -3,12 +3,13 @@ import type { GameCatalogItem } from '../types/arcade'
 import BackNavigationButton from './BackNavigationButton.vue'
 import GameCardArtwork from './GameCardArtwork.vue'
 
-defineProps<{
+withDefaults(defineProps<{
   gameKey: GameCatalogItem['key']
   eyebrow: string
   title: string
   description: string
-}>()
+  backLabel?: string
+}>(), { backLabel: '返回游戏分类' })
 
 defineEmits<{
   back: []
@@ -17,7 +18,7 @@ defineEmits<{
 
 <template>
   <header class="game-home-header surface">
-    <BackNavigationButton label="返回游戏大厅" @click="$emit('back')" />
+    <BackNavigationButton :label="backLabel" @click="$emit('back')" />
     <div class="game-home-art">
       <GameCardArtwork :game-key="gameKey" />
     </div>

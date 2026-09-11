@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ArrowLeft, Compass, Layers3, PackageOpen, Radio } from '@lucide/vue'
+import { computed } from 'vue'
+import { Compass, Layers3, PackageOpen, Radio } from '@lucide/vue'
 import type { GameCatalogEntry } from '../gameCatalog'
 import {
   buildGameCategories,
@@ -9,6 +9,7 @@ import {
 } from '../gameCategories'
 import GameCategoryCard from './GameCategoryCard.vue'
 import GameLibraryCard from './GameLibraryCard.vue'
+import BackNavigationButton from './BackNavigationButton.vue'
 
 const props = defineProps<{
   games: readonly GameCatalogEntry[]
@@ -19,7 +20,7 @@ const emit = defineEmits<{
   select: [game: GameCatalogEntry]
 }>()
 
-const activeCategoryId = ref<GameCategoryId | null>(null)
+const activeCategoryId = defineModel<GameCategoryId | null>('categoryId', { default: null })
 const categories = computed(() => buildGameCategories(props.games))
 const activeCategory = computed(() => (
   categories.value.find((category) => category.id === activeCategoryId.value) ?? null
@@ -43,76 +44,70 @@ function showCategory(category: GameCategory) {
 function showOverview() {
   activeCategoryId.value = null
 }
-
-defineExpose({ showOverview })
 </script>
 
 <template>
   <section class="game-category-browser" aria-live="polite">
-    <Transition name="category-view" mode="out-in">
-      <div v-if="!activeCategory" key="overview" class="category-overview-view">
-        <header class="category-browser-header">
-          <span class="category-heading-symbol"><Compass :size="24" /></span>
-          <span class="category-heading-copy">
-            <small>游戏分类 · GAME CATEGORIES</small>
-            <strong>选择游戏分类</strong>
-            <em>先选择玩法方向，再进入具体游戏</em>
-          </span>
-          <span class="category-heading-status">
-            <b><Layers3 :size="14" />{{ categories.length }} 类</b>
-            <em>{{ games.length }} 款游戏</em>
-            <small v-if="totalRoomCount"><Radio :size="13" />{{ totalRoomCount }} 个房间</small>
-          </span>
-        </header>
+    <div v-if="!activeCategory" key="overview" class="category-overview-view">
+      <header class="category-browser-header">
+        <span class="category-heading-symbol"><Compass :size="24" /></span>
+        <span class="category-heading-copy">
+          <small>游戏分类 · GAME CATEGORIES</small>
+          <strong>选择游戏分类</strong>
+          <em>先选择玩法方向，再进入具体游戏</em>
+        </span>
+        <span class="category-heading-status">
+          <b><Layers3 :size="14" />{{ categories.length }} 类</b>
+          <em>{{ games.length }} 款游戏</em>
+          <small v-if="totalRoomCount"><Radio :size="13" />{{ totalRoomCount }} 个房间</small>
+        </span>
+      </header>
 
-        <div class="category-card-grid" aria-label="选择游戏分类">
-          <GameCategoryCard
-            v-for="category in categories"
-            :key="category.id"
-            :category="category"
-            :room-count="categoryRoomCount(category)"
-            @select="showCategory(category)"
-          />
-        </div>
+      <div class="category-card-grid" aria-label="选择游戏分类">
+        <GameCategoryCard
+          v-for="category in categories"
+          :key="category.id"
+          :category="category"
+          :room-count="categoryRoomCount(category)"
+          @select="showCategory(category)"
+        />
+      </div>
+    </div>
+
+    <div v-else key="detail" class="category-detail-view">
+      <header class="category-detail-header surface">
+        <BackNavigationButton label="返回游戏分类" @click="showOverview" />
+        <span>
+          <small>{{ activeCategory.eyebrow }} · {{ activeCategory.kind === 'community' ? 'COMMUNITY' : 'CATEGORY' }}</small>
+          <strong>{{ activeCategory.name }}</strong>
+          <em>{{ activeCategory.description }}</em>
+        </span>
+        <aside>
+          <b>{{ activeCategory.games.length }} 款游戏</b>
+          <em v-if="categoryRoomCount(activeCategory)">
+            {{ categoryRoomCount(activeCategory) }} 个实时房间
+          </em>
+          <em v-else>选择一款开始</em>
+        </aside>
+      </header>
+
+      <div v-if="activeCategory.games.length" class="category-game-grid" :aria-label="`${activeCategory.name}游戏`">
+        <GameLibraryCard
+          v-for="(game, index) in activeCategory.games"
+          :key="game.key"
+          :game="game"
+          :index="index"
+          :room-count="roomCounts[game.key]"
+          @select="emit('select', game)"
+        />
       </div>
 
-      <div v-else key="detail" class="category-detail-view">
-        <header class="category-detail-header surface">
-          <button type="button" data-ui-interaction="choice" aria-label="返回游戏分类" @click="showOverview">
-            <ArrowLeft :size="20" />
-          </button>
-          <span>
-            <small>{{ activeCategory.eyebrow }} · {{ activeCategory.kind === 'community' ? 'COMMUNITY' : 'CATEGORY' }}</small>
-            <strong>{{ activeCategory.name }}</strong>
-            <em>{{ activeCategory.description }}</em>
-          </span>
-          <aside>
-            <b>{{ activeCategory.games.length }} 款游戏</b>
-            <em v-if="categoryRoomCount(activeCategory)">
-              {{ categoryRoomCount(activeCategory) }} 个实时房间
-            </em>
-            <em v-else>选择一款开始</em>
-          </aside>
-        </header>
-
-        <div v-if="activeCategory.games.length" class="category-game-grid" :aria-label="`${activeCategory.name}游戏`">
-          <GameLibraryCard
-            v-for="(game, index) in activeCategory.games"
-            :key="game.key"
-            :game="game"
-            :index="index"
-            :room-count="roomCounts[game.key]"
-            @select="emit('select', game)"
-          />
-        </div>
-
-        <div v-else class="category-empty-state" role="status">
-          <PackageOpen :size="31" />
-          <strong>社区作品正在准备中</strong>
-          <span>新的社区游戏通过校验后，会自动出现在这里。</span>
-        </div>
+      <div v-else class="category-empty-state" role="status">
+        <PackageOpen :size="31" />
+        <strong>社区作品正在准备中</strong>
+        <span>新的社区游戏通过校验后，会自动出现在这里。</span>
       </div>
-    </Transition>
+    </div>
   </section>
 </template>
 
@@ -231,19 +226,9 @@ defineExpose({ showOverview })
   pointer-events: none;
 }
 
-.category-detail-header > button {
+.category-detail-header > :deep(.back-navigation-button) {
   position: relative;
   z-index: 1;
-  width: 42px;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--text-soft);
-  background: var(--control-surface), var(--surface-inset);
-  box-shadow: var(--shadow-contact), inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 46%, transparent);
-  cursor: pointer;
 }
 
 .category-detail-header > span {
@@ -298,14 +283,6 @@ defineExpose({ showOverview })
 .category-empty-state > strong { color: var(--text); font-size: 15px; }
 .category-empty-state > span { font-size: 10px; }
 
-.category-view-enter-active,
-.category-view-leave-active {
-  transition: opacity .2s ease, transform .2s ease;
-}
-
-.category-view-enter-from { opacity: 0; transform: translateX(10px); }
-.category-view-leave-to { opacity: 0; transform: translateX(-8px); }
-
 @media (max-width: 1180px) {
   .category-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .category-game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -337,7 +314,6 @@ defineExpose({ showOverview })
     padding: 12px;
   }
 
-  .category-detail-header > button { width: 38px; }
   .category-detail-header strong { font-size: 25px; }
   .category-detail-header > span > em,
   .category-detail-header aside { display: none; }
@@ -346,10 +322,5 @@ defineExpose({ showOverview })
 
 @media (max-width: 380px) {
   .category-game-grid { grid-template-columns: 1fr; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .category-view-enter-active,
-  .category-view-leave-active { transition: none; }
 }
 </style>

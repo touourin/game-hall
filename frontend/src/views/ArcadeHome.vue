@@ -21,7 +21,8 @@ const props = withDefaults(defineProps<{
   game: GameCatalogItem
   account: AccountProfile
   invitedRoom?: string
-}>(), { invitedRoom: '' })
+  backLabel?: string
+}>(), { invitedRoom: '', backLabel: '返回游戏分类' })
 const emit = defineEmits<{
   back: []
   settings: []
@@ -103,6 +104,7 @@ async function submit() {
       :eyebrow="game.players"
       :title="game.name"
       :description="game.description"
+      :back-label="backLabel"
       @back="$emit('back')"
     >
       <template #actions>
@@ -116,7 +118,7 @@ async function submit() {
     <section v-if="arcade.entryState === 'loading' || arcade.entryState === 'error'" class="surface room-entry-status" role="status">
       <p>{{ arcade.entryState === 'loading' ? '正在加载房间…' : arcade.entryError }}</p>
       <button v-if="arcade.entryState === 'error' && arcade.activeRoomCode" type="button" :disabled="!arcade.canEnter" @click="emit('resumeRoom')">重试进入</button>
-      <button type="button" @click="emit('back')">返回大厅</button>
+      <button type="button" @click="emit('back')">{{ backLabel }}</button>
     </section>
 
     <MultiplayerMatchLauncher

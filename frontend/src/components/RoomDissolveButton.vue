@@ -40,7 +40,7 @@ function confirmDissolve() {
   <ConfirmModal
     v-if="showConfirmation"
     title="解散这个房间？"
-    description="所有等待中的玩家都会返回大厅。"
+    description="所有等待中的玩家都会返回游戏入口。"
     confirm-label="确认解散"
     close-label="取消解散"
     panel-class="dissolve-room-modal"

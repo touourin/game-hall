@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { WifiOff, X } from '@lucide/vue'
 import {
@@ -39,8 +39,7 @@ import {
   socket,
 } from './socket'
 import { useArcadeStore } from './stores/arcade'
-import { gameCatalogItem } from './gameCatalog'
-import type { ArcadeGameKey, GameCatalogItem } from './types/arcade'
+import { useArcadeNavigation } from './composables/useArcadeNavigation'
 import AccountGate from './views/AccountGate.vue'
 import ArcadeHome from './views/ArcadeHome.vue'
 import SettingsModal from './components/SettingsModal.vue'
@@ -71,77 +70,18 @@ const emailRequestedFor = ref('')
 const passwordResetState = ref<'idle' | 'code-sent' | 'complete'>('idle')
 const passwordResetError = ref<string | null>(null)
 const passwordResetMessage = ref<string | null>(null)
-const selectedGame = computed(() => gameCatalogItem(route.params.gameKey))
-const invitedRoomCode = computed(() => (
-  route.name === 'room' && typeof route.params.roomCode === 'string'
-    ? route.params.roomCode
-    : ''
-))
-const routedRoomSnapshot = computed(() => {
-  if (route.name !== 'room' || !arcade.snapshot || !selectedGame.value) return null
-  return arcade.snapshot.gameKey === selectedGame.value.key &&
-    arcade.snapshot.roomCode === invitedRoomCode.value
-    ? arcade.snapshot
-    : null
-})
-
-function openGame(game: GameCatalogItem) {
-  void router.push({ name: 'game', params: { gameKey: game.key } })
-}
-
-function openHall() {
-  void router.push({ name: 'hall' })
-}
-
-function openRoom(payload: { gameKey: ArcadeGameKey; roomCode: string }) {
-  void router.push({
-    name: 'room',
-    params: { gameKey: payload.gameKey, roomCode: payload.roomCode },
-  })
-}
-
-async function resumeRoom() {
-  const gameKey = arcade.activeGame
-  const roomCode = arcade.activeRoomCode
-  if (!gameKey || !roomCode) return
-  if (await arcade.returnToRoom() && arcade.snapshot) {
-    openRoom({ gameKey: arcade.snapshot.gameKey, roomCode: arcade.snapshot.roomCode })
-  }
-}
-
-// Room notifications update data only. Navigation follows the user's route.
-watch(
-  () => [
-    route.name,
-    route.params.gameKey,
-    route.params.roomCode,
-    arcade.connected,
-    arcade.membershipStatus,
-    arcade.activeRoomCode,
-    arcade.entryState,
-  ] as const,
-  () => {
-    if (route.name !== 'room') return
-    if (!arcade.connected || arcade.membershipStatus !== 'ready') return
-    if (selectedGame.value && !routedRoomSnapshot.value) {
-      void arcade.restoreRoute(selectedGame.value.key, invitedRoomCode.value)
-    }
-  },
-)
-watch(() => route.fullPath, (_next, previous) => {
-  arcade.clearEntryError()
-  if (!previous || routedRoomSnapshot.value) return
-  const leftRoomRoute = router.resolve(previous).name === 'room'
-  const cancelledEntry = arcade.entryState === 'loading' && (leftRoomRoute || route.name === 'hall')
-  if (arcade.snapshot || cancelledEntry) {
-    void arcade.detachRoom()
-  }
-})
-watch(() => arcade.closedRoomCode, (code) => {
-  if (code && route.name === 'room' && invitedRoomCode.value === code) {
-    void router.replace({ name: 'game', params: { gameKey: route.params.gameKey } })
-  }
-})
+const {
+  selectedGame,
+  selectedCategory,
+  invitedRoomCode,
+  routedRoomSnapshot,
+  backLabel,
+  goToParent,
+  openCategory,
+  openGame,
+  openRoom,
+  resumeRoom,
+} = useArcadeNavigation()
 
 document.title = '本体大厅'
 
@@ -625,8 +565,10 @@ onMounted(async () => {
     <RouterView v-slot="{ Component }">
       <component
         :is="Component"
-        v-if="route.name === 'hall'"
+        v-if="route.name === 'hall' || route.name === 'category'"
         :account="account"
+        :category-id="selectedCategory?.id ?? null"
+        @update:category-id="openCategory"
         @logout="logout"
         @settings="openSettings"
         @select="openGame"
@@ -638,7 +580,8 @@ onMounted(async () => {
         v-else-if="route.name === 'game' && selectedGame"
         :account="account"
         :game="selectedGame"
-        @back="openHall"
+        :back-label="backLabel"
+        @back="goToParent"
         @settings="openSettings"
         @room-entered="openRoom"
         @resume-room="resumeRoom"
@@ -647,15 +590,17 @@ onMounted(async () => {
         :is="Component"
         v-else-if="routedRoomSnapshot"
         :snapshot="routedRoomSnapshot"
+        :back-label="backLabel"
         @settings="openSettings"
-        @back="openHall"
+        @back="goToParent"
       />
       <ArcadeHome
         v-else-if="route.name === 'room' && selectedGame"
         :account="account"
         :game="selectedGame"
         :invited-room="invitedRoomCode"
-        @back="openHall"
+        :back-label="backLabel"
+        @back="goToParent"
         @settings="openSettings"
         @room-entered="openRoom"
         @resume-room="resumeRoom"

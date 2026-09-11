@@ -15,6 +15,7 @@ import {
 } from '@lucide/vue'
 import type { AccountProfile } from '../account'
 import { GAME_CATALOG, gameCatalogItem } from '../gameCatalog'
+import type { GameCategoryId } from '../gameCategories'
 import type { ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
 import { useArcadeStore } from '../stores/arcade'
 import AvatarImage from '../components/AvatarImage.vue'
@@ -39,9 +40,9 @@ const emit = defineEmits<{
 }>()
 
 const arcade = useArcadeStore()
+const categoryId = defineModel<GameCategoryId | null>('categoryId', { default: null })
 const showStats = ref(false)
 const gamesSection = ref<HTMLElement | null>(null)
-const categoryBrowser = ref<InstanceType<typeof GameCategoryBrowser> | null>(null)
 const roomsSection = ref<HTMLElement | null>(null)
 
 const games = GAME_CATALOG
@@ -113,8 +114,8 @@ function scrollTo(section: HTMLElement | null) {
 }
 
 function openGameCategories() {
-  categoryBrowser.value?.showOverview()
-  scrollTo(gamesSection.value)
+  if (categoryId.value) categoryId.value = null
+  else scrollTo(gamesSection.value)
 }
 </script>
 
@@ -220,9 +221,9 @@ function openGameCategories() {
         </div>
       </section>
 
-      <section ref="gamesSection" class="hall-game-categories" aria-label="游戏分类">
+      <section id="game-categories" ref="gamesSection" class="hall-game-categories" aria-label="游戏分类">
         <GameCategoryBrowser
-          ref="categoryBrowser"
+          v-model:category-id="categoryId"
           :games="games"
           :room-counts="roomCountByGame"
           @select="emit('select', $event)"
