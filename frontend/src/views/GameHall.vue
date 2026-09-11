@@ -20,6 +20,7 @@ import { useArcadeStore } from '../stores/arcade'
 import AvatarImage from '../components/AvatarImage.vue'
 import GameCardArtwork from '../components/GameCardArtwork.vue'
 import GameCategoryBrowser from '../components/GameCategoryBrowser.vue'
+import CurrentRoomCard from '../components/CurrentRoomCard.vue'
 import HallClockWidget from '../components/HallClockWidget.vue'
 import LobbyRoomPanel from '../components/LobbyRoomPanel.vue'
 import StatsModal from '../components/StatsModal.vue'
@@ -68,11 +69,8 @@ const roomCountByGame = computed(() => arcade.availableRooms
     {},
   ))
 
-const resumableGame = computed(() => (
-  arcade.resumableGame ? gameCatalogItem(arcade.resumableGame) : null
-))
 const hubRoom = computed(() => (
-  liveRooms.value.find((room) => room.roomCode !== arcade.resumableRoomCode) ?? null
+  liveRooms.value.find((room) => room.roomCode !== arcade.activeRoomCode) ?? null
 ))
 const hubGame = computed(() => {
   if (hubRoom.value) {
@@ -146,11 +144,7 @@ function openGameCategories() {
           <h1>竞技大厅</h1>
         </div>
 
-        <HallClockWidget
-          :active-game-name="resumableGame?.name"
-          :active-room-code="arcade.resumableRoomCode"
-          @resume="emit('resumeRoom')"
-        />
+        <HallClockWidget />
 
         <section class="account-bar hall-account-bar" aria-label="当前登录账号">
           <div>
@@ -167,6 +161,7 @@ function openGameCategories() {
           </div>
         </section>
       </header>
+      <CurrentRoomCard @resume="emit('resumeRoom')" />
 
       <section class="hall-command-center" aria-labelledby="command-center-title">
         <header class="hall-section-heading hall-command-heading">

@@ -29,6 +29,28 @@ export interface GameCatalogItem {
   description: string
 }
 
+export interface ArcadeMembership {
+  roomCode: string
+  gameKey: ArcadeGameKey
+  gameName: string
+  roomName: string
+  phase: ArcadePhase
+  roundNumber: number
+  mode: 'player' | 'spectator'
+  playerId?: string
+  spectatorId?: string
+  targetPlayerId?: string
+  isActive: boolean
+  isSolo: boolean
+}
+
+export interface ArcadeMembershipTarget {
+  room_code: string
+  player_id?: string
+  spectator_id?: string
+  round_number?: number
+}
+
 export interface ArcadeLobbyRoom {
   roomCode: string
   roomName?: string

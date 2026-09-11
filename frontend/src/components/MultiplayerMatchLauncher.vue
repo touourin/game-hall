@@ -33,6 +33,8 @@ const props = defineProps<{
   roomName?: string
   disabled?: boolean
   activeRoom?: boolean
+  returning?: boolean
+  statusLabel?: string
   guest?: boolean
 }>()
 
@@ -167,7 +169,7 @@ function saveRules() {
     <div class="match-console">
       <header class="match-console-header">
         <span><small>建立或加入房间</small><strong>对局控制台</strong></span>
-        <b><CircleDot :size="12" />可用</b>
+        <b><CircleDot :size="12" />{{ statusLabel ?? '可用' }}</b>
       </header>
 
       <div class="segmented-control match-mode-control">
@@ -203,16 +205,16 @@ function saveRules() {
           </label>
           <div v-if="selectedPublicRoom" class="match-selected-room">
             <AvatarImage class="match-room-avatar" :src="selectedPublicRoom.hostAvatarUrl" :name="selectedPublicRoom.hostName" />
-            <span><strong>准备加入 {{ selectedPublicRoom.roomName || `${selectedPublicRoom.hostName}的房间` }}</strong><small>{{ selectedPublicRoom.playerCount }}/{{ selectedPublicRoom.maxPlayers }} 人正在等待</small></span>
+            <span><strong>{{ returning ? '返回' : '准备加入' }} {{ selectedPublicRoom.roomName || `${selectedPublicRoom.hostName}的房间` }}</strong><small>{{ selectedPublicRoom.playerCount }}/{{ selectedPublicRoom.maxPlayers }} 人正在等待</small></span>
           </div>
           <p v-else class="match-code-note">邀请码不区分大小写。也可以从左侧公开房间中选择。</p>
         </div>
 
-        <p v-if="activeRoom" class="match-active-room-hint">请先返回并退出当前房间，再开始或加入其他对局。</p>
+        <p v-if="activeRoom" class="match-active-room-hint">{{ returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。' }}</p>
 
         <button type="submit" class="match-primary-action adaptive-action-push" data-ui-interaction="lift" :disabled="disabled">
           <span><Plus v-if="mode === 'create'" :size="19" /><LogIn v-else :size="19" /></span>
-          <span><small>{{ mode === 'create' ? '建立新的多人对局' : '使用房间代码加入' }}</small><strong>{{ mode === 'create' ? `创建${game.name}房间` : '确认加入房间' }}</strong></span>
+          <span><small>{{ returning ? '恢复原有座位' : mode === 'create' ? '建立新的多人对局' : '使用房间代码加入' }}</small><strong>{{ returning ? '返回房间' : mode === 'create' ? `创建${game.name}房间` : '确认加入房间' }}</strong></span>
           <ArrowRight class="match-primary-arrow" :size="22" :stroke-width="1.8" aria-hidden="true" />
         </button>
       </form>

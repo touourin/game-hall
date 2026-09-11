@@ -104,35 +104,44 @@ async function resumeRoom() {
   const gameKey = arcade.activeGame
   const roomCode = arcade.activeRoomCode
   if (!gameKey || !roomCode) return
-  if (await arcade.returnToRoom()) openRoom({ gameKey, roomCode })
+  if (await arcade.returnToRoom() && arcade.snapshot) {
+    openRoom({ gameKey: arcade.snapshot.gameKey, roomCode: arcade.snapshot.roomCode })
+  }
 }
 
+// Room notifications update data only. Navigation follows the user's route.
 watch(
-  () => arcade.snapshot,
-  (next, previous) => {
-    if (next && !previous) {
-      // 房间邀请地址优先，不能被浏览器中保存的另一局自动恢复覆盖。
-      if (route.name !== 'room') {
-        void router.replace({
-          name: 'room',
-          params: { gameKey: next.gameKey, roomCode: next.roomCode },
-        })
-      }
-      return
-    }
-    if (!next && previous && route.name === 'room') {
-      const routeRoomCode = typeof route.params.roomCode === 'string'
-        ? route.params.roomCode
-        : ''
-      if (routeRoomCode === previous.roomCode) {
-        void router.replace({
-          name: 'game',
-          params: { gameKey: previous.gameKey },
-        })
-      }
+  () => [
+    route.name,
+    route.params.gameKey,
+    route.params.roomCode,
+    arcade.connected,
+    arcade.membershipStatus,
+    arcade.activeRoomCode,
+    arcade.entryState,
+  ] as const,
+  () => {
+    if (route.name !== 'room') return
+    if (!arcade.connected || arcade.membershipStatus !== 'ready') return
+    if (selectedGame.value && !routedRoomSnapshot.value) {
+      void arcade.restoreRoute(selectedGame.value.key, invitedRoomCode.value)
     }
   },
 )
+watch(() => route.fullPath, (_next, previous) => {
+  arcade.clearEntryError()
+  if (!previous || routedRoomSnapshot.value) return
+  const leftRoomRoute = router.resolve(previous).name === 'room'
+  const cancelledEntry = arcade.entryState === 'loading' && (leftRoomRoute || route.name === 'hall')
+  if (arcade.snapshot || cancelledEntry) {
+    void arcade.detachRoom()
+  }
+})
+watch(() => arcade.closedRoomCode, (code) => {
+  if (code && route.name === 'room' && invitedRoomCode.value === code) {
+    void router.replace({ name: 'game', params: { gameKey: route.params.gameKey } })
+  }
+})
 
 document.title = '本体大厅'
 
@@ -639,6 +648,7 @@ onMounted(async () => {
         v-else-if="routedRoomSnapshot"
         :snapshot="routedRoomSnapshot"
         @settings="openSettings"
+        @back="openHall"
       />
       <ArcadeHome
         v-else-if="route.name === 'room' && selectedGame"

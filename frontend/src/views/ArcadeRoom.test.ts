@@ -1,5 +1,5 @@
 import { createPinia } from 'pinia'
-import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { config, flushPromises, mount, shallowMount } from '@vue/test-utils'
 import type {
   ArcadeGameKey,
   ArcadeSnapshot,
@@ -22,6 +22,14 @@ import {
   rememberRoleSkinLoadout,
   storedRoleSkinLoadout,
 } from '../games/avalon/roleSkins'
+
+function readyPinia() {
+  const pinia = createPinia()
+  const store = useArcadeStore(pinia)
+  store.connected = true
+  store.membershipStatus = 'ready'
+  return pinia
+}
 
 function roleSkinProgressResponse(legacyAllUnlocked = true): Response {
   const roleProgress = {
@@ -249,6 +257,8 @@ function avalonSnapshot(
 }
 
 describe('ArcadeRoom', () => {
+  beforeAll(() => { config.global.stubs.RoomContentBoundary = false })
+  afterAll(() => { delete config.global.stubs.RoomContentBoundary })
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -292,7 +302,7 @@ describe('ArcadeRoom', () => {
 
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: next },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.spectator-mode-banner').text()).toContain('玩家二')
@@ -306,7 +316,7 @@ describe('ArcadeRoom', () => {
   it('offers five local skins for supported multiplayer games', async () => {
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: snapshot('gomoku') },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.game-skin-card').text()).toContain('我的棋盘画风')
@@ -359,7 +369,7 @@ describe('ArcadeRoom', () => {
 
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
     await settleLazyComponents()
 
@@ -372,7 +382,7 @@ describe('ArcadeRoom', () => {
   it('uses the wide desktop layout only for wide table games', async () => {
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: snapshot('doudizhu') },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.getComponent(RoomPageHeader).props('title')).toBe('房间 TEST')
@@ -392,7 +402,7 @@ describe('ArcadeRoom', () => {
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: room },
       global: {
-        plugins: [createPinia()],
+        plugins: [readyPinia()],
         stubs: { MatchRequestPanel: false },
       },
     })
@@ -409,7 +419,7 @@ describe('ArcadeRoom', () => {
     const room = snapshot('pixel_push')
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     await wrapper.setProps({
@@ -428,7 +438,7 @@ describe('ArcadeRoom', () => {
     room.winnerPlayerIds = ['p1']
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.result-banner').text()).toContain('休闲局不计战绩')
@@ -445,7 +455,7 @@ describe('ArcadeRoom', () => {
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: room },
       global: {
-        plugins: [createPinia()],
+        plugins: [readyPinia()],
         stubs: { RoomPlayerRoster: false },
       },
     })
@@ -456,7 +466,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('runs the Avalon lobby inside the same shared room shell', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const action = vi.spyOn(arcade, 'action').mockResolvedValue()
     const room = avalonSnapshot()
@@ -498,9 +508,9 @@ describe('ArcadeRoom', () => {
     expect(wrapper.findAll('.exit-room-trigger')).toHaveLength(1)
     expect(
       wrapper.find('.room-page-navigation .exit-room-trigger').exists(),
-    ).toBe(true)
+    ).toBe(false)
     expect(wrapper.find('.room-page-actions .exit-room-trigger').exists()).toBe(
-      false,
+      true,
     )
 
     await wrapper.get('.self-number-trigger').trigger('click')
@@ -512,7 +522,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('adds a board-game AI with the selected difficulty', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const action = vi.spyOn(arcade, 'action').mockResolvedValue()
     const room = snapshot('xiangqi')
@@ -545,7 +555,7 @@ describe('ArcadeRoom', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(roleSkinProgressResponse()))
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: avalonSnapshot() },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
     await settleLazyComponents()
 
@@ -577,7 +587,7 @@ describe('ArcadeRoom', () => {
     }
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
     await settleLazyComponents()
 
@@ -600,7 +610,7 @@ describe('ArcadeRoom', () => {
     }
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
     await settleLazyComponents()
 
@@ -619,7 +629,7 @@ describe('ArcadeRoom', () => {
     }))
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     const roster = wrapper.getComponent(RoomPlayerRoster)
@@ -636,7 +646,7 @@ describe('ArcadeRoom', () => {
     lobby.options.ladyEnabled = false
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: lobby },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('[aria-label="查看我的战绩"]').text()).toContain('我的战绩')
@@ -677,7 +687,7 @@ describe('ArcadeRoom', () => {
     const wrapper = shallowMount(ArcadeRoom, {
       props: { snapshot: playingRoom },
       global: {
-        plugins: [createPinia()],
+        plugins: [readyPinia()],
         stubs: {
           RoomPlayerRoster: false,
           RoomPlayerSeat: false,
@@ -693,7 +703,7 @@ describe('ArcadeRoom', () => {
     const copyText = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true)
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: snapshot('xiangqi') },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.invite-link-field input').attributes('value')).toContain(
@@ -712,7 +722,7 @@ describe('ArcadeRoom', () => {
   it('shows the shared QR invitation in multiplayer lobbies only', async () => {
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: snapshot('gomoku') },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     const qrButtons = wrapper.findAll('[aria-label="显示加入二维码"]')
@@ -728,7 +738,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('uses the shared confirmation before dissolving a multiplayer room', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const dissolveRoom = vi.spyOn(arcade, 'dissolveRoom').mockResolvedValue(true)
     const wrapper = mount(ArcadeRoom, {
@@ -752,7 +762,7 @@ describe('ArcadeRoom', () => {
     const copyText = vi.spyOn(clipboard, 'copyText').mockResolvedValue(false)
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: snapshot('gomoku') },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     await wrapper.get('.invite-link-actions button').trigger('click')
@@ -767,7 +777,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('lets the host confirm removing a waiting player', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const kickPlayer = vi.spyOn(arcade, 'kickPlayer').mockResolvedValue(true)
     const waitingRoom = snapshot('gomoku')
@@ -793,31 +803,22 @@ describe('ArcadeRoom', () => {
     wrapper.unmount()
   })
 
-  it('asks for confirmation before leaving the room', async () => {
-    const pinia = createPinia()
+  it('leaves a waiting room directly using its exact seat identity', async () => {
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const leaveRoom = vi.spyOn(arcade, 'leaveRoom').mockResolvedValue(true)
     const wrapper = mount(ArcadeRoom, {
-      props: { snapshot: snapshot('gomoku') },
-      global: { plugins: [pinia] },
+      props: { snapshot: snapshot('gomoku') }, global: { plugins: [pinia] },
     })
-
     await wrapper.get('.exit-room-trigger').trigger('click')
-    expect(document.body.querySelector('.exit-room-modal')?.textContent).toContain(
-      '离开房间并让出座位',
-    )
-    expect(leaveRoom).not.toHaveBeenCalled()
-
-    document.body.querySelector<HTMLButtonElement>('.exit-room-modal .ui-button--danger')!.click()
-    await wrapper.vm.$nextTick()
-
-    expect(leaveRoom).toHaveBeenCalledOnce()
+    expect(document.body.querySelector('.exit-room-modal')).toBeNull()
+    expect(leaveRoom).toHaveBeenCalledWith({ room_code: 'TEST', player_id: 'p1', spectator_id: undefined, round_number: 0 })
+    wrapper.unmount()
   })
 
   it('separates temporary return from resigning an active multiplayer game', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
-    const detachRoom = vi.spyOn(arcade, 'detachRoom').mockResolvedValue(true)
     const abandonRoom = vi.spyOn(arcade, 'abandonRoom').mockResolvedValue(true)
     const playingRoom = snapshot('gomoku')
     playingRoom.phase = 'playing'
@@ -832,7 +833,7 @@ describe('ArcadeRoom', () => {
     expect(document.body.querySelector('.exit-room-modal')?.textContent).toContain('认输并退出')
     document.body.querySelector<HTMLButtonElement>('.exit-room-modal .ui-button--secondary')!.click()
     await wrapper.vm.$nextTick()
-    expect(detachRoom).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('back')).toHaveLength(1)
 
     await wrapper.get('.exit-room-trigger').trigger('click')
     document.body.querySelector<HTMLButtonElement>('.exit-room-modal .ui-button--danger')!.click()
@@ -841,7 +842,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('warns that leaving an active solo challenge discards progress', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const abandonRoom = vi.spyOn(arcade, 'abandonRoom').mockResolvedValue(true)
     const playingRoom = snapshot('reaction')
@@ -860,7 +861,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('shows the opponent response controls for a draw request', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const resolve = vi
       .spyOn(arcade, 'resolveGameRequest')
@@ -892,7 +893,7 @@ describe('ArcadeRoom', () => {
   })
 
   it('lets the host edit and save rules before the game', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const updateRules = vi.spyOn(arcade, 'updateRules').mockResolvedValue(true)
     const wrapper = mount(ArcadeRoom, {
@@ -935,7 +936,7 @@ describe('ArcadeRoom', () => {
     }
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: room },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
     await settleLazyComponents()
 

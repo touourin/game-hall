@@ -473,6 +473,8 @@ async def test_leaving_avalon_through_arcade_preserves_account_identity(
         "arcade:left",
         {
             "roomCode": room.code,
+            "playerId": player.id,
+            "membershipVersion": arcade_realtime.membership_states["account-1"]["membershipVersion"],
             "message": "你已退出房间",
             "silent": True,
         },
@@ -546,7 +548,9 @@ async def test_current_login_recovers_the_existing_account_seat(
 
     response = await arcade_realtime.active_room("computer")
 
-    assert response == {
+    assert response["snapshot"]["self"]["id"] == player.id
+    assert response["membership"]["roomCode"] == room.code
+    assert {key: response[key] for key in ("ok", "activeRoom", "roomCode", "gameKey", "playerId")} == {
         "ok": True,
         "activeRoom": True,
         "roomCode": room.code,
@@ -700,6 +704,8 @@ async def test_dissolving_avalon_uses_the_shared_arcade_lifecycle(
     assert payloads["host-socket"]["silent"] is True
     assert payloads["guest-socket"] == {
         "roomCode": room.code,
+        "playerId": guest.id,
+        "membershipVersion": arcade_realtime.membership_states["account-2"]["membershipVersion"],
         "message": "房主已解散房间",
         "silent": False,
     }

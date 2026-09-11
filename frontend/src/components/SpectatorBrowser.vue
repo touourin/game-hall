@@ -104,7 +104,7 @@ async function watchPlayer(playerId: string) {
       </div>
     </section>
 
-    <p v-if="disabled" class="spectator-disabled">请先返回并退出当前房间，再进入其他对局观战。</p>
+    <p v-if="disabled" class="spectator-disabled">{{ arcade.activeRoomCode ? '请先通过上方入口退出当前房间，再进入其他对局观战。' : '连接和房间状态就绪后即可观战。' }}</p>
   </section>
 </template>
 

@@ -7,6 +7,8 @@ import {
   Settings2,
   UsersRound,
 } from '@lucide/vue'
+import BackNavigationButton from '../components/BackNavigationButton.vue'
+import RoomContentBoundary from '../components/RoomContentBoundary.vue'
 import ArcadeChatPanel from '../components/ArcadeChatPanel.vue'
 import GameSkinPicker from '../components/GameSkinPicker.vue'
 import InviteLinkPanel from '../components/InviteLinkPanel.vue'
@@ -35,9 +37,10 @@ import {
   type GameSkinId,
 } from '../gameSkins'
 import { gameRegistration } from '../game-platform/registry'
+import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 
 const props = defineProps<{ snapshot: ArcadeSnapshot }>()
-const emit = defineEmits<{ settings: [] }>()
+const emit = defineEmits<{ settings: []; back: [] }>()
 const arcade = useArcadeStore()
 const registration = computed(() => gameRegistration(props.snapshot.gameKey))
 const roomShell = computed(() => registration.value?.presentation.roomShell ?? {})
@@ -110,30 +113,18 @@ watch(
     }
   },
 )
-const exitDescription = computed(() => {
-  if (isSpectating.value) {
-    return '退出后将结束当前观战，不会影响房间内的玩家和对局。'
-  }
-  if (props.snapshot.actions.canAct && isSolo.value) {
-    return '退出将放弃当前进度，未完成的挑战不会记录成绩。'
-  }
-  if (props.snapshot.actions.canAct) {
-    return roomShell.value.activeExitDescription
-      ?? '暂时返回会保留座位和进度；认输并退出将放弃本局，而且无法再返回。'
-  }
-  if (props.snapshot.phase === 'lobby') {
-    return '你会离开房间并让出座位；如果你是房主，房主将自动移交。'
-  }
-  if (props.snapshot.phase === 'finished') {
-    return '你会退出当前房间并返回游戏大厅。'
-  }
-  return '退出后将返回游戏大厅。'
-})
-const exitMode = computed(() => {
-  if (isSpectating.value) return 'spectator'
-  if (!props.snapshot.actions.canAct) return 'leave'
-  return isSolo.value ? 'solo-active' : 'multiplayer-active'
-})
+const exitPolicy = computed(() => roomExitPolicy({
+  gameKey: props.snapshot.gameKey,
+  mode: isSpectating.value ? 'spectator' : 'player',
+  isActive: props.snapshot.actions.canAct,
+  isSolo: isSolo.value,
+}))
+const exitTarget = computed(() => ({
+  room_code: props.snapshot.roomCode,
+  player_id: isSpectating.value ? undefined : props.snapshot.self.id,
+  spectator_id: isSpectating.value ? props.snapshot.viewer?.id : undefined,
+  round_number: props.snapshot.roundNumber,
+}))
 
 function openRuleEditor() {
   ruleEditor.value = withDefaultGameRules(
@@ -180,20 +171,20 @@ function openSharedChat() {
       :title="roomHeaderTitle"
     >
       <template #navigation>
-        <RoomExitButton
-          :busy="arcade.busy"
-          :description="exitDescription"
-          :mode="exitMode"
-          :abandon-label="roomShell.abandonLabel"
-          @leave="arcade.leaveRoom"
-          @detach="arcade.detachRoom"
-          @abandon="arcade.abandonRoom"
-        />
+        <BackNavigationButton :label="isSpectating ? '返回大厅（结束观战）' : '返回大厅（保留座位）'" @click="emit('back')" />
       </template>
       <template v-if="moduleHeaderDetails" #details>
         <component :is="moduleHeaderDetails" :snapshot="snapshot" />
       </template>
       <template #actions>
+        <RoomExitButton
+          :busy="arcade.busy || !arcade.connected"
+          :target="exitTarget"
+          :policy="exitPolicy"
+          @leave="arcade.leaveRoom"
+          @detach="emit('back')"
+          @abandon="arcade.abandonRoom"
+        />
         <RoomRecordActions
           v-if="!isSpectating"
           :account-id="snapshot.self.accountId"
@@ -228,6 +219,7 @@ function openSharedChat() {
       </template>
     </RoomPageHeader>
 
+    <RoomContentBoundary :room-key="`${snapshot.roomCode}:${snapshot.self.id}`">
     <HostTransferNotice :transfer-at="snapshot.hostTransferAt" />
 
     <section v-if="isSpectating" class="surface spectator-mode-banner" role="status">
@@ -382,6 +374,8 @@ function openSharedChat() {
       :read-only="isSpectating"
       :send="arcade.sendChat"
     />
+
+    </RoomContentBoundary>
 
     <RoomInviteModal
       v-if="showQr && snapshot.phase === 'lobby' && !isSolo"

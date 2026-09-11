@@ -1,400 +1,412 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  ArcadeRealtimeFrame,
-  ArcadeSnapshot,
-  ArcadeSpectatorFrame,
-} from '../types/arcade'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ArcadeGameKey, ArcadeMembership, ArcadeSnapshot, ArcadeRealtimeFrame, ArcadeSpectatorFrame } from '../types/arcade'
+import type { AckResponse } from '../socket'
 
-const socketMocks = vi.hoisted(() => ({
+const mocks = vi.hoisted(() => ({
   emitWithAck: vi.fn(),
-  socket: {
-    emit: vi.fn(),
-    on: vi.fn(),
-  },
+  socket: { connected: false, emit: vi.fn(), on: vi.fn(), off: vi.fn() },
 }))
-
-vi.mock('../socket', () => socketMocks)
-
+vi.mock('../socket', () => mocks)
 import { useArcadeStore } from './arcade'
 
-const SESSION_KEY = 'game-hall:arcade-session'
-const LEGACY_SESSION_KEY = 'gamehall:arcade-session'
-const LEGACY_AVALON_SESSION_KEY = 'avalon:current-session'
-const storedSession = {
-  gameKey: 'xiangqi',
-  roomCode: 'TEST',
-  playerId: 'player-1',
-  resumeToken: 'resume-token-for-player-1',
+const key = 'game-hall:arcade-session'
+function member(code = 'MMJ4', playerId = 'p1', gameKey: ArcadeGameKey = 'gomoku'): ArcadeMembership {
+  return { roomCode: code, playerId, gameKey, gameName: '五子棋', roomName: '甲的房间', mode: 'player', phase: 'lobby', roundNumber: 0, isActive: false, isSolo: false }
+}
+function entry(current = member(), version = 1): AckResponse {
+  return {
+    ok: true, roomCode: current.roomCode, playerId: current.playerId, gameKey: current.gameKey,
+    spectatorId: current.spectatorId, targetPlayerId: current.targetPlayerId,
+    membership: current, membershipVersion: version,
+    snapshot: { roomCode: current.roomCode, gameKey: current.gameKey, phase: current.phase, revision: 1, roundNumber: current.roundNumber, self: { id: current.playerId ?? current.targetPlayerId }, viewer: { id: current.spectatorId ?? current.playerId, mode: current.mode } } as ArcadeSnapshot,
+  }
+}
+function handler<T = unknown>(event: string): (value?: T) => Promise<void> {
+  return mocks.socket.on.mock.calls.find(([name]) => name === event)?.[1]
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
 }
 
-function connectHandler(): (() => Promise<void>) | undefined {
-  return socketMocks.socket.on.mock.calls.find(
-    ([event]) => event === 'connect',
-  )?.[1] as (() => Promise<void>) | undefined
-}
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+  vi.resetAllMocks()
+  mocks.socket.connected = false
+  mocks.emitWithAck.mockResolvedValue({ ok: true, membership: null, membershipVersion: 1 })
+})
+afterEach(() => useArcadeStore().$dispose())
 
-function socketHandler<T>(eventName: string): ((payload: T) => void) | undefined {
-  return socketMocks.socket.on.mock.calls.find(
-    ([event]) => event === eventName,
-  )?.[1] as ((payload: T) => void) | undefined
-}
-
-describe('arcade room store', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    localStorage.clear()
-    vi.clearAllMocks()
+describe('account room lifecycle', () => {
+  it.each(['gamehall:arcade-session', 'avalon:current-session'])('migrates %s without losing the recovery bookmark', legacy => {
+    localStorage.setItem(legacy, JSON.stringify({ gameKey: 'avalon', roomCode: 'TEST', playerId: 'p1', resumeToken: 'old-token' }))
+    expect(useArcadeStore().activeRoomCode).toBe('TEST')
+    expect(localStorage.getItem(legacy)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ gameKey: 'avalon', roomCode: 'TEST' })
   })
 
-  it('migrates the old game-hall room session key', () => {
-    localStorage.setItem(LEGACY_SESSION_KEY, JSON.stringify(storedSession))
-
-    const arcade = useArcadeStore()
-
-    expect(arcade.resumableRoomCode).toBe('TEST')
-    expect(localStorage.getItem(SESSION_KEY)).toBe(JSON.stringify(storedSession))
-    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBeNull()
+  it('connects by querying occupancy without entering or changing the page', async () => {
+    mocks.emitWithAck.mockResolvedValue({ ok: true, membership: member(), membershipVersion: 1 })
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    expect(mocks.emitWithAck).toHaveBeenCalledExactlyOnceWith('arcade:membership', {})
+    expect(store.activeRoomCode).toBe('MMJ4')
+    expect(store.snapshot).toBeNull()
+    expect(store.membershipStatus).toBe('ready')
   })
 
-  it('migrates the former Avalon seat into the unified room session', () => {
-    const legacyAvalon = {
-      roomCode: 'AVLN',
-      playerId: 'arthur',
-      resumeToken: 'resume-token-for-arthur',
+  it('also synchronizes when initialized on an already connected socket', async () => {
+    mocks.socket.connected = true
+    const store = useArcadeStore()
+    store.init()
+    await flushPromises()
+    expect(mocks.emitWithAck).toHaveBeenCalledExactlyOnceWith('arcade:membership', {})
+    expect(store.canEnter).toBe(true)
+  })
+
+  it('stores identical bookmarks across tabs even when only one received a resume token', async () => {
+    const store = useArcadeStore()
+    const response = { ...entry(), resumeToken: 'token-only-in-creating-tab' }
+    mocks.emitWithAck.mockResolvedValue(response)
+    await store.joinRoom('gomoku', 'MMJ4')
+    const bookmark = localStorage.getItem(key)
+    mocks.emitWithAck.mockResolvedValue({ ok: true, membership: member(), membershipVersion: 1 })
+    await store.syncActiveRoom()
+    expect(localStorage.getItem(key)).toBe(bookmark)
+    expect(bookmark).not.toContain('token-only-in-creating-tab')
+  })
+
+  it('does not clear the saved seat when membership lookup times out', async () => {
+    localStorage.setItem(key, JSON.stringify({ gameKey: 'gomoku', roomCode: 'MMJ4', playerId: 'p1' }))
+    mocks.emitWithAck.mockRejectedValue(new Error('连接超时'))
+    const store = useArcadeStore()
+    await store.syncActiveRoom()
+    expect(store.membershipStatus).toBe('error')
+    expect(store.activeRoomCode).toBe('MMJ4')
+    expect(store.canEnter).toBe(false)
+  })
+
+  it('clears an invalid saved seat only after the server confirms no membership', async () => {
+    localStorage.setItem(key, JSON.stringify({ gameKey: 'gomoku', roomCode: 'MMJ4' }))
+    const store = useArcadeStore()
+    await store.syncActiveRoom()
+    expect(store.activeRoomCode).toBeNull()
+    expect(localStorage.getItem(key)).toBeNull()
+  })
+
+  it('blocks entry while room status is unknown, syncing or disconnected', async () => {
+    const store = useArcadeStore()
+    store.connected = true
+    expect(store.canEnter).toBe(false)
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValue(pending.promise)
+    const sync = store.syncActiveRoom()
+    expect(store.canEnter).toBe(false)
+    pending.resolve({ ok: true, membership: null, membershipVersion: 1 })
+    await sync
+    expect(store.canEnter).toBe(true)
+    store.connected = false
+    expect(store.canEnter).toBe(false)
+  })
+
+  it('joins using the acknowledged snapshot without needing a separate broadcast', async () => {
+    mocks.emitWithAck.mockResolvedValue(entry())
+    const store = useArcadeStore()
+    expect(await store.joinRoom('gomoku', ' mmj4 ')).toBe(true)
+    expect(store.snapshot?.self.id).toBe('p1')
+    expect(store.entryState).toBe('idle')
+    expect(mocks.emitWithAck).toHaveBeenCalledExactlyOnceWith('arcade:join', { game_key: 'gomoku', room_code: 'MMJ4' })
+  })
+
+  it('preserves custom creation rules and supplies a request identity', async () => {
+    mocks.emitWithAck.mockResolvedValue(entry(member('NAME', 'p1', 'avalon')))
+    expect(await useArcadeStore().createRoom('avalon', { mode: 'classic' }, '  暗流议会  ')).toBe(true)
+    expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:create', { game_key: 'avalon', options: { mode: 'classic' }, room_name: '暗流议会', request_id: expect.any(String) })
+  })
+
+  it('can create over LAN HTTP without randomUUID support', async () => {
+    const randomUUID = vi.spyOn(crypto, 'randomUUID').mockImplementation(() => { throw new Error('secure context required') })
+    mocks.emitWithAck.mockResolvedValue(entry())
+    expect(await useArcadeStore().createRoom('gomoku')).toBe(true)
+    expect(randomUUID).not.toHaveBeenCalled()
+    randomUUID.mockRestore()
+  })
+
+  it('still enters when browser storage cannot be written', async () => {
+    mocks.emitWithAck.mockResolvedValue(entry())
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage disabled') })
+    const store = useArcadeStore()
+    expect(await store.joinRoom('gomoku', 'MMJ4')).toBe(true)
+    expect(store.snapshot?.roomCode).toBe('MMJ4')
+    write.mockRestore()
+  })
+
+  it('coalesces double clicks into one join request', async () => {
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValue(pending.promise)
+    const store = useArcadeStore()
+    const first = store.joinRoom('gomoku', 'MMJ4')
+    const second = store.joinRoom('gomoku', 'MMJ4')
+    expect(mocks.emitWithAck).toHaveBeenCalledTimes(1)
+    pending.resolve(entry())
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+  })
+
+  it('recovers an accepted join after its acknowledgement was lost', async () => {
+    mocks.emitWithAck.mockRejectedValueOnce(new Error('连接超时'))
+      .mockResolvedValueOnce({ ok: true, membership: member(), membershipVersion: 1 })
+      .mockResolvedValueOnce(entry())
+    const store = useArcadeStore()
+    expect(await store.joinRoom('gomoku', 'MMJ4')).toBe(true)
+    expect(store.snapshot?.roomCode).toBe('MMJ4')
+    expect(mocks.emitWithAck.mock.calls.map(([event]) => event)).toEqual(['arcade:join', 'arcade:membership', 'arcade:active'])
+  })
+
+  it('uses conflict metadata to reveal the actual room instead of leaving the join screen unaware', async () => {
+    mocks.emitWithAck.mockImplementation(async (event: string) => event === 'arcade:join'
+      ? { ok: false, activeRoom: true, errorCode: 'ACTIVE_ROOM', error: '你已在OTHER房间中' }
+      : { ok: true, membership: member('OTHER'), membershipVersion: 1 })
+    const store = useArcadeStore()
+    expect(await store.joinRoom('gomoku', 'MMJ4')).toBe(false)
+    expect(store.activeRoomCode).toBe('OTHER')
+    expect(store.entryState).toBe('error')
+    expect(store.snapshot).toBeNull()
+  })
+
+  it('updates an already-open tab through account notifications without attaching it', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    handler<AckResponse>('arcade:membership')({ ok: true, membership: member(), membershipVersion: 2 })
+    expect(store.activeRoomCode).toBe('MMJ4')
+    expect(store.snapshot).toBeNull()
+    expect(mocks.emitWithAck).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores stale query replies after a newer membership notification', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValueOnce(pending.promise)
+    const sync = store.syncActiveRoom()
+    handler<AckResponse>('arcade:membership')({ ok: true, membership: member('NEW1', 'new-player'), membershipVersion: 3 })
+    pending.resolve({ ok: true, membership: member(), membershipVersion: 2 })
+    await sync
+    expect(store.activeRoomCode).toBe('NEW1')
+  })
+
+  it('rechecks server membership on another tab storage change', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    mocks.emitWithAck.mockResolvedValue({ ok: true, membership: member(), membershipVersion: 2 })
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: '{}' }))
+    await flushPromises()
+    expect(store.activeRoomCode).toBe('MMJ4')
+    expect(store.snapshot).toBeNull()
+  })
+
+  it('keeps a detached seat but ignores delayed room snapshots', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    mocks.emitWithAck.mockResolvedValue(entry())
+    await store.joinRoom('gomoku', 'MMJ4')
+    await store.detachRoom()
+    handler<ArcadeSnapshot>('arcade:snapshot')(entry().snapshot)
+    expect(store.snapshot).toBeNull()
+    expect(store.activeRoomCode).toBe('MMJ4')
+  })
+
+  it.each(['join', 'return'])('does not reattach after leaving during %s recovery', async operation => {
+    const lookup = deferred<AckResponse>()
+    mocks.emitWithAck.mockImplementation(async (event: string) => {
+      if (event === 'arcade:join') throw new Error('连接超时')
+      if (event === 'arcade:membership') return lookup.promise
+      return { ok: true }
+    })
+    const store = useArcadeStore()
+    store.connected = true
+    const entering = operation === 'join'
+      ? store.joinRoom('gomoku', 'MMJ4')
+      : store.returnToRoom()
+    await flushPromises()
+    const detaching = store.detachRoom()
+    lookup.resolve({ ok: true, membership: member(), membershipVersion: 1 })
+    expect(await entering).toBe(false)
+    await detaching
+    expect(mocks.emitWithAck.mock.calls.map(([event]) => event)).not.toContain('arcade:active')
+    expect(store.snapshot).toBeNull()
+    expect(store.entryState).toBe('idle')
+    expect(store.activeRoomCode).toBe('MMJ4')
+  })
+
+  it('unsubscribes socket listeners and discards pending replies when disposed', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValueOnce(pending.promise)
+    const entering = store.joinRoom('gomoku', 'MMJ4')
+    store.$dispose()
+    for (const [event, listener] of mocks.socket.on.mock.calls) {
+      expect(mocks.socket.off).toHaveBeenCalledWith(event, listener)
     }
-    localStorage.setItem(
-      LEGACY_AVALON_SESSION_KEY,
-      JSON.stringify(legacyAvalon),
-    )
-
-    const arcade = useArcadeStore()
-
-    expect(arcade.resumableGame).toBe('avalon')
-    expect(arcade.resumableRoomCode).toBe('AVLN')
-    expect(JSON.parse(localStorage.getItem(SESSION_KEY) ?? '{}')).toEqual({
-      ...legacyAvalon,
-      gameKey: 'avalon',
-    })
-    expect(localStorage.getItem(LEGACY_AVALON_SESSION_KEY)).toBeNull()
+    pending.resolve(entry())
+    expect(await entering).toBe(false)
+    expect(localStorage.getItem(key)).toBeNull()
   })
 
-  it('resumes the room after reconnecting even while an old snapshot is visible', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(storedSession))
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      roomCode: 'TEST',
-      gameKey: 'xiangqi',
-      playerId: 'player-1',
-    })
-    const arcade = useArcadeStore()
-    arcade.snapshot = { roomCode: 'TEST', revision: 8 } as ArcadeSnapshot
-    arcade.init()
-
-    expect(connectHandler()).toBeTypeOf('function')
-    await connectHandler()?.()
-
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:resume', {
-      room_code: 'TEST',
-      token: storedSession.resumeToken,
-    })
-    expect(arcade.snapshot?.roomCode).toBe('TEST')
-    expect(arcade.resumableRoomCode).toBe('TEST')
-    expect(arcade.activeRoomCode).toBe('TEST')
+  it('keeps a newer spectator seat when an earlier exit acknowledgement arrives', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const watched = {
+      ...member(), mode: 'spectator' as const,
+      playerId: undefined, spectatorId: 'old-watch', targetPlayerId: 'p2',
+    }
+    mocks.emitWithAck.mockResolvedValueOnce(entry(watched, 2))
+    await store.watchRoom('gomoku', 'MMJ4', 'p2')
+    const exit = deferred<AckResponse>()
+    const lookup = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValueOnce(exit.promise).mockReturnValueOnce(lookup.promise)
+    const leaving = store.leaveRoom()
+    const current = { ok: true, membership: { ...watched, spectatorId: 'new-watch' }, membershipVersion: 4 }
+    handler<AckResponse>('arcade:membership')(current)
+    exit.resolve({ ok: true })
+    await flushPromises()
+    expect(store.membership?.spectatorId).toBe('new-watch')
+    expect(store.closedRoomCode).toBeNull()
+    lookup.resolve(current)
+    await leaving
   })
 
-  it('reports a successful routed room join', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      roomCode: 'A1B2',
-      playerId: 'player-2',
-      resumeToken: 'resume-token-for-player-2',
-    })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.joinRoom('junqi', 'a1b2')).toBe(true)
-    expect(arcade.activeGame).toBe('junqi')
-    expect(arcade.activeRoomCode).toBe('A1B2')
+  it('binds an exit request to the original seat and round', async () => {
+    const store = useArcadeStore()
+    mocks.emitWithAck.mockResolvedValueOnce(entry())
+    await store.joinRoom('gomoku', 'MMJ4')
+    mocks.emitWithAck.mockResolvedValueOnce({ ok: true, seatPreserved: false })
+      .mockResolvedValueOnce({ ok: true, membership: null, membershipVersion: 2 })
+    expect(await store.leaveRoom()).toBe(true)
+    expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:leave', { room_code: 'MMJ4', player_id: 'p1', spectator_id: undefined, round_number: 0 })
+    expect(store.activeRoomCode).toBeNull()
   })
 
-  it('sends a custom room name when creating a room', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      roomCode: 'NAME',
-      playerId: 'player-name',
-      resumeToken: 'resume-token-for-player-name',
-    })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.createRoom('avalon', {}, '  暗流议会  ')).toBe(true)
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:create', {
-      game_key: 'avalon',
-      options: {},
-      room_name: '暗流议会',
-    })
+  it('does not claim exit success when an offline seat cannot be verified', async () => {
+    const store = useArcadeStore()
+    mocks.emitWithAck.mockResolvedValueOnce(entry())
+    await store.joinRoom('gomoku', 'MMJ4')
+    store.init()
+    handler('disconnect')()
+    mocks.emitWithAck.mockClear()
+    expect(await store.leaveRoom()).toBe(false)
+    expect(store.activeRoomCode).toBe('MMJ4')
+    expect(mocks.emitWithAck).not.toHaveBeenCalled()
   })
 
-  it('discovers the existing room after a new login connects', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      activeRoom: true,
-      roomCode: 'SYNC',
-      gameKey: 'reaction',
-      playerId: 'player-sync',
-    })
-    const arcade = useArcadeStore()
-    arcade.init()
-
-    await connectHandler()?.()
-
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:active', {})
-    expect(arcade.activeGame).toBe('reaction')
-    expect(arcade.activeRoomCode).toBe('SYNC')
+  it('ignores old-room snapshots and accepts lower revisions from a new room', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const old = entry()
+    old.snapshot!.revision = 100
+    mocks.emitWithAck.mockResolvedValueOnce(old)
+    await store.joinRoom('gomoku', 'MMJ4')
+    mocks.emitWithAck.mockResolvedValueOnce(entry(member('NEW1', 'p2'), 2))
+    await store.joinRoom('gomoku', 'NEW1')
+    handler<ArcadeSnapshot>('arcade:snapshot')(old.snapshot)
+    expect(store.snapshot?.roomCode).toBe('NEW1')
+    expect(store.snapshot?.revision).toBe(1)
   })
 
-  it('keeps recovery state on temporary return and clears it on abandon', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(storedSession))
-    socketMocks.emitWithAck.mockResolvedValue({ ok: true, seatPreserved: true })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.detachRoom()).toBe(true)
-    expect(arcade.activeRoomCode).toBe('TEST')
-
-    socketMocks.emitWithAck.mockResolvedValue({ ok: true, seatPreserved: false })
-    expect(await arcade.abandonRoom()).toBe(true)
-    expect(arcade.activeRoomCode).toBeNull()
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull()
+  it('ignores a previous membership closure in a reused room code', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    mocks.emitWithAck.mockResolvedValue(entry(member('MMJ4', 'new-seat')))
+    await store.joinRoom('gomoku', 'MMJ4')
+    handler('arcade:left')({ roomCode: 'MMJ4', playerId: 'old-seat', silent: true })
+    expect(store.activeRoomCode).toBe('MMJ4')
   })
 
-  it('clears a detached tab when another tab exits the room', () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(storedSession))
-    const arcade = useArcadeStore()
-    arcade.init()
-
-    socketHandler<{ roomCode: string; silent: boolean }>('arcade:left')?.({
-      roomCode: 'TEST',
-      silent: true,
-    })
-
-    expect(arcade.activeRoomCode).toBeNull()
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull()
+  it('discards a late entry acknowledgement after logout', async () => {
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValue(pending.promise)
+    const store = useArcadeStore()
+    const entering = store.joinRoom('gomoku', 'MMJ4')
+    store.resetForLogout()
+    pending.resolve(entry())
+    expect(await entering).toBe(false)
+    expect(store.activeRoomCode).toBeNull()
+    expect(store.snapshot).toBeNull()
   })
 
-  it('clears the stale room screen when reconnecting cannot restore the seat', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(storedSession))
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: false,
-      error: '没有找到这个房间',
-    })
-    const arcade = useArcadeStore()
-    arcade.snapshot = { roomCode: 'TEST', revision: 8 } as ArcadeSnapshot
-    arcade.init()
-
-    await connectHandler()?.()
-
-    expect(arcade.snapshot).toBeNull()
-    expect(arcade.resumableRoomCode).toBeNull()
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull()
+  it('shows a recoverable error when a successful response has no room snapshot', async () => {
+    mocks.emitWithAck.mockResolvedValue({ ok: true, membership: member(), membershipVersion: 1 })
+    const store = useArcadeStore()
+    expect(await store.joinRoom('gomoku', 'MMJ4')).toBe(false)
+    expect(store.entryError).toContain('房间画面未能加载')
+    expect(store.activeRoomCode).toBe('MMJ4')
   })
 
-  it('cleans an eligible room and forgets its own stale session', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(storedSession))
-    socketMocks.emitWithAck.mockResolvedValue({ ok: true })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.cleanupRoom('TEST')).toBe(true)
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:cleanup', {
-      room_code: 'TEST',
-    })
-    expect(arcade.resumableRoomCode).toBeNull()
+  it('restores an existing spectator only when its room route is requested', async () => {
+    const watch = { ...member('LOOK'), mode: 'spectator' as const, playerId: undefined, spectatorId: 's1', targetPlayerId: 'p2' }
+    mocks.emitWithAck.mockResolvedValue(entry(watch))
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    expect(store.snapshot).toBeNull()
+    expect(await store.restoreRoute('gomoku', 'LOOK')).toBe(true)
+    expect(store.isSpectating).toBe(true)
+    expect(mocks.emitWithAck).toHaveBeenLastCalledWith('arcade:watch', { game_key: 'gomoku', room_code: 'LOOK', target_id: 'p2' })
+    expect(await store.actionWithResult('play')).toBe(false)
   })
 
-  it('sends rapid game actions without locking the whole room interface', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({ ok: true })
-    const arcade = useArcadeStore()
-
-    const succeeded = await arcade.rapidAction('tap', { value: 1 })
-
-    expect(succeeded).toBe(true)
-    expect(arcade.busy).toBe(false)
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:action', {
-      action: 'tap',
-      payload: { value: 1 },
-    })
+  it('keeps realtime frames monotonic and clears them when a match ends', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const current = entry({ ...member('PUSH'), phase: 'playing', isActive: true })
+    mocks.emitWithAck.mockResolvedValue(current)
+    await store.joinRoom('gomoku', 'PUSH')
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'PUSH', revision: 2, tick: 12 })
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'OTHER', revision: 3, tick: 20 })
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'PUSH', revision: 3, tick: 11 })
+    expect(store.realtimeFrame?.tick).toBe(12)
+    handler<ArcadeSnapshot>('arcade:snapshot')({ ...current.snapshot!, revision: 4, phase: 'finished' })
+    expect(store.realtimeFrame).toBeNull()
   })
 
-  it('keeps only monotonic realtime frames for the active room', () => {
-    const arcade = useArcadeStore()
-    arcade.snapshot = {
-      roomCode: 'PUSH',
-      revision: 5,
-      phase: 'playing',
-    } as ArcadeSnapshot
-    arcade.init()
-    const receiveFrame = socketHandler<ArcadeRealtimeFrame>('arcade:frame')
-
-    receiveFrame?.({ roomCode: 'PUSH', revision: 6, tick: 12 })
-    receiveFrame?.({ roomCode: 'OTHER', revision: 7, tick: 20 })
-    receiveFrame?.({ roomCode: 'PUSH', revision: 8, tick: 11 })
-
-    expect(arcade.realtimeFrame).toEqual({
-      roomCode: 'PUSH',
-      revision: 6,
-      tick: 12,
-    })
-
-    socketHandler<ArcadeSnapshot>('arcade:snapshot')?.({
-      roomCode: 'PUSH',
-      revision: 9,
-      phase: 'finished',
-    } as ArcadeSnapshot)
-    expect(arcade.realtimeFrame).toBeNull()
+  it('keeps rapid input independent of the global busy indicator', async () => {
+    const pending = deferred<AckResponse>()
+    mocks.emitWithAck.mockReturnValue(pending.promise)
+    const store = useArcadeStore()
+    const input = store.realtimeInput(42, 24)
+    expect(store.busy).toBe(false)
+    pending.resolve({ ok: true })
+    expect(await input).toBe(true)
   })
 
-  it('sends realtime input on the low-latency channel without setting busy', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({ ok: true, accepted: true })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.realtimeInput(42, 24)).toBe(true)
-    expect(arcade.busy).toBe(false)
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:input', {
-      sequence: 42,
-      input_mask: 24,
-    })
-  })
-
-  it('publishes and accepts fixed-target local game spectator frames', () => {
-    const arcade = useArcadeStore()
-    arcade.snapshot = {
-      roomCode: 'LOCAL',
-      gameKey: 'reaction',
-      revision: 4,
-      roundNumber: 2,
-      phase: 'playing',
-      self: { id: 'player-1', name: '测试者', seat: 0 },
-      viewer: {
-        mode: 'player',
-        id: 'player-1',
-        name: '测试者',
-        targetPlayerId: 'player-1',
-      },
-      spectators: [{
-        id: 'watcher-1',
-        name: '观众',
-        targetPlayerId: 'player-1',
-        targetPlayerName: '测试者',
-      }],
-    } as ArcadeSnapshot
-
-    expect(arcade.publishSpectatorFrame(3, { stage: 'ready' })).toBe(true)
-    expect(socketMocks.socket.emit).toHaveBeenCalledWith(
-      'arcade:spectator:frame',
-      { sequence: 3, state: { stage: 'ready' } },
-    )
-
-    arcade.snapshot = {
-      ...arcade.snapshot,
-      viewer: {
-        mode: 'spectator',
-        id: 'watcher-1',
-        name: '观众',
-        targetPlayerId: 'player-1',
-      },
-    } as ArcadeSnapshot
-    arcade.init()
-    const receiveFrame = socketHandler<ArcadeSpectatorFrame>(
-      'arcade:spectator:frame',
-    )
-    receiveFrame?.({
-      roomCode: 'LOCAL',
-      gameKey: 'reaction',
-      roundNumber: 2,
-      targetPlayerId: 'player-1',
-      sequence: 4,
-      state: { stage: 'waiting' },
-    })
-    receiveFrame?.({
-      roomCode: 'LOCAL',
-      gameKey: 'reaction',
-      roundNumber: 2,
-      targetPlayerId: 'other-player',
-      sequence: 5,
-      state: { stage: 'finished' },
-    })
-
-    expect(arcade.spectatorFrame?.state).toEqual({ stage: 'waiting' })
-    expect(arcade.publishSpectatorFrame(6, { stage: 'ready' })).toBe(false)
-  })
-
-  it('enters a fixed first-person watch session and blocks game actions', async () => {
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      roomCode: 'EYES',
-      gameKey: 'doudizhu',
-      spectatorId: 'watcher-1',
-      targetPlayerId: 'player-2',
-    })
-    const arcade = useArcadeStore()
-
-    expect(await arcade.watchRoom('doudizhu', 'eyes', 'player-2')).toBe(true)
-    expect(arcade.isSpectating).toBe(true)
-    expect(JSON.parse(localStorage.getItem(SESSION_KEY) ?? '{}')).toEqual({
-      mode: 'spectator',
-      gameKey: 'doudizhu',
-      roomCode: 'EYES',
-      targetPlayerId: 'player-2',
-    })
-
-    socketMocks.emitWithAck.mockClear()
-    expect(await arcade.actionWithResult('play', { cards: ['a'] })).toBe(false)
-    expect(socketMocks.emitWithAck).not.toHaveBeenCalled()
-    expect(arcade.error).toContain('观战模式')
-  })
-
-  it('restores a spectator view after reconnecting', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({
-      mode: 'spectator',
-      gameKey: 'poker',
-      roomCode: 'LOOK',
-      targetPlayerId: 'player-3',
-    }))
-    socketMocks.emitWithAck.mockResolvedValue({
-      ok: true,
-      roomCode: 'LOOK',
-      gameKey: 'poker',
-      spectatorId: 'watcher-2',
-      targetPlayerId: 'player-3',
-    })
-    const arcade = useArcadeStore()
-    arcade.init()
-
-    await connectHandler()?.()
-
-    expect(socketMocks.emitWithAck).toHaveBeenCalledWith('arcade:watch', {
-      game_key: 'poker',
-      room_code: 'LOOK',
-      target_id: 'player-3',
-    })
-    expect(arcade.activeRoomCode).toBe('LOOK')
-    expect(arcade.isSpectating).toBe(true)
-  })
-
-  it('clears the spectator session when the watched room ends', () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({
-      mode: 'spectator',
-      gameKey: 'go',
-      roomCode: 'VIEW',
-      targetPlayerId: 'player-1',
-    }))
-    const arcade = useArcadeStore()
-    arcade.init()
-
-    socketHandler<{ roomCode: string; message: string }>('arcade:watch:ended')?.({
-      roomCode: 'VIEW',
-      message: '观战结束',
-    })
-
-    expect(arcade.activeRoomCode).toBeNull()
-    expect(arcade.error).toBe('观战结束')
+  it('publishes frames only for a player being watched and accepts the fixed target only', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const current = entry({ ...member('LOOK'), phase: 'playing', isActive: true })
+    current.snapshot!.spectators = [{ id: 's1', name: '观众', targetPlayerId: 'p1', targetPlayerName: '甲' }]
+    mocks.emitWithAck.mockResolvedValue(current)
+    await store.joinRoom('gomoku', 'LOOK')
+    expect(store.publishSpectatorFrame(1, { stage: 'ready' })).toBe(true)
+    store.snapshot!.viewer!.mode = 'spectator'
+    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'p1', sequence: 1, state: { stage: 'ready' } })
+    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'wrong', sequence: 2, state: { stage: 'bad' } })
+    expect(store.spectatorFrame?.state).toEqual({ stage: 'ready' })
+    expect(store.publishSpectatorFrame(2, {})).toBe(false)
   })
 })

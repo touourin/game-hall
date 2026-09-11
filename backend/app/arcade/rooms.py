@@ -242,7 +242,7 @@ class ArcadeRoomManager:
         raise ArcadeRoomError("恢复凭证无效，请重新加入房间")
 
     def leave(self, room: ArcadeRoom, player_id: str) -> None:
-        if self._is_active(room):
+        if self.is_active(room):
             raise ArcadeRoomError("对局进行中，请选择暂时返回或认输并退出")
         if room.phase == "finished":
             self._remove_player(room, player_id)
@@ -261,7 +261,7 @@ class ArcadeRoomManager:
     def abandon(self, room: ArcadeRoom, player_id: str) -> bool:
         player = room.player(player_id)
         engine = self.engine(room.game_key)
-        if not self._is_active(room):
+        if not self.is_active(room):
             self.leave(room, player_id)
             return False
         if engine.max_players == 1:
@@ -615,7 +615,7 @@ class ArcadeRoomManager:
         elif kind == "end_table":
             if engine.max_players <= 1:
                 raise ArcadeRoomError("单人挑战不需要申请结束本桌")
-            if not self._is_active(room):
+            if not self.is_active(room):
                 raise ArcadeRoomError("当前没有进行中的牌桌或对局")
             if player.id not in request_voter_ids(room, engine, kind):
                 raise ArcadeRoomError("只有仍在本桌的玩家可以发起申请")
@@ -813,7 +813,7 @@ class ArcadeRoomManager:
 
             if (
                 offline_since is None
-                and self._is_active(room)
+                and self.is_active(room)
                 and len([player for player in room.players if not player.is_bot]) > 1
             ):
                 expired_players = sorted(
@@ -830,7 +830,7 @@ class ArcadeRoomManager:
                     key=lambda player: (player.disconnected_at, player.seat),
                 )
                 for player in expired_players:
-                    if not self._is_active(room):
+                    if not self.is_active(room):
                         break
                     self._forfeit_disconnected_player(room, player)
                     if room not in changed:
@@ -944,7 +944,8 @@ class ArcadeRoomManager:
             player.left_room = False
         room.revision += 1
 
-    def _is_active(self, room: ArcadeRoom) -> bool:
+    def is_active(self, room: ArcadeRoom) -> bool:
+        """Use the game's active phases for membership and exit decisions."""
         engine = self.engine(room.game_key)
         checker = getattr(engine, "is_active_phase", None)
         if checker is not None:

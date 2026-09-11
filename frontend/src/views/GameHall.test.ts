@@ -4,6 +4,14 @@ import { COMMUNITY_GAME_REGISTRATIONS } from '../communityGameRegistry'
 import { useArcadeStore } from '../stores/arcade'
 import GameHall from './GameHall.vue'
 
+function readyPinia() {
+  const pinia = createPinia()
+  const store = useArcadeStore(pinia)
+  store.connected = true
+  store.membershipStatus = 'ready'
+  return pinia
+}
+
 describe('GameHall', () => {
   beforeEach(() => localStorage.clear())
 
@@ -17,7 +25,7 @@ describe('GameHall', () => {
           createdAt: '2026-08-01T00:00:00Z',
         },
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.findAll('.game-category-card')).toHaveLength(6)
@@ -96,7 +104,7 @@ describe('GameHall', () => {
           isGuest: true,
         },
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.text()).toContain('游客席位 · 对局不计战绩')
@@ -108,7 +116,7 @@ describe('GameHall', () => {
   })
 
   it('uses the real lobby signal and opens the selected live room', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     arcade.availableRooms = [{
       roomCode: 'NX42',
@@ -141,14 +149,14 @@ describe('GameHall', () => {
     })
   })
 
-  it('moves the active-room return action into the top shortcut widget', async () => {
+  it('shows room management outside the room without replacing the clock', async () => {
     localStorage.setItem('game-hall:arcade-session', JSON.stringify({
       gameKey: 'avalon',
       roomCode: 'AVLN',
       playerId: 'player-1',
       resumeToken: 'resume-1',
     }))
-    const pinia = createPinia()
+    const pinia = readyPinia()
     useArcadeStore(pinia)
     const wrapper = mount(GameHall, {
       props: {
@@ -162,14 +170,14 @@ describe('GameHall', () => {
       global: { plugins: [pinia] },
     })
 
-    const clock = wrapper.get('.hall-clock-widget--active')
-    expect(clock.text()).toContain('对局进行中')
+    const clock = wrapper.get('.current-room-card')
+    expect(clock.text()).toContain('房间状态待确认')
     expect(clock.text()).toContain('阿瓦隆')
     expect(clock.text()).toContain('房间 AVLN')
-    expect(clock.text()).toContain('返回对局')
+    expect(clock.text()).toContain('返回房间')
     expect(wrapper.get('.hall-hub-copy').text()).toContain('从 围棋 开始')
 
-    await clock.get('.hall-clock-return').trigger('click')
+    await clock.get('button').trigger('click')
     expect(wrapper.emitted('resumeRoom')).toHaveLength(1)
   })
 })

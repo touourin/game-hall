@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { History, RotateCcw, Settings, Trophy, UsersRound } from '@lucide/vue'
+import { History, Settings, Trophy, UsersRound } from '@lucide/vue'
 import type { AccountProfile } from '../account'
 import type { ArcadeGameKey, GameCatalogItem } from '../types/arcade'
 import { useArcadeStore } from '../stores/arcade'
@@ -15,7 +15,7 @@ import { defaultGameRules } from '../gameRules'
 import { isSoloGameKey } from '../gameCatalog'
 import { gameRegistration } from '../game-platform/registry'
 import AvatarImage from '../components/AvatarImage.vue'
-import UiButton from '../components/ui/UiButton.vue'
+import CurrentRoomCard from '../components/CurrentRoomCard.vue'
 
 const props = withDefaults(defineProps<{
   game: GameCatalogItem
@@ -54,8 +54,10 @@ const watchRooms = computed(() => gameRooms.value.filter(
   (room) => !room.cleanupAvailable && room.watchable,
 ))
 const cleanupRooms = computed(() => gameRooms.value.filter((room) => room.cleanupAvailable))
+const joiningOwnRoom = computed(() => mode.value === 'join' && !arcade.isSpectating
+  && arcade.activeGame === gameKey.value && arcade.activeRoomCode === roomCode.value.trim().toUpperCase())
 const canSubmit = computed(
-  () => !arcade.activeRoomCode && (
+  () => arcade.canEnter && (!arcade.activeRoomCode || joiningOwnRoom.value) && (
     isSolo.value || mode.value === 'create' || roomCode.value.trim().length >= 4
   ),
 )
@@ -110,20 +112,11 @@ async function submit() {
       </template>
     </GameHomeHeader>
 
-    <section
-      v-if="arcade.activeRoomCode && arcade.activeGame === game.key"
-      class="surface resume-arcade-card"
-      aria-label="进行中的对局"
-    >
-      <div class="resume-arcade-copy">
-        <span class="resume-arcade-icon"><RotateCcw :size="19" /></span>
-        <span>
-          <small>对局进行中</small>
-          <strong>{{ game.name }}</strong>
-          <em>房间 {{ arcade.activeRoomCode }}</em>
-        </span>
-      </div>
-      <UiButton variant="primary" @click="emit('resumeRoom')">返回对局</UiButton>
+    <CurrentRoomCard @resume="emit('resumeRoom')" />
+    <section v-if="arcade.entryState === 'loading' || arcade.entryState === 'error'" class="surface room-entry-status" role="status">
+      <p>{{ arcade.entryState === 'loading' ? '正在加载房间…' : arcade.entryError }}</p>
+      <button v-if="arcade.entryState === 'error' && arcade.activeRoomCode" type="button" :disabled="!arcade.canEnter" @click="emit('resumeRoom')">重试进入</button>
+      <button type="button" @click="emit('back')">返回大厅</button>
     </section>
 
     <MultiplayerMatchLauncher
@@ -138,6 +131,8 @@ async function submit() {
       :guest="account.isGuest"
       :disabled="!canSubmit"
       :active-room="Boolean(arcade.activeRoomCode)"
+      :returning="joiningOwnRoom"
+      :status-label="!arcade.connected ? '连接中' : arcade.membershipStatus !== 'ready' ? '待确认' : arcade.busy ? '处理中' : arcade.activeRoomCode ? '已有房间' : '可用'"
       @submit="submit"
     />
 
@@ -170,7 +165,7 @@ async function submit() {
       :game-name="game.name"
       :rooms="watchRooms"
       :initial-room-code="invitedRoom"
-      :disabled="Boolean(arcade.activeRoomCode)"
+      :disabled="!arcade.canEnter || Boolean(arcade.activeRoomCode)"
       :guest="account.isGuest"
       @watched="emit('roomEntered', $event)"
     />
@@ -194,19 +189,11 @@ async function submit() {
 </template>
 
 <style scoped>
+.room-entry-status { padding: 16px; margin-bottom: 18px; }
 .arcade-home { width: min(100%, 1120px); padding-bottom: 80px; }
 .arcade-home.solo-arcade-home { width: min(100%, 1120px); }
 .solo-arcade-home :deep(.game-home-header) { min-height: 178px; padding-bottom: 35px; }
 .solo-arcade-home :deep(.game-home-header::after) { bottom: 14px; }
-.resume-arcade-card { margin-bottom: 18px; padding: 11px 12px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-color: color-mix(in srgb, var(--accent) 28%, var(--line)); }
-.resume-arcade-copy { display: flex; min-width: 0; align-items: center; gap: 10px; }
-.resume-arcade-icon { display: grid; place-items: center; width: 38px; aspect-ratio: 1; flex: 0 0 auto; border-radius: 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-soft)); }
-.resume-arcade-copy > span:last-child { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; min-width: 0; }
-.resume-arcade-copy small { grid-column: 1 / -1; margin-bottom: 2px; color: var(--accent); font-size: 9px; font-weight: 800; letter-spacing: .06em; }
-.resume-arcade-copy strong,.resume-arcade-copy em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.resume-arcade-copy strong { font-size: 13px; }
-.resume-arcade-copy em { margin-left: 8px; color: var(--muted); font-size: 10px; font-style: normal; }
-.resume-arcade-card :deep(.ui-button) { min-height: 40px; }
 .cleanup-room-browser { width: min(100%, 760px); margin: 0 auto; padding: 16px; }
 .multiplayer-match-launcher + .cleanup-room-browser { margin-top: 18px; }
 .cleanup-room-browser > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
@@ -222,7 +209,6 @@ async function submit() {
   .cleanup-room-browser > header { align-items: flex-start; gap: 8px; }
   .cleanup-room-browser header small { font-size: 10px; line-height: 1.45; }
   .cleanup-room-item { grid-template-columns: auto minmax(0, 1fr); }.cleanup-room-item :deep(.cleanup-room-button) { grid-column: 1 / -1; width: 100%; }
-  .resume-arcade-card { align-items: stretch; flex-direction: column; }
   .solo-arcade-home :deep(.game-home-header) { padding-bottom: 27px; }
 }
 </style>

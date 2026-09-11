@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import RoomExitButton from './RoomExitButton.vue'
+import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 
 describe('RoomExitButton', () => {
   afterEach(() => {
@@ -9,8 +10,10 @@ describe('RoomExitButton', () => {
   it('supports a game-specific multiplayer elimination label', async () => {
     const wrapper = mount(RoomExitButton, {
       props: {
-        mode: 'multiplayer-active',
-        abandonLabel: '退出并淘汰',
+        target: { room_code: 'TEST', player_id: 'p1', round_number: 1 },
+        policy: roomExitPolicy({
+          gameKey: 'poker', mode: 'player', isActive: true, isSolo: false,
+        }),
       },
     })
 

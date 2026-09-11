@@ -28,6 +28,10 @@ export function setSocketAccountToken(token: string): void {
 export interface AckResponse {
   ok: boolean
   error?: string
+  errorCode?: string
+  membership?: import('./types/arcade').ArcadeMembership | null
+  membershipVersion?: number
+  snapshot?: import('./types/arcade').ArcadeSnapshot
   roomCode?: string
   playerId?: string
   resumeToken?: string

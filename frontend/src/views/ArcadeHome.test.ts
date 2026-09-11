@@ -4,6 +4,14 @@ import { useArcadeStore } from '../stores/arcade'
 import CleanupRoomButton from '../components/CleanupRoomButton.vue'
 import ArcadeHome from './ArcadeHome.vue'
 
+function readyPinia() {
+  const pinia = createPinia()
+  const store = useArcadeStore(pinia)
+  store.connected = true
+  store.membershipStatus = 'ready'
+  return pinia
+}
+
 describe('ArcadeHome', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -29,7 +37,7 @@ describe('ArcadeHome', () => {
           createdAt: '2026-08-01T00:00:00Z',
         },
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.arcade-home').classes()).toContain('adaptive-layout-root')
@@ -61,14 +69,14 @@ describe('ArcadeHome', () => {
           createdAt: '2026-08-01T00:00:00Z',
         },
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
-    const returnCard = wrapper.get('.resume-arcade-card')
-    expect(returnCard.text()).toContain('对局进行中')
+    const returnCard = wrapper.get('.current-room-card')
+    expect(returnCard.text()).toContain('房间状态待确认')
     expect(returnCard.text()).toContain('围棋')
     expect(returnCard.text()).toContain('房间 R8H2')
-    expect(returnCard.text()).toContain('返回对局')
+    expect(returnCard.text()).toContain('返回房间')
 
     await returnCard.get('button').trigger('click')
     expect(wrapper.emitted('resumeRoom')).toHaveLength(1)
@@ -91,7 +99,7 @@ describe('ArcadeHome', () => {
         },
         invitedRoom: 'a1b2',
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.get('.segmented-control .active').text()).toBe('加入房间')
@@ -99,7 +107,7 @@ describe('ArcadeHome', () => {
   })
 
   it('submits the selected room rules when creating a game', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(false)
     const wrapper = mount(ArcadeHome, {
@@ -143,7 +151,7 @@ describe('ArcadeHome', () => {
   })
 
   it('creates Avalon with the unchanged mode-specific rule combination', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(false)
     const wrapper = mount(ArcadeHome, {
@@ -187,7 +195,7 @@ describe('ArcadeHome', () => {
   })
 
   it('starts a solo Hanoi challenge with the selected difficulty', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(true)
     const startGame = vi.spyOn(arcade, 'startGame').mockResolvedValue()
@@ -224,7 +232,7 @@ describe('ArcadeHome', () => {
   })
 
   it('starts an expert Minesweeper challenge with classic rules', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(true)
     const startGame = vi.spyOn(arcade, 'startGame').mockResolvedValue()
@@ -276,7 +284,7 @@ describe('ArcadeHome', () => {
           createdAt: '2026-08-01T00:00:00Z',
         },
       },
-      global: { plugins: [createPinia()] },
+      global: { plugins: [readyPinia()] },
     })
 
     expect(wrapper.find('[data-testid="solo-challenge-icon"] svg').exists()).toBe(true)
@@ -307,7 +315,7 @@ describe('ArcadeHome', () => {
             createdAt: '2026-08-01T00:00:00Z',
           },
         },
-        global: { plugins: [createPinia()] },
+        global: { plugins: [readyPinia()] },
       })
 
       expect(wrapper.find('.spectator-browser').exists()).toBe(expected)
@@ -315,7 +323,7 @@ describe('ArcadeHome', () => {
   )
 
   it('shows and cleans an abandoned room without joining it', async () => {
-    const pinia = createPinia()
+    const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
     arcade.availableRooms = [
       {

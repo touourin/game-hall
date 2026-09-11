@@ -1,92 +1,100 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ArrowLeft, DoorOpen, Flag } from '@lucide/vue'
-import BackNavigationButton from './BackNavigationButton.vue'
+import type { ArcadeMembershipTarget } from '../types/arcade'
+import type { RoomExitPolicy } from '../game-platform/presentation/roomExit'
 import ConfirmModal from './ui/ConfirmModal.vue'
 import UiButton from './ui/UiButton.vue'
+import UiIconButton from './ui/UiIconButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    description?: string
+    target?: ArcadeMembershipTarget | null
+    policy?: RoomExitPolicy | null
     busy?: boolean
-    mode?: 'leave' | 'solo-active' | 'multiplayer-active' | 'spectator'
-    abandonLabel?: string
+    appearance?: 'icon' | 'button'
+    allowDetach?: boolean
   }>(),
   {
-    description: '退出后将返回游戏大厅。',
     busy: false,
-    mode: 'leave',
+    appearance: 'icon',
+    allowDetach: true,
   },
 )
 
 const emit = defineEmits<{
-  leave: []
+  leave: [target: ArcadeMembershipTarget]
   detach: []
-  abandon: []
+  abandon: [target: ArcadeMembershipTarget]
 }>()
 
-const showConfirmation = ref(false)
-const title = computed(() => ({
-  leave: '退出当前房间？',
-  spectator: '退出当前观战？',
-  'solo-active': '放弃本次挑战？',
-  'multiplayer-active': '离开当前对局？',
-}[props.mode]))
-const dangerLabel = computed(() => {
-  if (props.mode === 'leave') return '确认退出'
-  if (props.mode === 'spectator') return '退出观战'
-  if (props.mode === 'solo-active') return '放弃并退出'
-  return props.abandonLabel ?? '认输并退出'
-})
+const confirmation = ref<{
+  target: ArcadeMembershipTarget
+  policy: NonNullable<RoomExitPolicy['confirmation']>
+} | null>(null)
+const disabled = computed(() => props.busy || !props.target || !props.policy)
+const triggerLabel = computed(() => props.policy?.triggerLabel ?? '退出房间')
 
-function confirm(action: 'leave' | 'detach' | 'abandon') {
-  showConfirmation.value = false
-  if (action === 'leave') emit('leave')
-  else if (action === 'detach') emit('detach')
-  else emit('abandon')
+function requestExit() {
+  if (disabled.value || !props.target || !props.policy) return
+  const target = { ...props.target }
+  if (!props.policy.confirmation) {
+    emit('leave', target)
+    return
+  }
+  // Freeze both the consent text and its seat/round while the dialog is open.
+  confirmation.value = { target, policy: { ...props.policy.confirmation } }
+}
+
+function confirm(action: 'detach' | 'abandon') {
+  const saved = confirmation.value
+  if (!saved || disabled.value) return
+  confirmation.value = null
+  if (action === 'detach') emit('detach')
+  else emit('abandon', saved.target)
 }
 </script>
 
 <template>
-  <BackNavigationButton
-    class="exit-room-trigger"
-    label="退出当前房间"
-    :disabled="busy"
-    @click="showConfirmation = true"
-  />
+  <UiIconButton v-if="appearance === 'icon'" class="exit-room-trigger" :aria-label="triggerLabel" :disabled="disabled" @click="requestExit">
+    <DoorOpen :size="20" />
+  </UiIconButton>
+  <UiButton v-else class="exit-room-trigger" :disabled="disabled" @click="requestExit">
+    {{ triggerLabel }}
+  </UiButton>
 
   <ConfirmModal
-    v-if="showConfirmation"
-    :title="title"
-    :description="description"
+    v-if="confirmation"
+    :title="confirmation.policy.title"
+    :description="confirmation.policy.description"
     close-label="取消退出"
     panel-class="exit-room-modal"
-    @close="showConfirmation = false"
+    @close="confirmation = null"
   >
     <template #icon><DoorOpen :size="25" /></template>
     <template #actions>
       <div class="exit-room-actions">
         <UiButton
-          v-if="mode !== 'multiplayer-active'"
-          @click="showConfirmation = false"
+          v-if="!allowDetach || !confirmation.policy.canDetach"
+          @click="confirmation = null"
         >
-          继续游戏
+          取消退出
         </UiButton>
         <UiButton
-          v-if="mode === 'multiplayer-active'"
-          :disabled="busy"
+          v-else
+          :disabled="disabled"
           @click="confirm('detach')"
         >
           <ArrowLeft :size="17" /> 暂时返回
         </UiButton>
         <UiButton
           variant="danger"
-          :disabled="busy"
-          @click="confirm(mode === 'leave' || mode === 'spectator' ? 'leave' : 'abandon')"
+          class="confirm"
+          :disabled="disabled"
+          @click="confirm('abandon')"
         >
-          <DoorOpen v-if="mode === 'leave' || mode === 'spectator'" :size="17" />
-          <Flag v-else :size="17" />
-          {{ dangerLabel }}
+          <Flag :size="17" />
+          {{ confirmation.policy.confirmLabel }}
         </UiButton>
       </div>
     </template>
