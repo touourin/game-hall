@@ -20,7 +20,7 @@ RUN sed -i \
       /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-      ca-certificates cmake curl g++ libeigen3-dev make p7zip-full zlib1g-dev \
+      ca-certificates cmake curl g++ libeigen3-dev make p7zip-full python3 zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
 
@@ -249,6 +249,31 @@ RUN case "$FRONTEND_BUILD_VALIDATION" in \
     && npm --prefix frontend run "$frontend_build"
 
 
+# On small hosts, finish the web build before running even one C++ compiler.
+FROM web-build-gate-0 AS community-build-gate-0
+
+
+FROM scratch AS community-build-gate-1
+
+COPY --from=web-builder /tmp/build-gate /build-gate
+
+
+FROM community-build-gate-${LOW_MEMORY_BUILD} AS community-build-gate
+
+
+FROM ai-builder-base AS community-bots
+
+ARG LOW_MEMORY_BUILD
+COPY --from=community-build-gate /build-gate /tmp/build-gate
+COPY game-hall-community-games/ /src/community/
+RUN mkdir -p /bundle \
+    && if [ -f /src/community/build_bots.py ]; then \
+         jobs=2; \
+         if [ "$LOW_MEMORY_BUILD" = "1" ]; then jobs=1; fi; \
+         python3 /src/community/build_bots.py --jobs "$jobs" --output /bundle; \
+       fi
+
+
 FROM application-runtime AS runtime
 
 ARG ENABLE_PIKAFISH_AI
@@ -264,6 +289,7 @@ RUN if [ "$ENABLE_DOUZERO_AI" = "1" ]; then \
         --model-dir /opt/game-hall/ai/douzero --threads 1 --check; \
     fi
 COPY game-hall-community-games/ ./game-hall-community-games/
+COPY --from=community-bots /bundle/ ./game-hall-community-games/
 COPY --from=web-builder /build/frontend/dist ./frontend/dist
 COPY --from=pikafish-bundle /bundle/ /
 COPY --from=katago-bundle /bundle/ /
