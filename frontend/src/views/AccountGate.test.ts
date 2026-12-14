@@ -25,6 +25,10 @@ describe('AccountGate', () => {
     await wrapper.findAll('.account-mode button')[1]!.trigger('click')
 
     expect(wrapper.classes()).toContain('account-page--register')
+    expect(wrapper.findAll('.account-identity-fields .field')).toHaveLength(2)
+    expect(wrapper.findAll('.account-form input').map(input => input.attributes('autocomplete'))).toEqual([
+      'username', 'nickname', 'new-password', 'new-password', 'email',
+    ])
     expect(
       wrapper.get('.registration-email-row').find('input[type="email"]').exists(),
     ).toBe(true)
@@ -32,6 +36,25 @@ describe('AccountGate', () => {
       '发送验证码',
     )
     expect(wrapper.findAll('.registration-password-fields .field')).toHaveLength(2)
+  })
+
+  it('keeps the mode bar in place and uses the existing caption for registration feedback', async () => {
+    const wrapper = mount(AccountGate, { props: { busy: false, error: null } })
+    const bar = wrapper.get('.account-mode')
+    const [login, register, guest] = bar.findAll('button')
+    await register!.trigger('click')
+    const username = wrapper.get('input[autocomplete="username"]')
+    await username.setValue('a')
+    expect(wrapper.find('.field-hint').exists()).toBe(false)
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await username.setValue('中文')
+    expect(wrapper.get('.account-copy .field-hint').text()).toContain('不支持中文')
+    expect(username.attributes('aria-describedby')).toBe(wrapper.get('.account-copy').attributes('id'))
+    for (const tab of [guest!, login!, register!]) {
+      await tab.trigger('click')
+      expect(wrapper.get('.account-mode').element).toBe(bar.element)
+      expect(bar.get('[aria-pressed="true"]').element).toBe(tab.element)
+    }
   })
 
   it('submits account credentials for login', async () => {
@@ -80,6 +103,7 @@ describe('AccountGate', () => {
     await wrapper.get('input[autocomplete="username"]').setValue('mail_player')
     await wrapper.get('input[autocomplete="nickname"]').setValue('邮箱玩家')
     await wrapper.get('input[autocomplete="email"]').setValue(' player@example.com ')
+    expect(wrapper.get('.account-copy').text()).toContain('请先在这里完成验证')
     const sendButton = wrapper
       .findAll('button')
       .find((button) => button.text().includes('发送验证码'))
@@ -91,12 +115,10 @@ describe('AccountGate', () => {
       registrationEmailRequestedFor: 'player@example.com',
       registrationEmailMessage: '验证码已经发送',
     })
-    const emailCodeInput = wrapper.get(
-      'input[autocomplete="one-time-code"]',
-    )
-    expect(emailCodeInput.attributes('placeholder')).toBe(
-      '输入邮件中的 6 位验证码',
-    )
+    const emailCodeInput = wrapper.get('.registration-email-row input[autocomplete="one-time-code"]')
+    expect(emailCodeInput.attributes('maxlength')).toBe('6')
+    expect(wrapper.get('.account-copy [role="status"]').text()).toBe('验证码已经发送')
+    expect(wrapper.get('.registration-email-row button').attributes('aria-label')).toBe('重新发送验证码')
     await emailCodeInput.setValue('123456')
     const passwords = wrapper.findAll('input[autocomplete="new-password"]')
     await passwords[0]!.setValue('secret123')
@@ -114,7 +136,10 @@ describe('AccountGate', () => {
         },
       ],
     ])
-    expect(wrapper.text()).toContain('请先在这里完成验证')
+    await wrapper.get('input[autocomplete="email"]').setValue('other@example.com')
+    expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false)
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
   })
 
   it('allows an email-style login name up to 50 characters', async () => {

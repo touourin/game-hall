@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { ArrowLeft, Gamepad2, KeyRound, LogIn, Mail, UserPlus, UserRound } from '@lucide/vue'
 import { currentScheme } from '../theme'
-import { isValidAccountUsername } from '../account'
+import { ACCOUNT_USERNAME_PATTERN, isValidAccountUsername } from '../account'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 import UiButton from '../components/ui/UiButton.vue'
 
@@ -47,6 +47,11 @@ const resetState = computed(() => props.passwordResetState ?? 'idle')
 const normalizedUsername = computed(() => username.value.trim())
 const registrationUsernameValid = computed(() => (
   isValidAccountUsername(normalizedUsername.value)
+))
+const showUsernameError = computed(() => (
+  mode.value === 'register'
+  && normalizedUsername.value !== ''
+  && !ACCOUNT_USERNAME_PATTERN.test(normalizedUsername.value)
 ))
 const normalizedRegistrationEmail = computed(() => registrationEmail.value.trim())
 const registrationEmailValid = computed(() => (
@@ -211,16 +216,15 @@ function submit() {
 
       <section class="account-card">
       <h1>{{ mode === 'login' ? '玩家登录' : mode === 'register' ? '建立玩家档案' : mode === 'guest' ? '游客入席' : '找回账号密码' }}</h1>
-      <p class="account-copy">
-        {{
-          mode === 'login'
-            ? '登录后可继续对局、查看战绩。'
-            : mode === 'register'
-              ? '使用账号名登录，游戏中显示昵称。'
-              : mode === 'guest'
-                ? '有游客参与的对局不会计入任何玩家战绩。'
-                : '验证码会发送到账号已经绑定的邮箱。'
-        }}
+      <p v-if="mode === 'login'" class="account-copy">登录后可继续对局、查看战绩。</p>
+      <p v-else-if="mode === 'guest'" class="account-copy">有游客参与的对局不会计入任何玩家战绩。</p>
+      <p v-else-if="mode === 'reset'" class="account-copy">验证码会发送到账号已经绑定的邮箱。</p>
+      <p v-else id="registration-hint" class="account-copy" aria-live="polite">
+        <span v-if="showUsernameError" class="field-hint">账号名不支持中文，仅限英文、数字和 . _ @ + -</span>
+        <span v-else-if="registrationEmailError && normalizedRegistrationEmail" class="field-hint" role="alert">{{ registrationEmailError }}</span>
+        <span v-else-if="registrationEmailMessage && registrationEmailVerifiedForInput" role="status">{{ registrationEmailMessage }}</span>
+        <span v-else-if="normalizedRegistrationEmail">如需绑定邮箱，请先在这里完成验证。</span>
+        <span v-else>账号名用英文或数字，昵称可用中文。</span>
       </p>
 
       <div v-if="mode !== 'reset'" class="segmented-control account-mode" aria-label="登录、注册或游客入席">
@@ -228,6 +232,7 @@ function submit() {
           type="button"
           data-ui-interaction="choice"
           :class="{ active: mode === 'login' }"
+          :aria-pressed="mode === 'login'"
           @click="switchMode('login')"
         >
           登录
@@ -236,6 +241,7 @@ function submit() {
           type="button"
           data-ui-interaction="choice"
           :class="{ active: mode === 'register' }"
+          :aria-pressed="mode === 'register'"
           @click="switchMode('register')"
         >
           注册
@@ -244,6 +250,7 @@ function submit() {
           type="button"
           data-ui-interaction="choice"
           :class="{ active: mode === 'guest' }"
+          :aria-pressed="mode === 'guest'"
           @click="switchMode('guest')"
         >
           游客
@@ -255,86 +262,32 @@ function submit() {
       </button>
 
       <form class="account-form" @submit.prevent="submit">
-        <label v-if="mode !== 'guest'" class="field">
-          <span>{{ mode === 'reset' ? '账号名或已绑定邮箱' : '账号名' }}</span>
-          <input
-            v-model="username"
-            minlength="2"
-            :maxlength="mode === 'reset' ? 254 : 50"
-            autocomplete="username"
-            :pattern="mode === 'register' ? '[A-Za-z0-9._@+\\-]+' : undefined"
-            :aria-invalid="mode === 'register' && normalizedUsername !== '' && !registrationUsernameValid"
-            :placeholder="mode === 'reset' ? '输入账号名或绑定邮箱' : mode === 'register' ? '2–50 位英文、数字或 . _ @ + -' : '2–50 个字符，仅用于登录'"
-            :disabled="mode === 'reset' && resetState !== 'idle'"
-          />
-          <small
-            v-if="mode === 'register'"
-            class="field-hint"
-            :class="{ invalid: normalizedUsername !== '' && !registrationUsernameValid }"
-          >仅支持英文字母、数字和 . _ @ + -，不支持中文</small>
-        </label>
-
-        <label v-if="mode === 'register' || mode === 'guest'" class="field">
-          <span>游戏昵称</span>
-          <input
-            v-model="playerName"
-            minlength="1"
-            maxlength="12"
-            autocomplete="nickname"
-            :placeholder="mode === 'guest' ? '1–12 个字符，本次游客身份使用' : '1–12 个字符，对局中显示'"
-          />
-        </label>
-
-        <div v-if="mode === 'register'" class="registration-email-fields">
-          <div class="registration-email-row">
-            <label class="field">
-              <span>邮箱（选填）</span>
-              <input
-                v-model="registrationEmail"
-                type="email"
-                maxlength="254"
-                autocomplete="email"
-                placeholder="用于找回密码"
-                :disabled="registrationEmailBusy"
-              />
-            </label>
-            <UiButton
-              variant="secondary"
-              block
-              type="button"
-              :disabled="!canRequestRegistrationEmailCode"
-              @click="requestRegistrationCode"
-            >
-              <Mail :size="17" />
-              {{ registrationEmailBusy ? '正在发送…' : registrationEmailVerifiedForInput ? '重新发送验证码' : '发送验证码' }}
-            </UiButton>
-          </div>
-          <small class="registration-email-hint">如需绑定邮箱，请先在这里完成验证。留空可直接注册。</small>
-          <label v-if="registrationEmailVerifiedForInput" class="field">
-            <span>6 位邮箱验证码</span>
+        <div class="account-identity-fields">
+          <label v-if="mode !== 'guest'" class="field">
+            <span>{{ mode === 'reset' ? '账号名或已绑定邮箱' : '账号名' }}</span>
             <input
-              v-model="registrationEmailCode"
-              inputmode="numeric"
-              maxlength="6"
-              autocomplete="one-time-code"
-              placeholder="输入邮件中的 6 位验证码"
-              :disabled="registrationEmailBusy"
+              v-model="username"
+              minlength="2"
+              :maxlength="mode === 'reset' ? 254 : 50"
+              autocomplete="username"
+              :pattern="mode === 'register' ? '[A-Za-z0-9._@+\\-]+' : undefined"
+              :aria-invalid="showUsernameError"
+              :aria-describedby="showUsernameError ? 'registration-hint' : undefined"
+              :placeholder="mode === 'reset' ? '输入账号名或绑定邮箱' : mode === 'register' ? '2–50 位' : '2–50 个字符，仅用于登录'"
+              :disabled="mode === 'reset' && resetState !== 'idle'"
             />
           </label>
-          <p
-            v-if="registrationEmailError"
-            class="account-error"
-            role="alert"
-          >
-            {{ registrationEmailError }}
-          </p>
-          <p
-            v-if="registrationEmailMessage && registrationEmailVerifiedForInput"
-            class="account-reset-message"
-            role="status"
-          >
-            {{ registrationEmailMessage }}
-          </p>
+
+          <label v-if="mode === 'register' || mode === 'guest'" class="field">
+            <span>游戏昵称</span>
+            <input
+              v-model="playerName"
+              minlength="1"
+              maxlength="12"
+              autocomplete="nickname"
+              placeholder="1–12 个字符"
+            />
+          </label>
         </div>
 
         <label v-if="mode === 'login'" class="field">
@@ -358,7 +311,7 @@ function submit() {
               minlength="6"
               maxlength="128"
               autocomplete="new-password"
-              placeholder="至少 6 个字符"
+              placeholder="至少 6 位"
             />
           </label>
           <label class="field">
@@ -369,9 +322,47 @@ function submit() {
               minlength="6"
               maxlength="128"
               autocomplete="new-password"
-              placeholder="再次输入密码"
+              placeholder="再次输入"
             />
           </label>
+        </div>
+
+        <div
+          v-if="mode === 'register'"
+          class="registration-email-row"
+          :class="{ 'with-code': registrationEmailVerifiedForInput }"
+        >
+          <label class="field">
+            <span>{{ registrationEmailVerifiedForInput ? '邮箱' : '邮箱（选填）' }}</span>
+            <input
+              v-model="registrationEmail"
+              type="email"
+              maxlength="254"
+              autocomplete="email"
+              placeholder="用于找回密码"
+              :disabled="registrationEmailBusy"
+            />
+          </label>
+          <label v-if="registrationEmailVerifiedForInput" class="field">
+            <span>邮箱验证码</span>
+            <input
+              v-model="registrationEmailCode"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="6 位数字"
+              :disabled="registrationEmailBusy"
+            />
+          </label>
+          <UiButton
+            variant="secondary"
+            type="button"
+            :aria-label="registrationEmailVerifiedForInput ? '重新发送验证码' : undefined"
+            :disabled="!canRequestRegistrationEmailCode"
+            @click="requestRegistrationCode"
+          >
+            {{ registrationEmailBusy ? '发送中' : registrationEmailVerifiedForInput ? '重发' : '发送验证码' }}
+          </UiButton>
         </div>
 
         <button
@@ -427,6 +418,9 @@ function submit() {
           {{ passwordResetMessage }}
         </p>
 
+        <small v-if="mode === 'guest'" class="guest-account-note">
+          游客身份保留 7 天，期间可以断线重连。
+        </small>
         <UiButton
           v-if="!(mode === 'reset' && resetState === 'complete')"
           variant="primary"
@@ -460,9 +454,6 @@ function submit() {
         >
           没收到？重新发送验证码
         </button>
-        <small v-if="mode === 'guest'" class="guest-account-note">
-          游客身份保留 7 天，期间可以断线重连。
-        </small>
       </form>
       </section>
     </section>
@@ -477,7 +468,7 @@ function submit() {
 .account-stage {
   width: 100%;
   display: grid;
-  grid-template-columns: 1.13fr 1fr;
+  grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
   align-items: stretch;
   overflow: hidden;
   border-radius: 30px;
@@ -523,33 +514,69 @@ function submit() {
   width: 100%;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  padding: clamp(32px, 5vw, 60px);
+  padding: 36px clamp(36px, 4.8vw, 60px);
 }
-.account-page--register .account-card { padding: 32px 38px; }
-.account-page--register .account-stage { grid-template-columns: 1fr 1.12fr; }
-.account-form .field { margin-bottom: 4px; }
-.account-form .field > span { font-weight: 500; font-size: 14px; }
-.account-form .field input { min-width: 0; background: var(--surface-strong); box-shadow: none; border-radius: 13px; }
+.account-card h1 { margin: 0; line-height: 1.25; }
+.account-form {
+  --input-height: 48px;
+  --row-gap: 12px;
+  --field-gap: 6px;
+  --submit-height: 50px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+  /* Reserve the three registration rows so the banner and tabs stay in place. */
+  min-height: calc(3 * (20px + var(--field-gap) + var(--input-height) + var(--row-gap)) + var(--submit-height));
+}
+.account-form .field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--field-gap);
+  margin: 0;
+}
+.account-form .field > span { font-weight: 500; font-size: 14px; line-height: 20px; }
+.account-form .field input {
+  min-width: 0;
+  min-height: var(--input-height);
+  padding-inline: 12px;
+  background: var(--surface-strong);
+  box-shadow: none;
+  border-radius: 13px;
+}
+.account-form > .ui-button { margin-top: auto; min-height: var(--submit-height); }
 .account-form :deep(.ui-button) { font-weight: 600; border-radius: 14px; box-shadow: none; }
 .account-mode { margin-inline: 0; background: var(--surface-strong); border: none; padding: 3px; }
 .account-mode button { border-radius: 8px; font-weight: 500; }
 .account-mode button.active { background: var(--selected-control); }
 .account-back-button,.forgot-password-button,.reset-resend-button { border: 0; padding: 0; color: var(--accent); background: transparent; font: inherit; font-size: 14px; font-weight: 500; min-height: 40px; cursor: pointer; }
 .account-back-button { width: fit-content; display: inline-flex; align-items: center; gap: 5px; margin: 4px 0 16px; }
-.forgot-password-button { justify-self: end; margin-top: -4px; }
-.reset-resend-button { justify-self: center; }
+.forgot-password-button { align-self: end; margin-top: -4px; }
+.reset-resend-button { align-self: center; }
 .reset-resend-button:disabled { cursor: not-allowed; opacity: .55; }
 .account-reset-message { margin: 0; border: 1px solid color-mix(in srgb, var(--green) 36%, var(--line)); border-radius: var(--radius-control); padding: 10px 12px; color: var(--green); background: color-mix(in srgb, var(--green) 7%, var(--surface-inset)); font-size: 11px; font-weight: 700; line-height: 1.6; }
-.account-page--register .account-form > .field,.registration-email-fields .field { margin-bottom: 0; }
-.registration-email-fields { display: grid; gap: 8px; }
-.registration-email-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, auto); align-items: end; gap: 10px; }
-.registration-email-row :deep(.ui-button) { min-height: 52px; }
-.registration-email-hint { color: var(--text-soft); font-size: 12px; font-weight: 400; line-height: 1.5; }
-.registration-password-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.registration-password-fields .field { margin-bottom: 0; }
-.field-hint { margin-top: -2px; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.field-hint.invalid { color: var(--danger); }
+.account-page--register .account-identity-fields,
+.registration-password-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.registration-email-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.registration-email-row :deep(.ui-button) { min-height: var(--input-height); padding-inline: 14px; }
+.registration-email-row.with-code {
+  grid-template-columns: minmax(0, 1fr) clamp(100px, 30%, 120px) auto;
+  gap: 8px;
+}
+.registration-email-row.with-code input { padding-inline: 8px; }
+.registration-email-row.with-code :deep(.ui-button) { padding-inline: 10px; }
+.field-hint { color: var(--negative-ink, var(--red)); }
+.account-copy, .account-error, .account-reset-message { overflow-wrap: anywhere; }
 .daylight .account-intro {
   background:
     linear-gradient(0deg, #08090bf2, #090b10a3 29%, transparent 60%),
@@ -557,9 +584,9 @@ function submit() {
     var(--hero-image) 74% 50% / cover no-repeat;
 }
 @container account-gate (max-width: 60rem) {
-  .account-stage, .account-page--register .account-stage {
+  .account-stage {
     width: min(100%, 32rem);
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     border-radius: 24px;
   }
   .account-intro {
@@ -577,14 +604,41 @@ function submit() {
       var(--hero-image) 62% 28% / cover no-repeat;
   }
   .account-intro-copy { display: none; }
-  .account-card, .account-page--register .account-card { padding: 24px clamp(18px, 5.5cqi, 36px) 32px; }
-  .account-card h1 { margin-top: 0; }
+  .account-card { padding: 24px clamp(16px, 5.5cqi, 36px) 28px; }
   .account-copy { margin-block: 6px 18px; font-size: 13px; }
 }
-@container account-gate (max-width: 28rem) {
-  .registration-email-row,.registration-password-fields { grid-template-columns: 1fr; }
+@container account-gate (max-width: 22rem) {
+  .account-form .field input { padding-inline: 9px; }
+  .registration-email-row :deep(.ui-button) { padding-inline: 10px; font-size: 13px; }
+  .account-copy { font-size: 12px; }
 }
 @media (max-width: 540px) {
-  .account-page { align-content: start; padding-inline: calc(13px + env(safe-area-inset-left)) calc(13px + env(safe-area-inset-right)); }
+  .account-page { padding-inline: calc(13px + env(safe-area-inset-left)) calc(13px + env(safe-area-inset-right)); }
+}
+@media (max-height: 720px) {
+  .account-page { padding-block: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom)); }
+  @container account-gate (max-width: 60rem) {
+    .account-intro { min-height: clamp(72px, 100svh - 500px, 136px); }
+    .account-card { padding-block: 18px 22px; }
+    .account-form { --input-height: 44px; --row-gap: 8px; }
+    .account-copy { margin-block: 4px 12px; }
+    .account-card .account-mode { margin-bottom: 12px; }
+  }
+}
+@media (min-width: 620px) and (max-height: 540px) {
+  .account-page { padding-block: calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-bottom)); }
+  .account-stage { width: min(100%, 54rem); grid-template-columns: 2fr 3fr; }
+  .account-stage .account-intro { min-height: 0; justify-content: start; padding: 18px; background-position: center, 74% center; }
+  .account-intro-copy { display: none; }
+  .account-intro .theme-toggle { top: 10px; right: 10px; }
+  .account-card { padding: 10px clamp(16px, 3vw, 28px); }
+  .account-card h1 { font-size: 22px; }
+  .account-copy { margin-block: 0 6px; font-size: 13px; }
+  .account-card .account-mode { margin-bottom: 8px; }
+  .account-mode button { min-height: 38px; }
+  .account-form { --input-height: 44px; --submit-height: 44px; --field-gap: 4px; --row-gap: 6px; }
+}
+@media (min-width: 620px) and (max-height: 420px) {
+  .account-card h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 </style>
