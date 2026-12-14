@@ -1,63 +1,26 @@
-# Avalon role skins
+# 阿瓦隆身份画册
 
-Each skin directory follows the same contract:
+三档共四套日系二次元立绘，每套都有十张独立绘制的 2∶3 竖幅身份卡。保留已有的三个存档标识，新增星轨学园的独立标识。
 
-```text
-<skin-id>/
-├── preview.webp              # 1024 × 768, 4 × 2 role overview
-└── roles/                    # 1024 × 1536 portraits
-    ├── assassin.webp
-    ├── dissenting-courtier.webp
-    ├── loyal-servant.webp
-    ├── merlin.webp
-    ├── minion.webp
-    ├── mordred.webp
-    ├── morgana.webp
-    ├── oberon.webp
-    ├── percival.webp
-    └── shadow-merlin.webp
-```
+| 档位 | 画风 | 存档标识 | 画面语言 |
+| --- | --- | --- | --- |
+| 初级 | A3 像素星旅 | `classic-tabletop` | 像素近景、暮色森林、湖畔灯火 |
+| 中级 | B1 墨染风华 | `dark-chronicle` | 水墨侧像、山林留白、朱红点缀 |
+| 中级 | B3 星轨学园 | `star-academy` | 学园钟楼、晴空、赛璐璐上色 |
+| 终极 | C4 白昼花冠 | `grail-myth` | 水晶花、庭园逆光、珠光丝带和专属动态效果 |
 
-Preview order is Merlin, Percival, Loyal Servant, Assassin, Morgana,
-Mordred, Oberon, and Minion. Runtime IDs, names, tiers, previews, and role
-artwork are registered in `frontend/src/games/avalon/roleSkins.ts`.
+同组以梅林、莫甘娜为参照，保持眼睛高度、头部大小、构图和光影一致。每位角色的发色与信物跨组保留。画面铺满至底边，文字、徽章和界面装饰由组件绘制。
 
-The in-game loadout contains all ten roles. Shadow Merlin has dedicated art
-while sharing Merlin's unlock progress. The Dissenting Courtier has dedicated
-art and an independent selected style while sharing Loyal Servant unlocks.
+## 资源约定
 
-## Generated skin prompts
+- `roles/<role>.webp` 是 1024 × 1536 单张大图，用于按住查看身份和画册单人视图。终极档使用无损 WebP。
+- `thumbnails/<role>.webp` 是 480 × 720 缩略图，用于房间列表及个人选装。角色代码中的下划线在文件名中替换为连字符。
+- `preview.webp` 是 2400 × 1440 整套图。按 `ROLE_SKIN_ROLES` 顺序排成五列两行，每格 480 × 720，不加边距或标签。调整顺序时同步更新四张整套图。
+- `AvalonCrystalBloom.vue` 仅在终极单人预览及按住查看身份期间显示。开启减少动态效果时，仅保留静态边缘高光。
 
-The two skins below were created with the built-in image generation tool.
-All portraits use a vertical 2:3 composition, one centered waist-up character,
-and consistent character scale. Artwork must continue cleanly through the
-bottom edge without a darkened lower third, fade, footer, border, or blank band.
-It must not contain written text, letters, numbers, logos, watermarks, card
-frames, or modern clothing.
+| 阵营 | 第一列 | 第二列 | 第三列 | 第四列 | 第五列 |
+| --- | --- | --- | --- | --- | --- |
+| 亚瑟 | 梅林 | 暗影梅林 | 派西维尔 | 亚瑟的忠臣 | 心怀异念之臣 |
+| 莫德雷德 | 刺客 | 莫甘娜 | 莫德雷德 | 奥伯伦 | 莫德雷德的爪牙 |
 
-### `classic-tabletop`
-
-Use case: stylized game character concept. Create a foundational Avalon skin
-using clean flat digital illustration, classic modern board-game art, limited
-shapes, modest detail, crisp silhouettes, soft even lighting, and a subtly
-textured backdrop. Keep it intentionally simpler than premium fantasy art.
-Use clear good-faction blues/greens and evil-faction charcoal, crimson, violet,
-and rust colors.
-
-### `grail-myth`
-
-Use case: stylized game character concept. Create an ultimate-tier Avalon skin
-using ultra-refined luminous cinematic fantasy illustration, AAA collectible
-card quality, painterly realism, dramatic volumetric light, mythical Avalon
-lake ruins, engraved mithril, pearl inlay, gold or silver filigree, layered
-silk and velvet, jewel accents, realistic hair and skin, and magical particles.
-Good roles use radiant sacred-lake light; evil roles use distinct ruby,
-amethyst, storm, eclipse, and amber-dusk treatments while remaining readable.
-Avoid parchment, manuscript, decorative-glass, and flat-vector treatments so the
-skin stays visually separate from the other sets.
-
-Role subjects remain consistent across both prompt sets: Merlin with a crystal
-orb, Percival with a ceremonial sword, Loyal Servant with hand to heart and a
-round shield, Assassin with a dagger, Morgana with an obsidian mirror, Mordred
-in broken-crown black armor, Oberon with a feathered cloak and eclipse token,
-and Minion with a goblet and travel-worn equipment.
+预览不修改选择。中级两套共用角色的 `upgradeUnlocked` 权限，选装独立。整套使用需十个角色都已解锁该档。暗影梅林和梅林共享胜场，心怀异念之臣和忠臣共享胜场，图稿和选装仍各自独立。

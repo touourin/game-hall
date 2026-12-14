@@ -17,6 +17,7 @@ import {
 } from '@lucide/vue'
 import MissionProgressTrack from '../../components/MissionProgressTrack.vue'
 import PressRevealCard from '../../components/PressRevealCard.vue'
+import AvalonCrystalBloom from './AvalonCrystalBloom.vue'
 import AvatarImage from '../../components/AvatarImage.vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import UiIconButton from '../../components/ui/UiIconButton.vue'
@@ -501,6 +502,7 @@ function selfRoleArtworkFraming() {
         :artwork-framing="selfRoleArtworkFraming()"
         @seen="roleSeen = true"
       >
+        <template #artwork-overlay><AvalonCrystalBloom :skin="roleSkin" /></template>
         <p class="secret-description">{{ snapshot.self.role.description }}</p>
         <div v-if="snapshot.self.role.knowledge.length" class="knowledge-list">
           <span

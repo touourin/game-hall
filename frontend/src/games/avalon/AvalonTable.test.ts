@@ -254,6 +254,24 @@ describe('AvalonTable role reveal', () => {
     expect(holderTile.get('.lady-chip').text()).toContain('仙女')
   })
 
+  it('only shows crystal petals during a held ultimate identity reveal', async () => {
+    const wrapper = mount(AvalonTable, {
+      props: { snapshot: roleRevealSnapshot(1), roleSkin: 'grail-myth' },
+      global: { plugins: [createPinia()] },
+    })
+    const card = wrapper.get('.press-reveal-card')
+    expect(card.find('.crystal-bloom').exists()).toBe(false)
+    await card.trigger('pointerdown')
+    expect(card.find('.crystal-bloom').exists()).toBe(true)
+    await card.trigger('pointerup')
+    expect(card.find('.crystal-bloom').exists()).toBe(false)
+    await wrapper.setProps({ roleSkin: 'star-academy' })
+    await card.trigger('pointerdown')
+    expect(card.find('.press-reveal-art').exists()).toBe(true)
+    expect(card.find('.crystal-bloom').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('keeps confirmation enabled when another player updates the room', async () => {
     const wrapper = mount(AvalonTable, {
       props: { snapshot: roleRevealSnapshot(1) },

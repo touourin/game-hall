@@ -71,7 +71,7 @@ export function isRoleSkinUnlocked(
 ): boolean {
   const skin = ROLE_SKINS.find((item) => item.id === skinId)
   if (!skin || !isRoleSkinAvailable(roleCode, skinId)) return false
-  if (skin.tier === '基础') return true
+  if (skin.tier === '初级') return true
   if (progress.eventAllUnlocked) return true
   if (progress.legacyAllUnlocked) return true
   const family = roleSkinRoleCode(roleCode)

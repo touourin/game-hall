@@ -19,11 +19,15 @@ describe('Avalon role skin progression', () => {
 
   it('always allows base skins and unlocks every upgrade style together', () => {
     const progress = emptyAvalonRoleSkinProgress()
+    expect(isRoleSkinUnlocked(progress, 'merlin', 'star-academy')).toBe(false)
     progress.roles.merlin.wins = 2
     progress.roles.merlin.upgradeUnlocked = true
 
     expect(isRoleSkinUnlocked(progress, 'merlin', 'classic-tabletop')).toBe(true)
     expect(isRoleSkinUnlocked(progress, 'merlin', 'dark-chronicle')).toBe(true)
+    expect(isRoleSkinUnlocked(progress, 'merlin', 'star-academy')).toBe(true)
+    expect(isRoleSkinUnlocked(progress, 'shadow_merlin', 'star-academy')).toBe(true)
+    expect(isRoleSkinUnlocked(progress, 'morgana', 'star-academy')).toBe(false)
     expect(isRoleSkinUnlocked(progress, 'merlin', 'grail-myth')).toBe(false)
   })
 
@@ -32,6 +36,7 @@ describe('Avalon role skin progression', () => {
     progress.roles.loyal_servant.wins = 5
     progress.roles.loyal_servant.upgradeUnlocked = true
     progress.roles.loyal_servant.ultimateUnlocked = true
+    expect(isRoleSkinUnlocked(progress, 'dissenting_courtier', 'star-academy')).toBe(true)
 
     expect(
       isRoleSkinUnlocked(progress, 'dissenting_courtier', 'grail-myth'),

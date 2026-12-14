@@ -31,7 +31,7 @@ function roles(): RoleSkinLoadoutRoleOption[] {
     name,
     group: index < 5 ? '亚瑟阵营' : '莫德雷德阵营',
     wins: index < 2 ? 2 : 0,
-    currentSkinName: '经典桌游',
+    currentSkinName: '像素星旅',
     currentArtwork: '/classic.webp',
     currentFraming: { scale: 1, originXPercent: 50, originYPercent: 50 },
     legacyAllUnlocked: false,
@@ -41,9 +41,9 @@ function roles(): RoleSkinLoadoutRoleOption[] {
     choices: [
       {
         id: 'classic-tabletop',
-        name: '经典桌游',
-        description: '基础画风',
-        tier: '基础',
+        name: '像素星旅',
+        description: '初级画风',
+        tier: '初级',
         artwork: '/classic.webp',
         framing: { scale: 1, originXPercent: 50, originYPercent: 50 },
         unlocked: true,
@@ -51,17 +51,27 @@ function roles(): RoleSkinLoadoutRoleOption[] {
       },
       {
         id: 'dark-chronicle',
-        name: '暗夜史诗',
-        description: '升级画风',
-        tier: '升级',
+        name: '墨染风华',
+        description: '中级画风',
+        tier: '中级',
         artwork: '/dark.webp',
         framing: { scale: 1, originXPercent: 50, originYPercent: 50 },
         unlocked: index < 2,
         remainingWins: index < 2 ? 0 : 2,
       },
       {
+        id: 'star-academy',
+        name: '星轨学园',
+        description: '中级画风',
+        tier: '中级',
+        artwork: '/academy.webp',
+        framing: { scale: 1, originXPercent: 50, originYPercent: 50 },
+        unlocked: index < 2,
+        remainingWins: index < 2 ? 0 : 2,
+      },
+      {
         id: 'grail-myth',
-        name: '圣杯神话',
+        name: '白昼花冠',
         description: '终极画风',
         tier: '终极',
         artwork: '/grail.webp',
@@ -97,7 +107,7 @@ describe('RoleSkinLoadoutPicker', () => {
     expect(wrapper.text()).toContain('暗影梅林与梅林共享解锁进度')
     expect(wrapper.text()).toContain('心怀异念之臣与忠臣共享解锁进度')
     expect(wrapper.get('[data-role-skin-role="merlin"]').text()).toContain(
-      '升级 2/2',
+      '中级 2/2',
     )
   })
 
@@ -123,6 +133,9 @@ describe('RoleSkinLoadoutPicker', () => {
 
     expect(document.body.querySelector('.role-skin-picker-modal')?.classList.contains('adaptive-dialog')).toBe(true)
     expect(document.body.querySelector('.role-skin-choice-grid')?.classList.contains('adaptive-scroll-region')).toBe(true)
+    expect(pickerColumns()).toEqual({ desktop: '4', medium: '4', compact: '2' })
+    expect(document.body.querySelectorAll('.role-skin-choice')).toHaveLength(4)
+    expect(document.body.querySelectorAll('.role-skin-choice .premium')).toHaveLength(1)
 
     const upgrade = document.body.querySelector<HTMLButtonElement>(
       '[data-role-skin-choice="dark-chronicle"]',

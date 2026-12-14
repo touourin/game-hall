@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import AvalonPortraitGallery from './AvalonPortraitGallery.vue'
 import RoleSkinLoadoutPicker from '../../components/RoleSkinLoadoutPicker.vue'
 import type { RoleSkinLoadoutRoleOption } from '../../components/uiTypes'
 import type { ArcadeSnapshot } from '../../types/arcade'
@@ -9,10 +10,11 @@ import {
   clearRoleSkinLoadoutLock,
   defaultRoleSkinLoadout,
   rememberRoleSkinLoadout,
-  roleArtwork,
+  roleThumbnail,
   roleArtworkFraming,
   roleSkinRoleCode,
   storedRoleSkinLoadout,
+  type RoleSkinId,
   type RoleSkinLoadout,
 } from './roleSkins'
 import {
@@ -59,7 +61,7 @@ const roleOptions = computed<RoleSkinLoadoutRoleOption[]>(() => (
       group: role.alignment === 'good' ? '亚瑟阵营' : '莫德雷德阵营',
       wins: roleProgress.wins,
       currentSkinName: selectedSkin.name,
-      currentArtwork: roleArtwork(role.code, selectedSkin.id) ?? selectedSkin.preview,
+      currentArtwork: roleThumbnail(role.code, selectedSkin.id) ?? selectedSkin.preview,
       currentFraming: roleArtworkFraming(role.code, selectedSkin.id),
       legacyAllUnlocked: progress.value.legacyAllUnlocked,
       eventAllUnlocked: progress.value.eventAllUnlocked,
@@ -68,7 +70,7 @@ const roleOptions = computed<RoleSkinLoadoutRoleOption[]>(() => (
       choices: ROLE_SKINS.map((skin) => {
         const requiredWins = skin.tier === '终极'
           ? progress.value.ultimateWinsRequired
-          : skin.tier === '升级'
+          : skin.tier === '中级'
             ? progress.value.upgradeWinsRequired
             : 0
         return {
@@ -76,7 +78,7 @@ const roleOptions = computed<RoleSkinLoadoutRoleOption[]>(() => (
           name: skin.name,
           description: skin.description,
           tier: skin.tier,
-          artwork: roleArtwork(role.code, skin.id) ?? skin.preview,
+          artwork: roleThumbnail(role.code, skin.id) ?? skin.preview,
           framing: roleArtworkFraming(role.code, skin.id),
           unlocked: isRoleSkinUnlocked(progress.value, role.code, skin.id),
           remainingWins: Math.max(0, requiredWins - roleProgress.wins),
@@ -129,13 +131,22 @@ async function refreshProgress() {
   }
 }
 
+function saveLoadout(next: RoleSkinLoadout) {
+  selectedLoadout.value = next
+  if (!viewerIsGuest.value) rememberRoleSkinLoadout(roleSkinAccountId.value, next)
+}
+
+function equipCollection(skin: RoleSkinId) {
+  if (loading.value || errorMessage.value) return
+  if (!ROLE_SKIN_ROLES.every(role => isRoleSkinUnlocked(progress.value, role.code, skin))) return
+  saveLoadout(defaultRoleSkinLoadout(skin))
+}
+
 function selectRoleSkin(roleCode: string, skinId: string) {
   const role = roleSkinRoleCode(roleCode)
   const skin = ROLE_SKINS.find((option) => option.id === skinId)?.id
   if (!role || !skin || !isRoleSkinUnlocked(progress.value, role, skin)) return
-  const next = { ...selectedLoadout.value, [role]: skin }
-  selectedLoadout.value = next
-  if (!viewerIsGuest.value) rememberRoleSkinLoadout(roleSkinAccountId.value, next)
+  saveLoadout({ ...selectedLoadout.value, [role]: skin })
 }
 
 watch(
@@ -160,5 +171,14 @@ watch(
     :error="errorMessage"
     @select="selectRoleSkin"
     @retry="refreshProgress"
-  />
+  >
+    <template #gallery>
+      <AvalonPortraitGallery
+        :progress="progress"
+        :loadout="selectedLoadout"
+        :busy="loading || Boolean(errorMessage)"
+        @equip="equipCollection"
+      />
+    </template>
+  </RoleSkinLoadoutPicker>
 </template>

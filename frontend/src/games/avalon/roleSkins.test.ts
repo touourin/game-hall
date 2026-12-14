@@ -9,6 +9,7 @@ import {
   rememberRoleSkinLoadout,
   roleArtwork,
   roleArtworkFraming,
+  roleThumbnail,
   roleSkinRoleCode,
   storedRoleSkin,
   storedRoleSkinLoadout,
@@ -18,12 +19,32 @@ import {
 describe('Avalon role skin artwork framing', () => {
   beforeEach(() => localStorage.clear())
 
-  it('exposes only the three active skin families', () => {
+  it('lists the four selected collections in tier order', () => {
     expect(ROLE_SKINS.map((skin) => skin.id)).toEqual([
       'classic-tabletop',
       'dark-chronicle',
+      'star-academy',
       'grail-myth',
     ])
+    expect(ROLE_SKINS.map(skin => skin.name)).toEqual([
+      '像素星旅', '墨染风华', '星轨学园', '白昼花冠',
+    ])
+  })
+
+  it('has a unique full portrait and a smaller lobby image for every role at every tier', () => {
+    expect(ROLE_SKINS.map(skin => skin.tier)).toEqual(['初级', '中级', '中级', '终极'])
+    const urls = new Set<string>()
+    for (const skin of ROLE_SKINS) {
+      for (const role of ROLE_SKIN_ROLES) {
+        const portrait = roleArtwork(role.code, skin.id)
+        const thumb = roleThumbnail(role.code, skin.id)
+        expect(portrait).toBeTruthy()
+        expect(thumb).toBeTruthy()
+        urls.add(portrait!)
+        urls.add(thumb!)
+      }
+    }
+    expect(urls.size).toBe(80)
   })
 
   it('keeps curated thumbnail framing for consistent character scale', () => {
@@ -78,7 +99,7 @@ describe('Avalon role skin artwork framing', () => {
   it('stores an independent ten-role loadout per account', () => {
     const loadout = defaultRoleSkinLoadout()
     loadout.merlin = 'dark-chronicle'
-    loadout.shadow_merlin = 'dark-chronicle'
+    loadout.shadow_merlin = 'star-academy'
     loadout.dissenting_courtier = 'grail-myth'
     loadout.assassin = 'grail-myth'
 
@@ -140,6 +161,7 @@ describe('Avalon role skin artwork framing', () => {
   it('locks and clears the full role loadout for one room', () => {
     const loadout = defaultRoleSkinLoadout()
     loadout.loyal_servant = 'dark-chronicle'
+    loadout.dissenting_courtier = 'star-academy'
 
     expect(lockRoleSkinLoadout(' test ', loadout)).toEqual(loadout)
     expect(storedRoleSkinLoadoutLock('TEST')).toEqual(loadout)

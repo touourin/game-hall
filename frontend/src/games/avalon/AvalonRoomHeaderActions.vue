@@ -8,6 +8,7 @@ import BaseModal from '../../components/ui/BaseModal.vue'
 import UiIconButton from '../../components/ui/UiIconButton.vue'
 import ModeGuide from '../../components/ModeGuide.vue'
 import PressRevealCard from '../../components/PressRevealCard.vue'
+import AvalonCrystalBloom from './AvalonCrystalBloom.vue'
 import type { ArcadeSnapshot } from '../../types/arcade'
 import { AVALON_COURT_GUIDE } from './modeGuide'
 import {
@@ -99,6 +100,7 @@ function selfRoleArtworkFraming() {
       :artwork-framing="selfRoleArtworkFraming()"
       hint="按住重新查看身份"
     >
+      <template #artwork-overlay><AvalonCrystalBloom :skin="activeRoleSkin" /></template>
       <p class="secret-description">{{ avalonSnapshot.game.self.role.description }}</p>
       <div v-if="avalonSnapshot.game.self.role.knowledge.length" class="knowledge-list">
         <span

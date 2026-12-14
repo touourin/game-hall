@@ -75,11 +75,15 @@ function hide() {
           class="press-reveal-art"
           :style="artworkStyle"
           aria-hidden="true"
-        />
+        >
+          <slot name="artwork-overlay" />
+        </span>
         <div class="press-reveal-content" :class="{ illustrated: Boolean(artwork) }">
-          <Eye :size="22" />
-          <strong>{{ title }}</strong>
-          <span v-if="subtitle">{{ subtitle }}</span>
+          <Eye v-if="!artwork" :size="22" />
+          <div class="press-reveal-heading">
+            <strong>{{ title }}</strong>
+            <span v-if="subtitle">{{ subtitle }}</span>
+          </div>
           <slot />
         </div>
       </template>
@@ -107,14 +111,27 @@ function hide() {
 .press-reveal-cover svg, .press-reveal-content > svg { color: var(--accent); }
 .press-reveal-cover strong { font-family: "Songti SC", serif; font-size: 24px; }
 .press-reveal-cover span { color: var(--muted); font-size: 11px; }
-.press-reveal-content > strong { font-family: "Songti SC", serif; font-size: 34px; }
-.press-reveal-content > span { color: var(--text-soft); font-size: 12px; font-weight: 700; }
+.press-reveal-heading { display: contents; }
+.press-reveal-heading strong { font-family: "Songti SC", serif; font-size: 34px; }
+.press-reveal-heading span { color: var(--text-soft); font-size: 12px; font-weight: 700; }
 .press-reveal-art { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; background-position: center; background-repeat: no-repeat; background-size: contain; pointer-events: none; }
-.press-reveal-content.illustrated { align-content: end; min-height: inherit; padding: 58% 22px 23px; }
-.press-reveal-content.illustrated > svg { filter: drop-shadow(0 2px 7px rgba(0, 0, 0, .75)); }
-.press-reveal-content.illustrated > strong, .press-reveal-content.illustrated > span, .press-reveal-content.illustrated :deep(.secret-description), .press-reveal-content.illustrated :deep(.muted-secret) { text-shadow: 0 2px 9px rgba(0, 0, 0, .9); }
-.press-reveal-content.illustrated :deep(.secret-description) { color: #d2e1da; }
-.press-reveal-content.illustrated :deep(.knowledge-list span) { border-color: rgba(255, 255, 255, .18); color: #fff; background: rgba(2, 10, 12, .66); backdrop-filter: blur(7px); }
-.press-reveal-content.illustrated :deep(.muted-secret) { color: rgba(255, 255, 255, .68); }
-@media (max-width: 430px) { .press-reveal-content.illustrated { padding-right: 16px; padding-bottom: 18px; padding-left: 16px; } }
+.press-reveal-content.illustrated {
+  align-self: end;
+  gap: 6px;
+  margin: 12px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 16px;
+  color: #fff;
+  background: rgba(15, 18, 36, .7);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  overflow-wrap: anywhere;
+}
+.illustrated .press-reveal-heading { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.illustrated .press-reveal-heading strong { font-size: 23px; }
+.illustrated .press-reveal-heading span { color: #fff0cc; }
+.press-reveal-content.illustrated :deep(.secret-description) { margin: 0; color: #fff; font-size: 13px; line-height: 1.5; }
+.press-reveal-content.illustrated :deep(.knowledge-list span) { padding: 4px 7px; border-color: rgba(255, 255, 255, .24); color: #fff; background: rgba(255, 255, 255, .09); font-size: 11px; }
+.press-reveal-content.illustrated :deep(.muted-secret) { color: #e0e3ef; }
 </style>

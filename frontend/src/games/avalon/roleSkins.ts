@@ -1,43 +1,16 @@
 import classicPreview from '../../assets/avalon/role-skins/classic-tabletop/preview.webp'
-import classicAssassin from '../../assets/avalon/role-skins/classic-tabletop/roles/assassin.webp'
-import classicDissentingCourtier from '../../assets/avalon/role-skins/classic-tabletop/roles/dissenting-courtier.webp'
-import classicLoyalServant from '../../assets/avalon/role-skins/classic-tabletop/roles/loyal-servant.webp'
-import classicMerlin from '../../assets/avalon/role-skins/classic-tabletop/roles/merlin.webp'
-import classicMinion from '../../assets/avalon/role-skins/classic-tabletop/roles/minion.webp'
-import classicMordred from '../../assets/avalon/role-skins/classic-tabletop/roles/mordred.webp'
-import classicMorgana from '../../assets/avalon/role-skins/classic-tabletop/roles/morgana.webp'
-import classicOberon from '../../assets/avalon/role-skins/classic-tabletop/roles/oberon.webp'
-import classicPercival from '../../assets/avalon/role-skins/classic-tabletop/roles/percival.webp'
-import classicShadowMerlin from '../../assets/avalon/role-skins/classic-tabletop/roles/shadow-merlin.webp'
 import darkPreview from '../../assets/avalon/role-skins/dark-chronicle/preview.webp'
-import darkAssassin from '../../assets/avalon/role-skins/dark-chronicle/roles/assassin.webp'
-import darkDissentingCourtier from '../../assets/avalon/role-skins/dark-chronicle/roles/dissenting-courtier.webp'
-import darkLoyalServant from '../../assets/avalon/role-skins/dark-chronicle/roles/loyal-servant.webp'
-import darkMerlin from '../../assets/avalon/role-skins/dark-chronicle/roles/merlin.webp'
-import darkMinion from '../../assets/avalon/role-skins/dark-chronicle/roles/minion.webp'
-import darkMordred from '../../assets/avalon/role-skins/dark-chronicle/roles/mordred.webp'
-import darkMorgana from '../../assets/avalon/role-skins/dark-chronicle/roles/morgana.webp'
-import darkOberon from '../../assets/avalon/role-skins/dark-chronicle/roles/oberon.webp'
-import darkPercival from '../../assets/avalon/role-skins/dark-chronicle/roles/percival.webp'
-import darkShadowMerlin from '../../assets/avalon/role-skins/dark-chronicle/roles/shadow-merlin.webp'
+import academyPreview from '../../assets/avalon/role-skins/star-academy/preview.webp'
 import grailPreview from '../../assets/avalon/role-skins/grail-myth/preview.webp'
-import grailAssassin from '../../assets/avalon/role-skins/grail-myth/roles/assassin.webp'
-import grailDissentingCourtier from '../../assets/avalon/role-skins/grail-myth/roles/dissenting-courtier.webp'
-import grailLoyalServant from '../../assets/avalon/role-skins/grail-myth/roles/loyal-servant.webp'
-import grailMerlin from '../../assets/avalon/role-skins/grail-myth/roles/merlin.webp'
-import grailMinion from '../../assets/avalon/role-skins/grail-myth/roles/minion.webp'
-import grailMordred from '../../assets/avalon/role-skins/grail-myth/roles/mordred.webp'
-import grailMorgana from '../../assets/avalon/role-skins/grail-myth/roles/morgana.webp'
-import grailOberon from '../../assets/avalon/role-skins/grail-myth/roles/oberon.webp'
-import grailPercival from '../../assets/avalon/role-skins/grail-myth/roles/percival.webp'
-import grailShadowMerlin from '../../assets/avalon/role-skins/grail-myth/roles/shadow-merlin.webp'
 
+// These identifiers are persisted in per-account selections and per-room locks.
 export type RoleSkinId =
   | 'classic-tabletop'
   | 'dark-chronicle'
+  | 'star-academy'
   | 'grail-myth'
 
-export type RoleSkinTier = '基础' | '升级' | '终极'
+export type RoleSkinTier = '初级' | '中级' | '终极'
 
 export type AvalonRoleCode =
   | 'merlin'
@@ -83,65 +56,33 @@ export const ROLE_SKINS: Array<{
 }> = [
   {
     id: 'classic-tabletop',
-    name: '经典桌游',
-    description: '简洁平涂，身份辨识更直观',
-    tier: '基础',
+    name: '像素星旅',
+    description: '像素星空与湖畔灯火',
+    tier: '初级',
     preview: classicPreview,
   },
   {
     id: 'dark-chronicle',
-    name: '暗夜史诗',
-    description: '写实绘卷与暗金质感',
-    tier: '升级',
+    name: '墨染风华',
+    description: '山水墨色与一抹朱红',
+    tier: '中级',
     preview: darkPreview,
   },
   {
+    id: 'star-academy',
+    name: '星轨学园',
+    description: '晴空下的魔法学园',
+    tier: '中级',
+    preview: academyPreview,
+  },
+  {
     id: 'grail-myth',
-    name: '圣杯神话',
-    description: '圣湖辉光与神话级精致质感',
+    name: '白昼花冠',
+    description: '水晶花境与流光花瓣',
     tier: '终极',
     preview: grailPreview,
   },
 ]
-
-const ROLE_ART: Record<RoleSkinId, Partial<Record<AvalonRoleCode, string>>> = {
-  'classic-tabletop': {
-    merlin: classicMerlin,
-    percival: classicPercival,
-    loyal_servant: classicLoyalServant,
-    dissenting_courtier: classicDissentingCourtier,
-    shadow_merlin: classicShadowMerlin,
-    assassin: classicAssassin,
-    morgana: classicMorgana,
-    mordred: classicMordred,
-    oberon: classicOberon,
-    minion: classicMinion,
-  },
-  'dark-chronicle': {
-    merlin: darkMerlin,
-    percival: darkPercival,
-    loyal_servant: darkLoyalServant,
-    dissenting_courtier: darkDissentingCourtier,
-    shadow_merlin: darkShadowMerlin,
-    assassin: darkAssassin,
-    morgana: darkMorgana,
-    mordred: darkMordred,
-    oberon: darkOberon,
-    minion: darkMinion,
-  },
-  'grail-myth': {
-    merlin: grailMerlin,
-    percival: grailPercival,
-    loyal_servant: grailLoyalServant,
-    dissenting_courtier: grailDissentingCourtier,
-    shadow_merlin: grailShadowMerlin,
-    assassin: grailAssassin,
-    morgana: grailMorgana,
-    mordred: grailMordred,
-    oberon: grailOberon,
-    minion: grailMinion,
-  },
-}
 
 const DEFAULT_ROLE_ARTWORK_FRAMING: RoleArtworkFraming = {
   scale: 1,
@@ -295,26 +236,37 @@ export function roleArtworkFraming(
   roleCode: string,
   skin: RoleSkinId,
 ): RoleArtworkFraming {
-  if (!Object.prototype.hasOwnProperty.call(ROLE_ART[skin], roleCode)) {
-    return DEFAULT_ROLE_ARTWORK_FRAMING
-  }
-  return ROLE_ARTWORK_FRAMING[skin]?.[roleCode as AvalonRoleCode]
-    ?? DEFAULT_ROLE_ARTWORK_FRAMING
+  const role = roleSkinRoleCode(roleCode)
+  return (role && ROLE_ARTWORK_FRAMING[skin]?.[role]) ?? DEFAULT_ROLE_ARTWORK_FRAMING
 }
 
 export function isRoleSkinAvailable(
   roleCode: string,
   skin: RoleSkinId,
 ): boolean {
-  return Object.prototype.hasOwnProperty.call(ROLE_ART[skin], roleCode)
+  return roleArtwork(roleCode, skin) !== null
+}
+
+// Use small renditions for the ten lobby tiles and the individual style picker.
+// Full-resolution portraits are reserved for private reveals and gallery details.
+const artwork = import.meta.glob<string>(
+  '../../assets/avalon/role-skins/*/{roles,thumbnails}/*.webp',
+  { eager: true, import: 'default' },
+)
+
+function portraitUrl(skin: RoleSkinId, folder: 'roles' | 'thumbnails', role: AvalonRoleCode) {
+  const filename = role.replaceAll('_', '-')
+  return artwork[`../../assets/avalon/role-skins/${skin}/${folder}/${filename}.webp`] ?? null
+}
+
+export function roleThumbnail(role: AvalonRoleCode, skin: RoleSkinId): string | null {
+  return portraitUrl(skin, 'thumbnails', role) ?? roleArtwork(role, skin)
 }
 
 export function roleArtwork(
   roleCode: string,
   skin: RoleSkinId,
 ): string | null {
-  if (!Object.prototype.hasOwnProperty.call(ROLE_ART[skin], roleCode)) {
-    return null
-  }
-  return ROLE_ART[skin][roleCode as AvalonRoleCode] ?? null
+  const role = roleSkinRoleCode(roleCode)
+  return role ? portraitUrl(skin, 'roles', role) : null
 }
