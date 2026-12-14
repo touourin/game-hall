@@ -68,7 +68,7 @@ const totalWaitingPlayers = computed(() => props.rooms.reduce(
   0,
 ))
 const launcherStyle = computed(() => ({
-  '--match-accent': identity.value.accent,
+  '--game-tint': identity.value.accent,
   '--match-glow': identity.value.glow,
 }))
 
@@ -258,8 +258,10 @@ function saveRules() {
 </template>
 
 <style scoped>
+.multiplayer-match-launcher, .match-rule-backdrop {
+  --match-accent: color-mix(in srgb, var(--game-tint) var(--launcher-tint, 100%), var(--text));
+}
 .multiplayer-match-launcher {
-  --match-accent: var(--accent);
   --match-glow: var(--accent-deep);
   position: relative;
   display: grid;

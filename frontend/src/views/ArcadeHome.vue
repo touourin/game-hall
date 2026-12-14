@@ -201,8 +201,8 @@ async function submit() {
 .cleanup-room-browser > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .cleanup-room-browser > header > div { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .cleanup-room-browser header strong, .cleanup-room-browser header small { display: block; }.cleanup-room-browser header small { margin-top: 2px; color: var(--muted); }
-.cleanup-room-browser > header > span { flex: 0 0 auto; border-radius: 999px; padding: 5px 8px; color: #efaaa7; background: rgba(134, 45, 49, .1); font-size: 11px; font-weight: 800; }
-.cleanup-browser-icon { width: 38px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 11px; color: #efaaa7; background: rgba(134, 45, 49, .15); }
+.cleanup-room-browser > header > span { flex: 0 0 auto; border-radius: 999px; padding: 5px 8px; color: var(--negative-ink, #efaaa7); background: rgba(134, 45, 49, .1); font-size: 11px; font-weight: 800; }
+.cleanup-browser-icon { width: 38px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 11px; color: var(--negative-ink, #efaaa7); background: rgba(134, 45, 49, .15); }
 .cleanup-room-list { display: grid; gap: 8px; }
 .cleanup-room-item { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; border: 1px solid rgba(231, 119, 119, .24); border-radius: 13px; padding: 11px 12px; background: rgba(96, 32, 36, .1); }
 @media (max-width: 600px) {

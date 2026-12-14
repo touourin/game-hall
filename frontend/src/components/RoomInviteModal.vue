@@ -61,7 +61,7 @@ defineEmits<{
   max-width: 100%;
   margin-top: 8px;
   overflow: hidden;
-  color: #78958b;
+  color: var(--muted);
   font-size: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;

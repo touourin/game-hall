@@ -1,86 +1,42 @@
-import { readonly, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-export type ThemeColorScheme = 'dark' | 'light'
+export const DEFAULT_THEME = 'graphite'
+const themeKey = 'game-hall:theme'
+const themes = {
+  graphite: { scheme: 'dark', background: '#0b0b0d' },
+  pearl: { scheme: 'light', background: '#f5f5f7' },
+} as const
+export type ThemeName = keyof typeof themes
 
-export interface ThemeDefinition<Id extends string = string> {
-  id: Id
-  name: string
-  description: string
-  colors: readonly [background: string, surface: string, accent: string]
-  colorScheme: ThemeColorScheme
-}
+const selected = ref<ThemeName>(DEFAULT_THEME)
+export const currentTheme = computed(() => selected.value)
+export const currentScheme = computed(() => themes[selected.value].scheme)
 
-export const THEME_DEFINITIONS = [
-  {
-    id: 'amber',
-    name: '橘光晴釉',
-    description: '奶油暖杏、柔白陶面与鲜润橘釉',
-    colors: ['#f8e4cc', '#fffaf2', '#f26a13'],
-    colorScheme: 'light',
-  },
-  {
-    id: 'emerald',
-    name: '幽蓝冷钢',
-    description: '近黑军蓝、深蓝钢面与冰蓝辉光',
-    colors: ['#020810', '#0d1d2e', '#64c6ea'],
-    colorScheme: 'dark',
-  },
-  {
-    id: 'royal',
-    name: '月白云瓷',
-    description: '月白冷灰、柔白云瓷与灰绿釉面',
-    colors: ['#cbd3d9', '#f4f2ec', '#4d8b7b'],
-    colorScheme: 'light',
-  },
-  {
-    id: 'midnight',
-    name: '曜石黑钛',
-    description: '曜石黑陶、石墨烟面与冷银钛光',
-    colors: ['#050607', '#1c2227', '#8ea9b8'],
-    colorScheme: 'dark',
-  },
-] as const satisfies readonly ThemeDefinition[]
-
-export type ThemeName = typeof THEME_DEFINITIONS[number]['id']
-export const THEME_IDS = Object.freeze(
-  THEME_DEFINITIONS.map(({ id }) => id),
-)
-export const DEFAULT_THEME: ThemeName = THEME_DEFINITIONS[0].id
-
-const THEME_KEY = 'game-hall:theme'
-const activeTheme = ref<ThemeName>(DEFAULT_THEME)
-
-export const currentTheme = readonly(activeTheme)
-
-export function storedTheme(): ThemeName {
-  const saved = localStorage.getItem(THEME_KEY)
-  if (THEME_IDS.includes(saved as ThemeName)) return saved as ThemeName
-
-  return DEFAULT_THEME
-}
-
-export function themeColorScheme(theme: ThemeName): ThemeColorScheme {
-  return themeDefinition(theme).colorScheme
-}
-
-export function isLightTheme(theme: ThemeName): boolean {
-  return themeColorScheme(theme) === 'light'
+function renderTheme(theme: ThemeName): void {
+  selected.value = theme
+  const root = document.documentElement
+  root.dataset.theme = theme
+  root.dataset.colorScheme = themes[theme].scheme
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themes[theme].background)
 }
 
 export function applyTheme(theme: ThemeName): void {
-  const definition = themeDefinition(theme)
-  activeTheme.value = theme
-  document.documentElement.dataset.theme = theme
-  document.documentElement.dataset.colorScheme = definition.colorScheme
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    ?.setAttribute('content', definition.colors[0])
-  localStorage.setItem(THEME_KEY, theme)
+  renderTheme(theme)
+  try {
+    localStorage.setItem(themeKey, theme)
+  } catch {
+    // The selection can still be used for this visit when storage is blocked.
+  }
 }
 
 export function initializeTheme(): void {
-  applyTheme(storedTheme())
-}
-
-function themeDefinition(theme: ThemeName): ThemeDefinition<ThemeName> {
-  return THEME_DEFINITIONS.find((definition) => definition.id === theme)!
+  let theme: ThemeName = DEFAULT_THEME
+  try {
+    const saved = localStorage.getItem(themeKey)
+    if (saved === 'graphite' || saved === 'pearl') theme = saved
+    else if (saved !== null) localStorage.removeItem(themeKey)
+  } catch {
+    // Private browsing may deny storage access.
+  }
+  renderTheme(theme)
 }

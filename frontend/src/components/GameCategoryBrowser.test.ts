@@ -16,7 +16,7 @@ describe('GameCategoryBrowser', () => {
     expect(wrapper.findAll('.game-category-card')).toHaveLength(6)
     expect(wrapper.findAll('.game-library-card')).toHaveLength(0)
     expect(wrapper.get('[aria-label="查看棋类竞技分类"]').text()).toContain('5 款游戏')
-    expect(wrapper.get('[aria-label="查看棋类竞技分类"]').text()).toContain('3 个实时房间')
+    expect(wrapper.get('[aria-label="查看棋类竞技分类"]').attributes('aria-description')).toContain('3 个实时房间')
 
     await wrapper.get('[aria-label="查看棋类竞技分类"]').trigger('click')
 
@@ -32,15 +32,16 @@ describe('GameCategoryBrowser', () => {
     expect(wrapper.findAll('.game-library-card')).toHaveLength(0)
   })
 
-  it('uses one dedicated mural for every category instead of composing game artwork', () => {
+  it('uses the same static symbol layout for every category, including party', () => {
     const wrapper = mount(GameCategoryBrowser, {
       props: { games: GAME_CATALOG, roomCounts: {} },
     })
 
-    expect(wrapper.findAll('.category-card-art')).toHaveLength(6)
-    expect(wrapper.findAll('.category-artwork')).toHaveLength(6)
-    expect(wrapper.findAll('.category-art-meta')).toHaveLength(6)
-    expect(wrapper.find('.category-art-tile').exists()).toBe(false)
+    for (const card of wrapper.findAll('.game-category-card')) {
+      expect(card.findAll('svg')).toHaveLength(1)
+      expect(card.find('canvas, img').exists()).toBe(false)
+      expect(card.get('small').text()).toContain('款游戏')
+    }
   })
 
   it('presents community games with the same full-size cards as official games', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Compass, Layers3, PackageOpen, Radio } from '@lucide/vue'
+import { ChevronRight, PackageOpen } from '@lucide/vue'
 import type { GameCatalogEntry } from '../gameCatalog'
 import {
   buildGameCategories,
@@ -17,6 +17,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  browse: []
   select: [game: GameCatalogEntry]
 }>()
 
@@ -25,11 +26,6 @@ const categories = computed(() => buildGameCategories(props.games))
 const activeCategory = computed(() => (
   categories.value.find((category) => category.id === activeCategoryId.value) ?? null
 ))
-const totalRoomCount = computed(() => Object.values(props.roomCounts).reduce(
-  (total, count) => total + count,
-  0,
-))
-
 function categoryRoomCount(category: GameCategory): number {
   return category.games.reduce(
     (total, game) => total + (props.roomCounts[game.key] ?? 0),
@@ -49,18 +45,11 @@ function showOverview() {
 <template>
   <section class="game-category-browser" aria-live="polite">
     <div v-if="!activeCategory" key="overview" class="category-overview-view">
-      <header class="category-browser-header">
-        <span class="category-heading-symbol"><Compass :size="24" /></span>
-        <span class="category-heading-copy">
-          <small>游戏分类 · GAME CATEGORIES</small>
-          <strong>选择游戏分类</strong>
-          <em>先选择玩法方向，再进入具体游戏</em>
-        </span>
-        <span class="category-heading-status">
-          <b><Layers3 :size="14" />{{ categories.length }} 类</b>
-          <em>{{ games.length }} 款游戏</em>
-          <small v-if="totalRoomCount"><Radio :size="13" />{{ totalRoomCount }} 个房间</small>
-        </span>
+      <header class="hall-section-header">
+        <h2>游戏分类</h2>
+        <button type="button" @click="emit('browse')">
+          全部 {{ games.length }} 款<ChevronRight :size="16" />
+        </button>
       </header>
 
       <div class="category-card-grid" aria-label="选择游戏分类">
@@ -75,10 +64,9 @@ function showOverview() {
     </div>
 
     <div v-else key="detail" class="category-detail-view">
-      <header class="category-detail-header surface">
+      <header class="category-detail-header">
         <BackNavigationButton label="返回游戏分类" @click="showOverview" />
         <span>
-          <small>{{ activeCategory.eyebrow }} · {{ activeCategory.kind === 'community' ? 'COMMUNITY' : 'CATEGORY' }}</small>
           <strong>{{ activeCategory.name }}</strong>
           <em>{{ activeCategory.description }}</em>
         </span>
@@ -93,10 +81,9 @@ function showOverview() {
 
       <div v-if="activeCategory.games.length" class="category-game-grid" :aria-label="`${activeCategory.name}游戏`">
         <GameLibraryCard
-          v-for="(game, index) in activeCategory.games"
+          v-for="game in activeCategory.games"
           :key="game.key"
           :game="game"
-          :index="index"
           :room-count="roomCounts[game.key]"
           @select="emit('select', game)"
         />
@@ -112,95 +99,11 @@ function showOverview() {
 </template>
 
 <style scoped>
-.game-category-browser {
-  min-width: 0;
-  margin-top: 34px;
-  scroll-margin-top: 20px;
-}
-
-.category-browser-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--instrument-line);
-  padding: 0 4px 16px;
-}
-
-.category-heading-symbol {
-  width: 44px;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  color: var(--accent);
-  background: var(--control-surface), var(--surface-inset);
-  box-shadow: var(--shadow-contact), inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 48%, transparent);
-}
-
-.category-heading-copy {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.category-heading-copy small,
-.category-detail-header small {
-  color: var(--accent);
-  font-size: 9px;
-  font-weight: 780;
-  letter-spacing: .08em;
-}
-
-.category-heading-copy strong {
-  font-size: clamp(23px, 2.5vw, 31px);
-  font-weight: 850;
-  letter-spacing: -.025em;
-}
-
-.category-heading-copy em,
-.category-detail-header em {
-  color: var(--muted);
-  font-size: 10px;
-  font-style: normal;
-}
-
-.category-heading-status {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 9px 12px;
-  color: var(--text-soft);
-  background: var(--control-surface), var(--surface-inset);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 38%, transparent);
-  font-size: 9px;
-}
-
-.category-heading-status b,
-.category-heading-status small {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.category-heading-status em {
-  color: var(--muted);
-  font-style: normal;
-}
-
-.category-heading-status small {
-  grid-column: 1 / -1;
-  color: var(--green);
-}
+.category-detail-header em { color: var(--muted); font-size: 13px; font-style: normal; }
 
 .category-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -212,23 +115,12 @@ function showOverview() {
   gap: 15px;
   min-height: 108px;
   margin-bottom: 14px;
-  border-color: var(--line-strong);
-  padding: 15px 18px;
-  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  padding-block: 16px;
 }
 
-.category-detail-header::after {
-  position: absolute;
-  inset: 4px;
-  border: 1px solid color-mix(in srgb, var(--line-bright) 14%, transparent);
-  border-radius: calc(var(--radius-card) - 4px);
-  content: '';
-  pointer-events: none;
-}
-
-.category-detail-header > :deep(.back-navigation-button) {
-  position: relative;
-  z-index: 1;
+@media (max-width: 1040px) {
+  .category-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .category-detail-header > span {
@@ -239,7 +131,7 @@ function showOverview() {
 
 .category-detail-header strong {
   font-size: clamp(24px, 3vw, 35px);
-  font-weight: 880;
+  font-weight: 680;
   letter-spacing: -.035em;
 }
 
@@ -257,12 +149,12 @@ function showOverview() {
 }
 
 .category-detail-header aside em {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .category-game-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -283,44 +175,21 @@ function showOverview() {
 .category-empty-state > strong { color: var(--text); font-size: 15px; }
 .category-empty-state > span { font-size: 10px; }
 
-@media (max-width: 1180px) {
-  .category-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .category-game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-
-@media (max-width: 880px) {
-  .category-game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-@media (max-width: 680px) {
-  .game-category-browser { margin-top: 26px; }
-
-  .category-browser-header {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding-right: 2px;
-    padding-left: 2px;
-  }
-
-  .category-heading-symbol { width: 39px; border-radius: 12px; }
-  .category-heading-copy strong { font-size: 24px; }
-  .category-heading-copy em { display: none; }
-  .category-heading-status { display: none; }
-  .category-card-grid { grid-template-columns: 1fr; gap: 10px; }
-
-  .category-detail-header {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 11px;
-    min-height: 88px;
-    padding: 12px;
-  }
-
-  .category-detail-header strong { font-size: 25px; }
-  .category-detail-header > span > em,
-  .category-detail-header aside { display: none; }
+@media (max-width: 1100px) {
   .category-game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 679px) {
+  .category-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .category-game-grid { grid-template-columns: 1fr; }
+  .category-detail-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 11px;
+    min-height: 72px;
+    padding: 8px 0 16px;
+  }
+  .category-detail-header strong { font-size: 25px; }
+  .category-detail-header > span > em,
+  .category-detail-header aside { display: none; }
 }
 </style>

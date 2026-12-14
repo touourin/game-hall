@@ -63,7 +63,7 @@ defineEmits<{
 
 <style scoped>
 .confirm-modal-icon { display: grid; place-items: center; }
-.confirm-modal-icon.tone-danger { color: #efaaa7; }
+.confirm-modal-icon.tone-danger { color: var(--negative-ink, #efaaa7); }
 .confirm-modal-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 18px; }
 .confirm-modal-actions.custom-actions { display: block; }
 @media (max-width: 420px) {

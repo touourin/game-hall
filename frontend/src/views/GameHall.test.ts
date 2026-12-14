@@ -1,8 +1,10 @@
 import { createPinia } from 'pinia'
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { COMMUNITY_GAME_REGISTRATIONS } from '../communityGameRegistry'
 import { useArcadeStore } from '../stores/arcade'
 import GameHall from './GameHall.vue'
+
+enableAutoUnmount(afterEach)
 
 function readyPinia() {
   const pinia = createPinia()
@@ -25,28 +27,28 @@ describe('GameHall', () => {
           createdAt: '2026-08-01T00:00:00Z',
         },
       },
-      global: { plugins: [readyPinia()] },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
     })
 
     expect(wrapper.findAll('.game-category-card')).toHaveLength(6)
     expect(wrapper.findAll('.game-library-card')).toHaveLength(0)
-    expect(wrapper.findAll('.category-card-art')).toHaveLength(6)
     expect(wrapper.find('.hall-hub').exists()).toBe(true)
-    expect(wrapper.find('.hall-hub .art-go').exists()).toBe(true)
+    expect(wrapper.get('.hall-hub h1').text()).toBe('阿瓦隆')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-lake')
     expect(wrapper.find('.lobby-room-panel').exists()).toBe(true)
-    expect(wrapper.find('.hall-mobile-dock').exists()).toBe(true)
     expect(wrapper.find('[aria-label="查看游戏分类"]').exists()).toBe(true)
-    expect(wrapper.find('[aria-label="手机端：游戏分类"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="查找游戏"]').exists()).toBe(true)
+    await wrapper.get('[aria-label="个人中心"]').trigger('click')
+    expect(wrapper.get('.account-identity').text()).toContain('玩家账号 · tester')
     expect(wrapper.findAll('.account-bar-actions button')).toHaveLength(3)
-    expect(wrapper.get('.account-bar-actions [aria-label="查看全部战绩"]').text()).toContain('全部战绩')
-    expect(wrapper.get('[aria-label="退出登录"]').text()).toContain('退出')
-    expect(wrapper.get('[aria-label="打开设置"]').attributes('aria-label')).toBe('打开设置')
+    expect(wrapper.get('[aria-label="查看全部战绩"]').text()).toContain('全部战绩')
+    expect(wrapper.get('.account-bar-actions').text()).toContain('退出登录')
+    await wrapper.get('[aria-label="打开设置"]').trigger('click')
+    expect(wrapper.emitted('settings')).toHaveLength(1)
     expect(wrapper.get('[aria-label="查看社区游戏分类"]').text()).toContain('社区游戏')
     expect(wrapper.get('[aria-label="查看社区游戏分类"]').text()).toContain(
       `${COMMUNITY_GAME_REGISTRATIONS.length} 款游戏`,
     )
-    await wrapper.get('.account-bar-actions [aria-label="打开设置"]').trigger('click')
-    expect(wrapper.emitted('settings')).toHaveLength(1)
     await wrapper.get('[aria-label="查看社区游戏分类"]').trigger('click')
     expect(wrapper.findAll('.game-library-card')).toHaveLength(COMMUNITY_GAME_REGISTRATIONS.length)
     for (const registration of COMMUNITY_GAME_REGISTRATIONS) {
@@ -56,18 +58,8 @@ describe('GameHall', () => {
       expect(wrapper.get('[role="status"]').text()).toContain('社区作品正在准备中')
     }
     await wrapper.get('[aria-label="返回游戏分类"]').trigger('click')
-    expect(wrapper.get('.account-identity-copy').text()).toContain('玩家账号 · tester')
-    expect(wrapper.get('.hall-title-block').text()).toContain('竞技大厅')
-    expect(wrapper.get('.hall-clock-widget').text()).toContain('LOCAL TIME')
-    expect(wrapper.text()).toContain('选择游戏分类')
-    expect(wrapper.text()).not.toContain('全部游戏')
-    expect(wrapper.text()).not.toContain('PRIVATE')
-    expect(wrapper.text()).not.toContain('私人席位')
-    expect(wrapper.text()).not.toContain('11 款游戏')
-    expect(wrapper.text()).not.toContain('本周主桌')
-    expect(wrapper.text()).not.toContain('快速启动')
-    expect(wrapper.text()).not.toContain('Swap2')
-
+    expect(wrapper.get('.brand').text()).toContain('竞技大厅')
+    expect(wrapper.get('.hall-section-header').text()).toContain('游戏分类')
     await wrapper.get('[aria-label="查看棋类竞技分类"]').trigger('click')
     const gameCards = wrapper.findAll('.game-library-card')
     expect(gameCards).toHaveLength(5)
@@ -93,7 +85,7 @@ describe('GameHall', () => {
     })
   })
 
-  it('shows a guest seat without personal-record actions', () => {
+  it('shows a guest seat without personal-record actions', async () => {
     const wrapper = mount(GameHall, {
       props: {
         account: {
@@ -104,13 +96,13 @@ describe('GameHall', () => {
           isGuest: true,
         },
       },
-      global: { plugins: [readyPinia()] },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
     })
 
+    await wrapper.get('[aria-label="个人中心"]').trigger('click')
     expect(wrapper.text()).toContain('游客席位 · 对局不计战绩')
     expect(wrapper.find('[aria-label="查看全部战绩"]').exists()).toBe(false)
-    expect(wrapper.find('[aria-label="退出游客模式"]').exists()).toBe(true)
-    expect(wrapper.find('.hall-mobile-dock').exists()).toBe(true)
+    expect(wrapper.get('.account-bar-actions').text()).toContain('退出游客模式')
     expect(wrapper.find('[aria-label="打开设置"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('好友')
   })
@@ -141,7 +133,7 @@ describe('GameHall', () => {
       global: { plugins: [pinia] },
     })
 
-    expect(wrapper.get('.hall-hub-copy').text()).toContain('冠军桌')
+    expect(wrapper.get('.lobby-room-row').text()).toContain('冠军桌')
     await wrapper.get('.lobby-room-row').trigger('click')
     expect(wrapper.emitted('openRoom')?.[0]?.[0]).toEqual({
       gameKey: 'avalon',
@@ -149,7 +141,7 @@ describe('GameHall', () => {
     })
   })
 
-  it('shows room management outside the room without replacing the clock', async () => {
+  it('shows room management above the spotlight', async () => {
     localStorage.setItem('game-hall:arcade-session', JSON.stringify({
       gameKey: 'avalon',
       roomCode: 'AVLN',
@@ -170,14 +162,82 @@ describe('GameHall', () => {
       global: { plugins: [pinia] },
     })
 
-    const clock = wrapper.get('.current-room-card')
-    expect(clock.text()).toContain('房间状态待确认')
-    expect(clock.text()).toContain('阿瓦隆')
-    expect(clock.text()).toContain('房间 AVLN')
-    expect(clock.text()).toContain('返回房间')
-    expect(wrapper.get('.hall-hub-copy').text()).toContain('从 围棋 开始')
+    const seat = wrapper.get('.current-room-card')
+    expect(seat.text()).toContain('房间状态待确认')
+    expect(seat.text()).toContain('阿瓦隆')
+    expect(seat.text()).toContain('房间 AVLN')
+    expect(seat.text()).toContain('返回房间')
+    expect(wrapper.get('.hall-hub-copy').text()).toContain('阿瓦隆')
 
-    await clock.get('button').trigger('click')
+    await seat.get('button').trigger('click')
     expect(wrapper.emitted('resumeRoom')).toHaveLength(1)
+  })
+
+  it('switches cover and game icons from either theme entry while keeping the same hall', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: '', playerName: '玩家', isGuest: true, createdAt: '' } },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
+    })
+    await wrapper.get('[aria-label="切换到雾白"]').trigger('click')
+    expect(localStorage.getItem('game-hall:theme')).toBe('pearl')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-dawn')
+    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-light')
+    await wrapper.get('[aria-label="个人中心"]').trigger('click')
+    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('雾白')
+    await wrapper.get('.appearance [aria-pressed=false]').trigger('click')
+    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('石墨黑')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-lake')
+    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-dark')
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('changes the spotlight without entering a game and remembers paused motion', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()] },
+    })
+    await wrapper.get('[aria-label="暂停动效"]').trigger('click')
+    expect(localStorage.getItem('game-hall:motion')).toBe('off')
+    await wrapper.get('[aria-label="切换推荐到像素推推王"]').trigger('click')
+    expect(wrapper.get('.hall-hub h1').text()).toBe('像素推推王')
+    expect(wrapper.emitted('select')).toBeUndefined()
+    await wrapper.get('.start').trigger('click')
+    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ key: 'pixel_push' })
+  })
+
+  it('changes recommendations on horizontal swipes without interrupting vertical scrolling', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()] },
+    })
+    const hero = wrapper.get('.hall-hub')
+    async function swipe(dx: number, dy: number) {
+      await hero.trigger('touchstart', { touches: [{ clientX: 150, clientY: 100 }] })
+      await hero.trigger('touchend', { changedTouches: [{ clientX: 150 + dx, clientY: 100 + dy }] })
+    }
+    await swipe(-80, 110)
+    expect(hero.get('h1').text()).toBe('阿瓦隆')
+    await swipe(-80, 5)
+    expect(hero.get('h1').text()).toBe('像素推推王')
+    await swipe(110, 10)
+    expect(hero.get('h1').text()).toBe('阿瓦隆')
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('searches the live catalog and only offers multiplayer titles when opening a room', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
+    })
+    const quick = wrapper.get('.shortcuts').text()
+    await wrapper.get('.quick header button').trigger('click')
+    expect(wrapper.get('.shortcuts').text()).not.toBe(quick)
+    await wrapper.get('[aria-label="查找游戏"]').trigger('click')
+    await wrapper.get('input[type="search"]').setValue('汉诺塔')
+    await wrapper.get('.results button').trigger('click')
+    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ key: 'hanoi' })
+    await wrapper.get('.lobby-room-panel header button').trigger('click')
+    expect(wrapper.get('.results').text()).not.toContain('汉诺塔')
+    expect(wrapper.get('.results').text()).toContain('围棋')
   })
 })

@@ -62,7 +62,7 @@ function confirmDissolve() {
   border: 1px solid rgba(225, 114, 114, .3);
   border-radius: 11px;
   padding: 0 12px;
-  color: #efaaa7;
+  color: var(--negative-ink, #efaaa7);
   background: rgba(133, 47, 52, .16);
   font-weight: 800;
 }

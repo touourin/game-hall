@@ -48,7 +48,7 @@ withDefaults(defineProps<{
     inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 62%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--line-bright) 10%, transparent);
   font-size: 14px;
-  font-weight: 850;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -56,13 +56,8 @@ withDefaults(defineProps<{
   --ui-button-hover-lift: -2px;
   border-color: color-mix(in srgb, var(--primary-start) 58%, var(--primary-end));
   color: var(--primary-text);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 42%),
-    linear-gradient(145deg, var(--primary-start), var(--primary-end));
-  box-shadow:
-    0 12px 30px color-mix(in srgb, var(--accent) 22%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.64),
-    inset 0 -1px 0 color-mix(in srgb, var(--accent-deep) 64%, transparent);
+  background: var(--primary-start);
+  box-shadow: var(--shadow-contact);
 }
 
 .ui-button--danger {
@@ -88,7 +83,11 @@ withDefaults(defineProps<{
 
 .ui-button:disabled {
   cursor: not-allowed;
-  opacity: .58;
+  opacity: 1;
+  color: var(--disabled-text);
+  background: linear-gradient(var(--disabled-bg-start), var(--disabled-bg-end));
+  border-color: var(--line);
+  box-shadow: none;
 }
 
 @media (hover: hover) {
@@ -97,24 +96,12 @@ withDefaults(defineProps<{
   }
 
   .ui-button--primary:hover:not(:disabled) {
-    box-shadow:
-      0 16px 34px color-mix(in srgb, var(--accent) 30%, transparent),
-      inset 0 1px 0 rgba(255, 255, 255, 0.68);
+    background: var(--primary-end);
   }
 
   .ui-button--danger:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--red) 78%, var(--line));
     box-shadow: 0 15px 31px color-mix(in srgb, var(--red) 28%, transparent);
   }
-}
-
-:global(:root[data-color-scheme="light"]) .ui-button:disabled {
-  opacity: 1;
-  border-color: color-mix(in srgb, var(--text) 22%, transparent);
-  color: var(--disabled-text);
-  background: linear-gradient(145deg, var(--disabled-bg-start), var(--disabled-bg-end));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.78),
-    0 2px 5px rgba(67, 78, 85, 0.1);
 }
 </style>

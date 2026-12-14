@@ -4,7 +4,6 @@ import {
   Check,
   ImagePlus,
   Mail,
-  Palette,
   Settings,
   Upload,
   Unlink,
@@ -18,12 +17,6 @@ import {
   type AccountProfile,
   type AvatarPresetId,
 } from '../account'
-import {
-  applyTheme,
-  storedTheme,
-  THEME_DEFINITIONS,
-  type ThemeName,
-} from '../theme'
 import AvatarCropModal from './AvatarCropModal.vue'
 import AvatarImage from './AvatarImage.vue'
 import BaseModal from './ui/BaseModal.vue'
@@ -78,8 +71,6 @@ const emailUnbindCode = ref('')
 const showEmailUnbind = ref(false)
 const localAvatarError = ref<string | null>(null)
 const awaitingAvatarUpdate = ref(false)
-const selectedTheme = ref<ThemeName>(storedTheme())
-const themes = THEME_DEFINITIONS
 
 const canRename = computed(() => {
   const normalized = playerName.value.trim()
@@ -238,11 +229,6 @@ function confirmEmailUnbind() {
   emit('unbindEmail', emailUnbindCode.value)
 }
 
-function chooseTheme(theme: ThemeName) {
-  selectedTheme.value = theme
-  applyTheme(theme)
-}
-
 function revokePreviewUrl(draft: AvatarDraft | null) {
   if (
     draft?.kind === 'upload'
@@ -349,7 +335,7 @@ onBeforeUnmount(clearAvatarDraft)
   >
       <span class="modal-icon"><Settings :size="25" /></span>
       <h2>设置</h2>
-      <p>{{ account.isGuest ? '游客可以调整本机界面主题；游客昵称和头像在本次身份期间保持不变。' : '账号名用于登录；游戏昵称用于大厅、对局、聊天和排行榜。' }}</p>
+      <p>{{ account.isGuest ? '本次游客身份有效期内，昵称和头像保持不变。' : '账号名用于登录；游戏昵称用于大厅、对局、聊天和排行榜。' }}</p>
 
       <section v-if="!account.isGuest" class="settings-section avatar-settings-section">
         <header><UserRound :size="18" /><strong>个人头像</strong></header>
@@ -593,25 +579,6 @@ onBeforeUnmount(clearAvatarDraft)
         </div>
       </section>
 
-      <section class="settings-section">
-        <header><Palette :size="18" /><strong>界面主题</strong></header>
-        <div class="settings-theme-list">
-          <button
-            v-for="theme in themes"
-            :key="theme.id"
-            type="button"
-            data-ui-interaction="choice"
-            :class="{ selected: selectedTheme === theme.id }"
-            @click="chooseTheme(theme.id)"
-          >
-            <span class="theme-swatches">
-              <i v-for="color in theme.colors" :key="color" :style="{ background: color }" />
-            </span>
-            <span class="theme-copy"><strong>{{ theme.name }}</strong><small>{{ theme.description }}</small></span>
-            <Check v-if="selectedTheme === theme.id" :size="17" />
-          </button>
-        </div>
-      </section>
   </BaseModal>
   <AvatarCropModal
     v-if="avatarCropSourceFile"
@@ -628,7 +595,7 @@ onBeforeUnmount(clearAvatarDraft)
 .settings-section > header { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; color: var(--accent); }
 .settings-section form { display: grid; gap: 11px; }
 .settings-hint { color: var(--muted); line-height: 1.6; }
-.settings-success { margin: 0; color: #8fe0bd; font-size: 12px; font-weight: 700; line-height: 1.55; }
+.settings-success { margin: 0; color: var(--green); font-size: 12px; font-weight: 700; line-height: 1.55; }
 .bound-email-status { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; border: 1px solid color-mix(in srgb, #63c99b 42%, var(--line)); border-radius: var(--radius-control); padding: 11px 12px; background: color-mix(in srgb, #63c99b 8%, var(--surface-inset)); }
 .bound-email-status > span { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #163326; background: #8fe0bd; }
 .bound-email-status div { min-width: 0; display: grid; gap: 3px; }
@@ -643,14 +610,6 @@ onBeforeUnmount(clearAvatarDraft)
 .email-unbind-panel > div strong { font-size: 12px; }
 .email-unbind-panel > div small { color: var(--muted); font-size: 10px; line-height: 1.65; }
 .email-unbind-cancel { justify-self: center; }
-.settings-theme-list { display: grid; gap: 9px; }
-.settings-theme-list button { min-height: 76px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 13px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--text); background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 46%, transparent); text-align: left; cursor: pointer; }
-.settings-theme-list button.selected { border-color: var(--line-strong); background: color-mix(in srgb, var(--accent) 8%, var(--surface-glass)); box-shadow: var(--shadow-contact), inset 0 1px 0 var(--metal-edge); }
-.theme-copy { display: grid; gap: 4px; }.theme-copy strong { font-size: 13px; }.theme-copy small { color: var(--muted); font-size: 11px; line-height: 1.35; }
-.theme-swatches { width: 57px; height: 38px; display: flex; overflow: hidden; border: 1px solid rgba(255, 255, 255, .12); border-radius: 11px; }
-.theme-swatches i { width: 18px; height: 30px; display: block; flex: 1; border: 1px solid #ffffff20; }
-.theme-swatches i:first-child { border-radius: 8px 0 0 8px; }
-.theme-swatches i:last-child { border-radius: 0 8px 8px 0; }
 .current-avatar-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .current-avatar { width: 68px; height: 68px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface-inset); box-shadow: var(--shadow-contact); }
 .current-avatar-row > div { min-width: 0; }
@@ -661,7 +620,7 @@ onBeforeUnmount(clearAvatarDraft)
 .avatar-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .avatar-preset-grid button { position: relative; min-width: 0; display: grid; justify-items: center; gap: 7px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 9px 5px 8px; color: var(--muted); background: var(--surface-inset); font-size: 11px; }
 .avatar-preset-grid button.selected { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
-.avatar-preset-grid button > svg { position: absolute; top: 6px; right: 6px; border-radius: 50%; padding: 2px; color: #1d2a22; background: var(--accent); }
+.avatar-preset-grid button > svg { position: absolute; top: 6px; right: 6px; border-radius: 50%; padding: 2px; color: var(--accent-contrast); background: var(--accent); }
 .preset-avatar { width: 58px; height: 58px; border: 2px solid rgba(255, 255, 255, .09); border-radius: 50%; box-shadow: 0 7px 18px rgba(0, 0, 0, .25); }
 .avatar-confirm-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 11px; background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 42%, transparent); }
 .avatar-confirm-panel.pending { grid-template-columns: minmax(0, 1fr) auto auto; border-color: color-mix(in srgb, var(--accent) 54%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--surface-inset)); }

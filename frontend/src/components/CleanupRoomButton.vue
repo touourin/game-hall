@@ -41,6 +41,6 @@ function confirmCleanup() {
 </template>
 
 <style scoped>
-.cleanup-room-button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid rgba(231, 119, 119, .38); border-radius: 10px; padding: 0 12px; color: #f0aaa6; background: rgba(134, 45, 49, .18); font-weight: 850; white-space: nowrap; }
+.cleanup-room-button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid rgba(231, 119, 119, .38); border-radius: 10px; padding: 0 12px; color: var(--negative-ink, #f0aaa6); background: rgba(134, 45, 49, .18); font-weight: 850; white-space: nowrap; }
 .cleanup-room-button:disabled { opacity: .45; }
 </style>

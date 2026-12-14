@@ -2,13 +2,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const css = readFileSync(join(process.cwd(), 'src', 'styles.css'), 'utf8')
-const themeDefinitions = [
-  { id: 'amber', name: '橘光晴釉', colorScheme: 'light' },
-  { id: 'emerald', name: '幽蓝冷钢', colorScheme: 'dark' },
-  { id: 'royal', name: '月白云瓷', colorScheme: 'light' },
-  { id: 'midnight', name: '曜石黑钛', colorScheme: 'dark' },
-]
-
 function parseHexVariables(block, label) {
   if (!block) throw new Error(`未找到${label}主题变量`)
   return Object.fromEntries(
@@ -20,6 +13,11 @@ function parseHexVariables(block, label) {
 const baseVariables = parseHexVariables(
   css.match(/^:root\s*\{([^}]+)\}/)?.[1],
   '默认',
+)
+
+const lightVariables = parseHexVariables(
+  css.match(/:root\[data-theme="pearl"\]\s*\{([^}]+)\}/)?.[1],
+  '雾白',
 )
 
 function luminance(hex) {
@@ -45,33 +43,24 @@ const commonChecks = [
   ['正文', 'text', 'surface-strong'],
   ['辅助文字', 'muted', 'surface-strong'],
   ['页面辅助文字', 'muted', 'bg'],
+  ['卡片辅助文字', 'muted', 'surface-primary'],
+  ['状态成功', 'green', 'surface-primary'],
+  ['状态错误', 'red', 'surface-primary'],
+  ['禁用按钮', 'disabled-text', 'disabled-bg-end'],
+  ['弹窗辅助文字', 'muted', 'modal-surface'],
+  ['强调色', 'accent', 'surface-strong'],
 ]
 
-const failures = themeDefinitions.flatMap((theme) => {
-  const themeBlock = theme.id === 'emerald'
-    ? ''
-    : css.match(new RegExp(`:root\\[data-theme="${theme.id}"\\]\\s*\\{([^}]+)\\}`))?.[1]
-  const variables = {
-    ...baseVariables,
-    ...(theme.id === 'emerald' ? {} : parseHexVariables(themeBlock, theme.name)),
-  }
-  const checks = theme.colorScheme === 'light'
-    ? [...commonChecks, ['禁用按钮', 'disabled-text', 'disabled-bg-end']]
-    : commonChecks
-
-  return checks.flatMap(([label, foregroundName, backgroundName]) => {
+function checkTheme(name, variables) {
+  return commonChecks.flatMap(([label, foregroundName, backgroundName]) => {
     const foreground = variables[foregroundName]
     const background = variables[backgroundName]
-    if (!foreground || !background) {
-      return [`${theme.name}的${label}缺少颜色变量`]
-    }
+    if (!foreground || !background) return [`${name}的${label}缺少颜色变量`]
     const ratio = contrast(foreground, background)
-    return ratio < 4.5
-      ? [`${theme.name}的${label}对比度 ${ratio.toFixed(2)}:1 低于 4.5:1`]
-      : []
+    return ratio < 4.5 ? [`${name}的${label}对比度 ${ratio.toFixed(2)}:1 低于 4.5:1`] : []
   })
-})
+}
 
-if (failures.length) throw new Error(failures.join('；'))
-
-console.log('四套大厅主题对比度检查通过')
+const failures = [...checkTheme('石墨黑', baseVariables), ...checkTheme('雾白', lightVariables)]
+if (failures.length) throw new Error(failures.join('，'))
+console.log('石墨黑与雾白主题对比度检查通过')

@@ -1,7 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
 import type { BuiltinArcadeGameKey } from '../types/arcade'
-import { applyTheme } from '../theme'
 import GameCardArtwork from './GameCardArtwork.vue'
 
 const artworkSlugs: Record<BuiltinArcadeGameKey, string> = {
@@ -27,8 +25,6 @@ const artworkSlugs: Record<BuiltinArcadeGameKey, string> = {
 }
 
 describe('GameCardArtwork', () => {
-  beforeEach(() => applyTheme('emerald'))
-
   it.each(Object.entries(artworkSlugs))('maps %s to its dark premium icon asset', (gameKey, slug) => {
     const wrapper = mount(GameCardArtwork, {
       props: { gameKey: gameKey as BuiltinArcadeGameKey },
@@ -39,24 +35,9 @@ describe('GameCardArtwork', () => {
     expect(wrapper.find('.game-card-art-fallback').exists()).toBe(false)
   })
 
-  it('loads only the material variant used by the current theme', async () => {
+  it('loads a single cover in the lobby', () => {
     const wrapper = mount(GameCardArtwork, { props: { gameKey: 'go' } })
-
     expect(wrapper.findAll('img')).toHaveLength(1)
-    expect(wrapper.get('img').attributes('src')).toContain('go-dark')
-
-    applyTheme('royal')
-    await nextTick()
-
-    expect(wrapper.findAll('img')).toHaveLength(1)
-    expect(wrapper.get('img').attributes('src')).toContain('go-light')
-
-    applyTheme('amber')
-    await nextTick()
-    expect(wrapper.get('img').attributes('src')).toContain('go-light')
-
-    applyTheme('midnight')
-    await nextTick()
     expect(wrapper.get('img').attributes('src')).toContain('go-dark')
   })
 

@@ -39,37 +39,21 @@ interface RobotMaterial {
 }
 
 const ROBOT_MATERIALS: Readonly<Record<ThemeName, RobotMaterial>> = {
-  emerald: {
-    outline: '#051116',
-    face: '#07131a',
-    eye: '#e9ffff',
-    highlight: 'rgba(255, 255, 255, .2)',
-    brace: '#b9ecff',
-    braceSoft: 'rgba(255, 255, 255, .34)',
-  },
-  midnight: {
-    outline: '#030506',
-    face: '#172126',
-    eye: '#f2f8fb',
-    highlight: 'rgba(235, 246, 251, .22)',
-    brace: '#b9ced8',
-    braceSoft: 'rgba(221, 238, 245, .3)',
-  },
-  royal: {
-    outline: '#485960',
-    face: '#405159',
+  pearl: {
+    outline: '#1c2f4d',
+    face: '#263959',
     eye: '#ffffff',
-    highlight: 'rgba(255, 255, 255, .48)',
-    brace: '#3f7891',
-    braceSoft: 'rgba(255, 255, 255, .72)',
+    highlight: 'rgba(255, 255, 255, .54)',
+    brace: '#006a78',
+    braceSoft: 'rgba(6, 122, 147, .4)',
   },
-  amber: {
-    outline: '#583b2b',
-    face: '#754d36',
-    eye: '#ffffff',
-    highlight: 'rgba(255, 255, 255, .52)',
-    brace: '#d95f0b',
-    braceSoft: 'rgba(255, 255, 255, .76)',
+  graphite: {
+    outline: '#070e1c',
+    face: '#19273d',
+    eye: '#fffafa',
+    highlight: 'rgba(240, 246, 255, .32)',
+    brace: '#75f5ed',
+    braceSoft: 'rgba(162, 253, 242, .5)',
   },
 }
 

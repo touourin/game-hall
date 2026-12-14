@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import type { ArcadeSnapshot } from '../../types/arcade'
 import { useArcadeStore } from '../../stores/arcade'
-import { applyTheme } from '../../theme'
+import { initializeTheme } from '../../theme'
 import PixelPushArena from './PixelPushArena.vue'
 import PixelPushControls from './PixelPushControls.vue'
 
@@ -175,18 +175,14 @@ describe('PixelPushArena', () => {
     wrapper.unmount()
   })
 
-  it('switches all four visual themes without resetting the live match', async () => {
-    applyTheme('emerald')
+  it('keeps the match intact when initializing over a legacy preference', async () => {
+    localStorage.setItem('game-hall:theme', 'royal')
     const arcade = useArcadeStore()
     const sendInput = vi.spyOn(arcade, 'realtimeInput').mockResolvedValue(true)
     const wrapper = mount(PixelPushArena, { props: { snapshot: snapshot() } })
     sendInput.mockClear()
 
-    applyTheme('midnight')
-    await wrapper.vm.$nextTick()
-    applyTheme('royal')
-    await wrapper.vm.$nextTick()
-    applyTheme('amber')
+    initializeTheme()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.get('.pixel-push-match-header').text()).toContain('月台零号')

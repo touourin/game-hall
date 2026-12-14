@@ -17,10 +17,8 @@ function freezeMaterials(materials: GameThemeMaterials): PluginThemeMaterials {
 }
 
 const PUBLIC_THEME_MATERIALS: Readonly<Record<PluginThemeName, PluginThemeMaterials>> = Object.freeze({
-  emerald: freezeMaterials(GAME_THEME_MATERIALS.emerald),
-  midnight: freezeMaterials(GAME_THEME_MATERIALS.midnight),
-  royal: freezeMaterials(GAME_THEME_MATERIALS.royal),
-  amber: freezeMaterials(GAME_THEME_MATERIALS.amber),
+  graphite: freezeMaterials(GAME_THEME_MATERIALS.graphite),
+  pearl: freezeMaterials(GAME_THEME_MATERIALS.pearl),
 })
 
 export function pluginThemeMaterials(theme: PluginThemeName): PluginThemeMaterials {

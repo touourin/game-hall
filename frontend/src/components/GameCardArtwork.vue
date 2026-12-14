@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { GameCatalogItem } from '../types/arcade'
+import { currentScheme } from '../theme'
 import { gameRegistration } from '../game-platform/registry'
-import { currentTheme, isLightTheme } from '../theme'
 
 const props = withDefaults(defineProps<{
   gameKey: GameCatalogItem['key']
@@ -13,7 +13,7 @@ const artwork = computed(() => {
   const variants = gameRegistration(props.gameKey)?.catalog.artwork
   if (!variants) return null
 
-  return isLightTheme(currentTheme.value) ? variants.light : variants.dark
+  return variants[currentScheme.value] ?? variants.dark
 })
 </script>
 
@@ -44,22 +44,10 @@ const artwork = computed(() => {
   display: grid;
   place-items: center;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--card-tone) 28%, var(--line));
+  --card-tone: var(--text-soft);
   border-radius: 13px;
   background: var(--surface-inset);
-  box-shadow: inset 0 0 22px rgba(0, 0, 0, .28);
   isolation: isolate;
-}
-
-.game-card-art::after {
-  position: absolute;
-  content: '';
-  pointer-events: none;
-  z-index: 3;
-  inset: 4px;
-  border: 1px solid color-mix(in srgb, var(--line-bright) 16%, transparent);
-  border-radius: calc(13px - 3px);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 28%, transparent);
 }
 
 .game-card-art img {
@@ -89,24 +77,6 @@ const artwork = computed(() => {
 
 .game-card-art--compact .game-card-art-fallback {
   width: 25px;
-}
-
-:global(:root[data-theme="midnight"] .game-card-art) {
-  box-shadow: inset 0 0 30px rgba(4, 2, 16, .5), 0 0 18px color-mix(in srgb, var(--card-tone) 7%, transparent);
-}
-
-:global(:root[data-theme="emerald"] .game-card-art) {
-  border-color: color-mix(in srgb, var(--card-tone) 18%, var(--line-strong));
-  background: #060a0f;
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 58%, transparent),
-    0 12px 26px rgba(0, 3, 10, .48);
-}
-
-:global(:root[data-color-scheme="light"] .game-card-art) {
-  border-color: color-mix(in srgb, var(--card-tone) 46%, var(--line));
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 24px rgba(74, 82, 86, .12), 0 10px 24px rgba(37, 63, 78, .14);
 }
 
 :global(.game-library-card:hover) .game-card-art img {

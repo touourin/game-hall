@@ -41,9 +41,6 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       if (savedPosition) return savedPosition
       const remembered = scrollPositions.get(to.path)
       if (remembered) return remembered
-      if (to.name === 'category' && document.getElementById('game-categories')) {
-        return { el: '#game-categories', top: 20 }
-      }
       if (to.path !== from.path) return { top: 0 }
       return undefined
     },

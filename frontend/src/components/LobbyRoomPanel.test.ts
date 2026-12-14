@@ -31,7 +31,24 @@ describe('LobbyRoomPanel', () => {
       props: { rooms: [], connected: false },
     })
 
-    expect(wrapper.text()).toContain('当前没有公开房间')
+    expect(wrapper.findAll('.lobby-room-row')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('暂无房间')
     expect(wrapper.text()).toContain('重连中')
+  })
+
+  it('expands the real room list and distinguishes full and empty states', async () => {
+    const rooms = Array.from({ length: 5 }, (_, i) => ({
+      roomCode: 'AB0' + i, gameKey: 'go' as const, gameName: '围棋',
+      hostName: '棋手', playerCount: 2, maxPlayers: 2, options: {},
+    }))
+    const wrapper = mount(LobbyRoomPanel, { props: { rooms, connected: true } })
+    expect(wrapper.findAll('.lobby-room-row')).toHaveLength(3)
+    expect(wrapper.text()).toContain('已满员')
+    await wrapper.get('header button').trigger('click')
+    expect(wrapper.findAll('.lobby-room-row')).toHaveLength(5)
+    await wrapper.setProps({ rooms: [] })
+    expect(wrapper.text()).toContain('暂无房间')
+    await wrapper.get('header button').trigger('click')
+    expect(wrapper.emitted('browse')).toHaveLength(1)
   })
 })

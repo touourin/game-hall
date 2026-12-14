@@ -1,73 +1,37 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  applyTheme,
-  currentTheme,
-  DEFAULT_THEME,
-  initializeTheme,
-  isLightTheme,
-  storedTheme,
-  THEME_DEFINITIONS,
-  THEME_IDS,
-  themeColorScheme,
-} from './theme'
+import { applyTheme, currentScheme, currentTheme, initializeTheme } from './theme'
 
-describe('theme preferences', () => {
+describe('界面主题', () => {
   beforeEach(() => {
-    document.head.innerHTML = '<meta name="theme-color" content="#000000">'
-    applyTheme(DEFAULT_THEME)
     localStorage.clear()
-    delete document.documentElement.dataset.theme
-    delete document.documentElement.dataset.colorScheme
+    localStorage.setItem('game-hall:arcade-session', 'seat')
+    document.head.innerHTML = '<meta name="theme-color" content="#fff">'
   })
 
-  it('uses the default theme when no valid preference exists', () => {
-    expect(storedTheme()).toBe('amber')
+  it.each(['amber', 'emerald', 'royal', 'midnight', 'unknown', null])(
+    '没有有效选择时使用石墨黑并清理旧偏好 %s',
+    (previous) => {
+      if (previous) localStorage.setItem('game-hall:theme', previous)
+      initializeTheme()
+      expect(document.documentElement.dataset.theme).toBe('graphite')
+      expect(document.documentElement.dataset.colorScheme).toBe('dark')
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#0b0b0d')
+      expect(currentTheme.value).toBe('graphite')
+      expect(localStorage.getItem('game-hall:theme')).toBeNull()
+      expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
+    },
+  )
 
-    localStorage.setItem('game-hall:theme', 'unknown')
-    expect(storedTheme()).toBe('amber')
-  })
-
-  it('keeps theme definitions in the light-dark display order', () => {
-    const expectedOrder = ['amber', 'emerald', 'royal', 'midnight']
-
-    expect([...THEME_IDS]).toEqual(expectedOrder)
-    expect(THEME_DEFINITIONS.map(({ id }) => id)).toEqual(expectedOrder)
-    expect(THEME_DEFINITIONS.map(({ colorScheme }) => colorScheme)).toEqual([
-      'light',
-      'dark',
-      'light',
-      'dark',
-    ])
-  })
-
-  it('persists and applies the selected theme', () => {
-    applyTheme('midnight')
-
-    expect(document.documentElement.dataset.theme).toBe('midnight')
-    expect(document.documentElement.dataset.colorScheme).toBe('dark')
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#050607')
-    expect(currentTheme.value).toBe('midnight')
-    expect(storedTheme()).toBe('midnight')
-  })
-
-  it('classifies both light themes without relying on theme ids in components', () => {
-    expect(themeColorScheme('emerald')).toBe('dark')
-    expect(themeColorScheme('midnight')).toBe('dark')
-    expect(isLightTheme('royal')).toBe(true)
-    expect(isLightTheme('amber')).toBe(true)
-
-    applyTheme('amber')
-    expect(document.documentElement.dataset.colorScheme).toBe('light')
-    expect(storedTheme()).toBe('amber')
-  })
-
-  it('restores the saved theme during startup', () => {
-    localStorage.setItem('game-hall:theme', 'royal')
+  it('恢复雾白并同步浏览器配色，切回石墨黑时保留会话', () => {
+    localStorage.setItem('game-hall:theme', 'pearl')
     initializeTheme()
-
-    expect(document.documentElement.dataset.theme).toBe('royal')
+    expect(currentTheme.value).toBe('pearl')
+    expect(currentScheme.value).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('pearl')
     expect(document.documentElement.dataset.colorScheme).toBe('light')
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#cbd3d9')
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#f5f5f7')
+    applyTheme('graphite')
+    expect(currentScheme.value).toBe('dark')
+    expect(localStorage.getItem('game-hall:theme')).toBe('graphite')
+    expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
   })
-
 })

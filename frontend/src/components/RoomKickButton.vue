@@ -62,7 +62,7 @@ function confirmKick() {
   aspect-ratio: 1;
   border: 1px solid rgba(225, 114, 114, .24);
   border-radius: 10px;
-  color: #efaaa7;
+  color: var(--negative-ink, #efaaa7);
   background: rgba(133, 47, 52, .12);
 }
 

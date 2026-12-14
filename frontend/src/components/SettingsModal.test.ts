@@ -203,33 +203,10 @@ describe('SettingsModal', () => {
     expect(wrapper.emitted('avatarUpload')).toEqual([[cropped]])
   })
 
-  it('offers all four material UI skins and applies the selected one', async () => {
+  it('keeps account settings independent of the lobby appearance controls', () => {
     const wrapper = mountSettings()
-
-    expect(
-      wrapper.findAll('.theme-copy strong').map((name) => name.text()),
-    ).toEqual(['橘光晴釉', '幽蓝冷钢', '月白云瓷', '曜石黑钛'])
-    expect(
-      wrapper.findAll('.theme-copy small').map((description) => description.text()),
-    ).toEqual([
-      '奶油暖杏、柔白陶面与鲜润橘釉',
-      '近黑军蓝、深蓝钢面与冰蓝辉光',
-      '月白冷灰、柔白云瓷与灰绿釉面',
-      '曜石黑陶、石墨烟面与冷银钛光',
-    ])
-    expect(wrapper.text()).toContain('幽蓝冷钢')
-    expect(wrapper.text()).toContain('曜石黑钛')
-    expect(wrapper.text()).toContain('月白云瓷')
-    expect(wrapper.text()).toContain('橘光晴釉')
-    expect(wrapper.text()).not.toContain('暖钛陶瓷')
-
-    const tangerineGlaze = wrapper
-      .findAll('.settings-theme-list button')
-      .find((button) => button.text().includes('橘光晴釉'))
-    await tangerineGlaze?.trigger('click')
-
-    expect(document.documentElement.dataset.theme).toBe('amber')
-    expect(document.documentElement.dataset.colorScheme).toBe('light')
-    expect(localStorage.getItem('game-hall:theme')).toBe('amber')
+    expect(wrapper.find('.settings-theme-list').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('界面主题')
+    expect(wrapper.find('.avatar-settings-section').exists()).toBe(true)
   })
 })

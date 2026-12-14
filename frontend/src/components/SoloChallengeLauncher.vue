@@ -76,7 +76,7 @@ const challenge = computed<RenderedSoloChallenge>(() => {
   <section
     class="solo-launcher surface"
     :class="`solo-launcher-${gameKey}`"
-    :style="{ '--solo-accent': challenge.accent }"
+    :style="{ '--game-tint': challenge.accent }"
   >
     <div class="solo-story">
       <div class="solo-visual" aria-hidden="true">
@@ -151,7 +151,7 @@ const challenge = computed<RenderedSoloChallenge>(() => {
 
 <style scoped>
 .solo-launcher {
-  --solo-accent: var(--accent);
+  --solo-accent: color-mix(in srgb, var(--game-tint) var(--launcher-tint, 100%), var(--text));
   --solo-glow: color-mix(in srgb, var(--solo-accent) 24%, transparent);
   position: relative;
   display: grid;

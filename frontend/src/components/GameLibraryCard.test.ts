@@ -14,12 +14,11 @@ describe('GameLibraryCard', () => {
           category: '棋类竞技',
           tone: 'ink',
         },
-        index: 2,
         roomCount: 3,
       },
     })
 
-    expect(wrapper.get('.game-library-meta').text()).toContain('03 · 棋类竞技')
+    expect(wrapper.get('.game-library-meta').text()).toContain('2 人')
     expect(wrapper.get('.game-library-meta').text()).toContain('3 个房间')
     expect(wrapper.find('.game-card-art').exists()).toBe(true)
 
@@ -39,7 +38,6 @@ describe('GameLibraryCard', () => {
           category: '社交推理',
           tone: 'gold',
         },
-        index: 0,
       },
     })
 

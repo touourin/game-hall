@@ -129,7 +129,7 @@ async function watchPlayer(playerId: string) {
 .spectator-code-search button { min-height: 42px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line)); border-radius: 10px; padding: 0 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font-weight: 850; }
 .spectator-targets { display: grid; gap: 10px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: 14px; padding: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--surface-inset)); }
 .spectator-targets button b { border-radius: 999px; padding: 5px 9px; color: var(--accent-contrast); background: var(--accent); font-size: 10px; }
-.spectator-disabled { color: #e9a19c; font-size: 11px; text-align: center; }
+.spectator-disabled { color: var(--negative-ink, #e9a19c); font-size: 11px; text-align: center; }
 @media (max-width: 600px) {
   .spectator-browser { padding: 14px; }
   .spectator-browser > header { grid-template-columns: auto minmax(0, 1fr); }.spectator-browser > header > b { grid-column: 1 / -1; width: fit-content; }

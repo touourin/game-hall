@@ -1,6 +1,6 @@
+import { applyTheme } from '../theme'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
-import { applyTheme } from '../theme'
 import {
   formatPluginDuration,
   formatPluginScore,
@@ -28,7 +28,6 @@ describe('public plugin SDK utilities', () => {
   })
 
   it('exposes read-only theme state and immutable material tokens', async () => {
-    applyTheme('midnight')
     const wrapper = mount(defineComponent({
       setup() {
         return usePluginTheme()
@@ -36,18 +35,14 @@ describe('public plugin SDK utilities', () => {
       template: '<span>{{ theme }}:{{ materials.stage.edge }}</span>',
     }))
 
-    expect(wrapper.text()).toContain('midnight:')
-    expect(Object.isFrozen(pluginThemeMaterials('midnight'))).toBe(true)
-    expect(Object.isFrozen(pluginThemeMaterials('midnight').stage)).toBe(true)
-
-    applyTheme('royal')
+    expect(wrapper.text()).toBe('graphite:#d4e5ff')
+    expect(Object.isFrozen(pluginThemeMaterials('graphite'))).toBe(true)
+    expect(Object.isFrozen(pluginThemeMaterials('graphite').stage)).toBe(true)
+    applyTheme('pearl')
     await nextTick()
-    expect(wrapper.text()).toContain('royal:')
-
-    applyTheme('amber')
-    await nextTick()
-    expect(wrapper.text()).toContain('amber:')
-    expect(pluginThemeMaterials('amber').stage.edge).toBe('#f26a13')
+    expect(wrapper.text()).toBe('pearl:#37577e')
+    expect(Object.isFrozen(pluginThemeMaterials('pearl').stage)).toBe(true)
+    applyTheme('graphite')
     wrapper.unmount()
   })
 
