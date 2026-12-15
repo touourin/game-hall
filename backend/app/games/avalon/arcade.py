@@ -251,6 +251,9 @@ class AvalonEngine:
         domain = self._domain(room)
         return build_player_view(domain, domain.player(viewer.id), self.rules)
 
+    # Avalon's player view includes its pre-deal role preview and room settings.
+    lobby_view = view
+
     def choose_bot_action(self, room: ArcadeRoom) -> BotAction | None:
         return choose_ai_action(self._domain(room), self.rules)
 

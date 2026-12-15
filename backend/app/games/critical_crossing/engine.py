@@ -460,6 +460,14 @@ class CriticalCrossingEngine:
             raise GameRuleError("临界穿越难度不正确")
         return {"difficulty": difficulty}
 
+    @staticmethod
+    def lobby_view(room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]:
+        difficulty = room.options.get("difficulty", DEFAULT_DIFFICULTY)
+        return {
+            "difficulty": difficulty,
+            "difficultyLabel": DIFFICULTIES[difficulty].label,
+        }
+
     def start(self, room: ArcadeRoom) -> None:
         difficulty = room.options.get("difficulty", DEFAULT_DIFFICULTY)
         if not isinstance(difficulty, str) or difficulty not in DIFFICULTIES:

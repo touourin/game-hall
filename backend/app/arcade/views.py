@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.games.base import GameEngine
+from backend.app.games.base import GameEngine, LobbyViewProvider
 
 from .bots import ArcadeBotService
 from .models import ArcadePlayer, ArcadeRoom, ArcadeSpectator
@@ -87,6 +87,16 @@ def build_lobby_room_view(
     }
 
 
+def _game_view(
+    room: ArcadeRoom, viewer: ArcadePlayer, engine: GameEngine
+) -> dict[str, Any]:
+    if room.phase != "lobby":
+        return engine.view(room, viewer)
+    if isinstance(engine, LobbyViewProvider):
+        return engine.lobby_view(room, viewer)
+    return {}
+
+
 def build_room_view(
     room: ArcadeRoom,
     viewer: ArcadePlayer,
@@ -106,11 +116,10 @@ def build_room_view(
         else room.phase in ACTIVE_GAME_PHASES
     )
     restart_checker = getattr(engine, "can_restart", None)
-    can_restart = (
+    can_restart = room.phase == "finished" and (
         bool(restart_checker(room, viewer))
         if restart_checker is not None
-        else room.phase == "finished"
-        and viewer.id not in room.rematch_ready_ids
+        else viewer.id not in room.rematch_ready_ids
     )
     start_checker = getattr(engine, "can_start", None)
     can_start = (
@@ -123,17 +132,16 @@ def build_room_view(
             else True
         )
     )
-    voter_ids = request_voter_ids(
-        room,
-        engine,
-        pending_request.kind if pending_request is not None else "",
+    voter_ids = (
+        request_voter_ids(room, engine, pending_request.kind)
+        if pending_request is not None
+        else set()
     )
     request_approved_ids = (
         pending_request.approved_player_ids & voter_ids
         if pending_request is not None
         else set()
     )
-    end_table_voter_ids = request_voter_ids(room, engine, "end_table")
     bot_difficulties = (
         ArcadeBotService.difficulties(engine)
         if ArcadeBotService.supports(engine)
@@ -268,8 +276,8 @@ def build_room_view(
             "canRequestEndTable": (
                 is_active_phase
                 and engine.max_players > 1
-                and viewer.id in end_table_voter_ids
                 and pending_request is None
+                and viewer.id in request_voter_ids(room, engine, "end_table")
             ),
             "canResolveRequest": (
                 pending_request is not None
@@ -314,7 +322,7 @@ def build_room_view(
             ],
         },
         "spectators": _spectator_views(room, spectators or []),
-        "game": engine.view(room, viewer),
+        "game": _game_view(room, viewer, engine),
     }
 
 

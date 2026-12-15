@@ -19,6 +19,7 @@ defineProps<{
     </div>
     <div class="room-page-actions">
       <slot name="actions" />
+      <slot name="tools" />
     </div>
   </header>
 </template>

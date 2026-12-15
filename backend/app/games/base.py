@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
@@ -8,6 +8,13 @@ if TYPE_CHECKING:
 
 class GameRuleError(ValueError):
     """Raised when a player submits an action that violates game rules."""
+
+
+@runtime_checkable
+class LobbyViewProvider(Protocol):
+    """Optional waiting-room details, available before start initializes a match."""
+
+    def lobby_view(self, room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]: ...
 
 
 class GameEngine(Protocol):
@@ -28,7 +35,9 @@ class GameEngine(Protocol):
         payload: dict[str, Any],
     ) -> None: ...
 
-    def view(self, room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]: ...
+    def view(self, room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]:
+        """Return this player's view of an in-progress or finished match."""
+        ...
 
     def player_result(
         self, room: ArcadeRoom, player: ArcadePlayer

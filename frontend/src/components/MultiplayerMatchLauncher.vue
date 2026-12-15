@@ -8,6 +8,7 @@ import { gameRegistration } from '../game-platform/registry'
 import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
 import { categoryForGame } from '../navigation'
+import { roomArtwork } from '../roomArtwork'
 import GameRuleSettings from './GameRuleSettings.vue'
 import BaseModal from './ui/BaseModal.vue'
 
@@ -51,14 +52,8 @@ const totalWaitingPlayers = computed(() => props.rooms.reduce(
   (total, room) => total + room.playerCount,
   0,
 ))
-const artwork = import.meta.glob<string>('../assets/game-hall/launcher/*.webp', {
-  eager: true, query: '?url', import: 'default',
-})
 const category = computed(() => categoryForGame(props.gameKey))
-const banner = computed(() => {
-  const scene = props.gameKey === 'avalon' ? 'avalon' : category.value?.id ?? 'community'
-  return artwork[`../assets/game-hall/launcher/${scene}.webp`]
-})
+const banner = computed(() => roomArtwork(props.gameKey))
 
 const hint = computed(() => props.activeRoom
   ? props.returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。'

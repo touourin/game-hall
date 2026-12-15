@@ -31,16 +31,20 @@ function aiDifficultyLabel(difficulty?: string | null): string {
   <button
     v-if="avalonSnapshot"
     class="self-number-trigger"
+    :class="{ 'lobby-number-trigger': snapshot.phase === 'lobby' }"
     type="button"
     data-ui-interaction="choice"
     :aria-label="`${isSpectating ? '观战视角' : '我的号码'}是 ${selfPlayerNumber} 号，查看玩家号码表`"
     @click="showPlayerNumbers = true"
   >
-    <span class="self-number-value">{{ selfPlayerNumber }}号</span>
-    <span class="self-number-copy">
-      <small>{{ isSpectating ? '观战视角' : '我的号码' }}</small>
-      <span>查看号码表</span>
-    </span>
+    <template v-if="snapshot.phase === 'lobby'">我的号码 · {{ selfPlayerNumber }} 号</template>
+    <template v-else>
+      <span class="self-number-value">{{ selfPlayerNumber }}号</span>
+      <span class="self-number-copy">
+        <small>{{ isSpectating ? '观战视角' : '我的号码' }}</small>
+        <span>查看号码表</span>
+      </span>
+    </template>
     <ChevronRight :size="14" aria-hidden="true" />
   </button>
 
@@ -74,3 +78,15 @@ function aiDifficultyLabel(difficulty?: string | null): string {
     </div>
   </BaseModal>
 </template>
+
+<style scoped>
+.self-number-trigger.lobby-number-trigger {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: none;
+  gap: 2px;
+}
+</style>

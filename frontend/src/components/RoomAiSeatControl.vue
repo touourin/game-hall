@@ -193,4 +193,42 @@ function addAiPlayer() {
     flex-basis: 100%;
   }
 }
+
+.room-ai-seat-control.lobby-ai {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 14px 0 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+}
+.lobby-ai .room-ai-seat-icon { background: none; border: none; }
+.lobby-ai .room-ai-seat-actions { grid-column: auto; }
+.lobby-ai .room-ai-add-button {
+  min-height: 40px;
+  border: none;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: none;
+}
+.lobby-ai .room-ai-seat-copy strong { font-size: 14px; }
+.lobby-ai .room-ai-seat-copy small { font-size: 11px; }
+.lobby-ai .room-ai-difficulty select { font-size: 16px; }
+@container ai-seat (max-width: 380px) {
+  .lobby-ai .room-ai-seat-copy small { display: none; }
+  .lobby-ai .room-ai-seat-actions { gap: 4px; }
+  .lobby-ai .room-ai-add-button { padding-inline: 12px; }
+  .lobby-ai .room-ai-difficulty select { padding-inline: 6px; }
+}
+@container ai-seat (max-width: 320px) {
+  .lobby-ai .room-ai-seat-icon { display: none; }
+  .lobby-ai .room-ai-seat-copy { grid-column: 1 / 3; }
+  .lobby-ai .room-ai-seat-copy strong { font-size: 13px; }
+}
 </style>

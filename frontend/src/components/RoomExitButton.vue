@@ -60,7 +60,7 @@ function confirm(action: 'detach' | 'abandon') {
     <DoorOpen :size="20" />
   </UiIconButton>
   <UiButton v-else class="exit-room-trigger" :disabled="disabled" @click="requestExit">
-    {{ triggerLabel }}
+    <DoorOpen :size="18" /> {{ triggerLabel }}
   </UiButton>
 
   <ConfirmModal

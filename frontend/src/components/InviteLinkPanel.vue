@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Check, Copy, Link2, Share2 } from '@lucide/vue'
 import { copyText } from '../clipboard'
 
@@ -18,6 +18,9 @@ const props = withDefaults(
 const copyStatus = ref<'idle' | 'copied' | 'failed'>('idle')
 const canShare = computed(() => typeof navigator.share === 'function')
 
+let resetTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(resetTimer))
+
 function selectLink(event: Event) {
   const input = event.currentTarget
   if (input instanceof HTMLInputElement) input.select()
@@ -25,7 +28,9 @@ function selectLink(event: Event) {
 
 async function copyInviteLink() {
   copyStatus.value = (await copyText(props.url)) ? 'copied' : 'failed'
-  window.setTimeout(() => {
+  window.clearTimeout(resetTimer)
+  if (copyStatus.value === 'failed') return
+  resetTimer = window.setTimeout(() => {
     copyStatus.value = 'idle'
   }, 1800)
 }
@@ -45,7 +50,7 @@ async function shareInviteLink() {
 
 <template>
   <div class="invite-link-panel">
-    <label class="invite-link-field">
+    <label v-if="copyStatus === 'failed'" class="invite-link-field">
       <Link2 :size="16" />
       <input
         :value="url"
@@ -61,12 +66,13 @@ async function shareInviteLink() {
         <Copy v-else :size="17" />
         {{ copyStatus === 'copied' ? '已复制' : copyStatus === 'failed' ? '复制失败' : '复制邀请链接' }}
       </button>
-      <button v-if="canShare" type="button" data-ui-interaction="lift" @click="shareInviteLink">
+      <slot />
+      <button v-if="canShare" class="invite-share" type="button" aria-label="分享" data-ui-interaction="lift" @click="shareInviteLink">
         <Share2 :size="17" />
-        分享
+        <span>分享</span>
       </button>
     </div>
-    <p v-if="copyStatus === 'failed'">自动复制失败，请长按或点击上方链接手动复制。</p>
+    <p role="alert" v-if="copyStatus === 'failed'">自动复制失败，请长按或点击上方链接手动复制。</p>
   </div>
 </template>
 
@@ -74,7 +80,8 @@ async function shareInviteLink() {
 .invite-link-panel {
   display: grid;
   gap: 9px;
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .invite-link-field {
@@ -86,8 +93,8 @@ async function shareInviteLink() {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 9px 11px;
-  color: var(--muted);
-  background: var(--surface-inset);
+  color: white;
+  background: #111b2c;
 }
 
 .invite-link-field svg {
@@ -104,12 +111,12 @@ async function shareInviteLink() {
   color: inherit;
   background: transparent;
   font: inherit;
-  font-size: 10px;
+  font-size: 16px;
 }
 
 .invite-link-actions {
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -119,31 +126,26 @@ async function shareInviteLink() {
   justify-content: center;
   gap: 7px;
   min-height: 42px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-  border-radius: 12px;
-  padding: 0 14px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-inset));
+  border: 1px solid #ffffff40;
+  border-radius: 24px;
+  padding: 0 16px;
+  color: white;
+  background: #101b2d59;
+  backdrop-filter: blur(14px);
   font: inherit;
-  font-size: 11px;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.invite-link-panel p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  text-align: center;
+.invite-link-actions button:first-child { background: #fff; color: #141922; }
+.invite-link-panel p { margin: 0; color: white; font-size: 13px; }
+@container (max-width: 510px) {
+  .invite-link-actions { gap: 6px; }
+  .invite-link-actions button { padding-inline: 12px; font-size: 13px; }
 }
-
-@media (max-width: 430px) {
-  .invite-link-actions {
-    display: grid;
-    grid-template-columns: 1fr auto;
-  }
-
-  .invite-link-actions button {
-    padding: 0 12px;
-  }
+@container (max-width: 400px) {
+  .invite-link-actions .invite-share { padding-inline: 11px; }
+  .invite-share span { display: none; }
 }
 </style>

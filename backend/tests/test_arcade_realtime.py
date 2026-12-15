@@ -14,6 +14,7 @@ from backend.app.arcade.realtime import (
 )
 from backend.app.arcade.bots import BotAction
 from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
+from backend.app.games.registry import GAME_REGISTRATIONS
 
 
 class DelayedPikafish:
@@ -91,6 +92,41 @@ class FakeSocketServer:
     async def emit(self, event: str, data=None, **kwargs) -> None:
         self.emission_times.append(time.perf_counter())
         self.emissions.append((event, data, kwargs))
+
+
+@pytest.mark.parametrize(
+    "game_key",
+    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled"],
+)
+async def test_lobby_entry_does_not_require_a_started_game(
+    game_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    realtime = ArcadeRealtime()
+    server = FakeSocketServer()
+    realtime.sio = server  # type: ignore[assignment]
+    engine = realtime.engines[game_key]
+    match_only = Mock(side_effect=AssertionError("match hook called before start"))
+    for hook in ("view", "can_restart", "request_voter_ids"):
+        monkeypatch.setattr(engine, hook, match_only, raising=False)
+
+    for sid in ("host", "guest"):
+        server.sessions[sid] = {"account_id": sid, "player_name": sid, "is_guest": False}
+        await realtime.on_connect(sid, sid)
+
+    created = await realtime.create_room("host", {"game_key": game_key})
+    assert created["ok"], created
+    assert created["snapshot"]["phase"] == "lobby"
+    assert created["snapshot"]["self"]["id"] == created["playerId"]
+
+    if engine.max_players > 1:
+        joined = await realtime.join_room(
+            "guest", {"game_key": game_key, "room_code": created["roomCode"]}
+        )
+        assert joined["ok"], joined
+        assert joined["snapshot"]["self"]["id"] == joined["playerId"]
+        assert len(joined["snapshot"]["players"]) == 2
+
+    match_only.assert_not_called()
 
 
 def test_action_payload_accepts_legacy_council_action_from_open_browser() -> None:

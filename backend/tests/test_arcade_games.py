@@ -4,6 +4,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -231,36 +232,81 @@ def test_builtin_capabilities_drive_shared_room_options() -> None:
     assert reaction_room.options["allowSpectators"] is True
 
 
-def test_every_enabled_game_can_render_an_exact_player_spectator_view() -> None:
+@pytest.mark.parametrize(
+    ("game_key", "options", "expected"),
+    [
+        ("gomoku", {}, {}),
+        (
+            "minesweeper",
+            {"difficulty": "expert"},
+            {"difficulty": "expert", "difficultyLabel": "高级"},
+        ),
+        (
+            "critical_crossing",
+            {"difficulty": "10s"},
+            {"difficulty": "10s", "difficultyLabel": "临界"},
+        ),
+    ],
+)
+def test_waiting_room_only_includes_pre_game_details(
+    game_key: str, options: dict[str, Any], expected: dict[str, Any]
+) -> None:
     engines = build_engine_registry()
     manager = ArcadeRoomManager(engines)
+    room, host, _ = manager.create_room(game_key, "房主", "host", options)
 
-    for game_key, engine in engines.items():
-        room, target, _ = manager.create_room(
-            game_key,
-            "视角玩家",
-            f"target-{game_key}",
-        )
-        spectator = ArcadeSpectator(
-            id=f"spectator-{game_key}",
-            account_id=f"spectator-account-{game_key}",
-            name="观众",
-            target_player_id=target.id,
-        )
+    view = build_arcade_room_view(room, host, engines[game_key])
 
-        view = build_spectator_room_view(
-            room,
-            target,
-            spectator,
-            engine,
-            [spectator],
-        )
+    assert view["game"] == expected
 
-        assert view["game"] == engine.view(room, target)
-        assert view["self"]["id"] == target.id
-        assert view["viewer"]["mode"] == "spectator"
-        assert view["viewer"]["targetPlayerId"] == target.id
-        assert not any(view["actions"].values())
+
+def test_avalon_waiting_room_shows_settings_without_dealing_roles() -> None:
+    engines = build_engine_registry()
+    manager = ArcadeRoomManager(engines)
+    room, host, _ = manager.create_room("avalon", "房主", "host")
+
+    game = build_arcade_room_view(room, host, engines["avalon"])["game"]
+
+    assert game["phase"] == "lobby"
+    assert game["settings"]["mode"] == "standard"
+    assert game["self"]["role"] is None
+    assert all("role" not in player for player in game["players"])
+
+
+@pytest.mark.parametrize(
+    "game_key",
+    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled"],
+)
+def test_every_enabled_game_can_render_an_exact_player_spectator_view(
+    game_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engines = build_engine_registry()
+    engine = engines[game_key]
+    manager = ArcadeRoomManager(engines)
+    room, target, _ = manager.create_room(game_key, "视角玩家", "target")
+    for index in range(1, engine.min_players):
+        manager.join_room(room.code, game_key, f"玩家{index}", f"other-{index}")
+    manager.start(room, target.id)
+    spectator = ArcadeSpectator(
+        id="spectator",
+        account_id="spectator-account",
+        name="观众",
+        target_player_id=target.id,
+    )
+
+    # Capture the actual projection once, including games with live timers.
+    projection = engine.view(room, target)
+    render = Mock(return_value=projection)
+    monkeypatch.setattr(engine, "view", render)
+    view = build_spectator_room_view(room, target, spectator, engine, [spectator])
+
+    render.assert_called_once_with(room, target)
+    assert view["game"] == projection
+    assert view["self"]["id"] == target.id
+    assert "accountId" not in view["self"]
+    assert view["viewer"]["mode"] == "spectator"
+    assert view["viewer"]["targetPlayerId"] == target.id
+    assert not any(view["actions"].values())
 
 
 def make_room(

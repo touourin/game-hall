@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Crown, Eye, WifiOff } from '@lucide/vue'
+import { Bot, Crown, Eye, WifiOff } from '@lucide/vue'
 import AvatarImage from './AvatarImage.vue'
 
 const props = withDefaults(defineProps<{
@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   botDifficulty?: string
   guest?: boolean
   connected?: boolean
+  waiting?: boolean
   leftRoom?: boolean
   disconnectForfeited?: boolean
   disconnectForfeitAt?: string | null
@@ -42,27 +43,34 @@ const statusLabel = computed(() => {
 
 <template>
   <article
-    class="room-player-seat surface"
+    class="room-player-seat"
     :class="{
+      surface: !waiting,
+      'lobby-seat': waiting,
       'room-player-seat--self': self,
       'room-player-seat--perspective': perspective,
       'room-player-seat--offline': !connected || leftRoom,
     }"
   >
-    <span class="room-player-seat-number">{{ seat + 1 }}</span>
+    <span v-if="!waiting" class="room-player-seat-number">{{ seat + 1 }}</span>
     <span class="room-player-seat-avatar-wrap">
+      <span v-if="waiting && bot && !avatarUrl" class="room-player-seat-avatar lobby-bot">
+        <Bot :size="24" />
+      </span>
       <AvatarImage
+        v-else
         class="room-player-seat-avatar"
         :src="avatarUrl"
         :name="name"
-        :fallback="seat + 1"
+        :fallback="waiting ? undefined : seat + 1"
       />
+      <span v-if="waiting" class="lobby-number">{{ seat + 1 }}</span>
       <i :class="{ offline: !connected }" aria-hidden="true" />
     </span>
 
     <span class="room-player-seat-copy">
-      <strong>{{ name }}</strong>
-      <small>
+      <strong :title="name">{{ name }}</strong>
+      <small v-if="!waiting || host || bot || guest">
         <Crown v-if="host" :size="12" />
         <Eye v-else-if="perspective" :size="12" />
         <WifiOff v-else-if="!connected" :size="12" />
@@ -72,7 +80,8 @@ const statusLabel = computed(() => {
       </small>
     </span>
 
-    <span class="room-player-seat-status" :class="{ offline: !connected }">
+    <span v-if="!waiting || !connected || (!host && !bot)"
+      class="room-player-seat-status" :class="{ offline: !connected }">
       {{ statusLabel }}
     </span>
 
@@ -226,5 +235,69 @@ const statusLabel = computed(() => {
     grid-column: 2 / -1;
     justify-self: start;
   }
+}
+
+.lobby-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  border: none;
+  font-size: 12px;
+}
+.lobby-seat::after { content: none; }
+.lobby-seat .room-player-seat-avatar-wrap {
+  width: var(--seat-size);
+  height: var(--seat-size);
+  margin-bottom: 5px;
+}
+.lobby-seat.room-player-seat--self .room-player-seat-avatar {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lobby-bot { display: grid; place-items: center; color: var(--accent); }
+.lobby-number {
+  position: absolute;
+  bottom: -2px;
+  left: -3px;
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 12px;
+  color: white;
+  background: #303746;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lobby-seat .room-player-seat-copy { max-width: 100%; text-align: center; }
+.lobby-seat .room-player-seat-copy small { font-size: 11px; }
+.lobby-seat .room-player-seat-status {
+  max-width: 100%;
+  white-space: normal;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.lobby-seat .room-player-seat-actions {
+  position: absolute;
+  top: -10px;
+  right: max(-4px, calc(50% - var(--seat-size) / 2 - 12px));
+}
+.lobby-seat :deep(.kick-player-button) {
+  width: 30px;
+  border-radius: 50%;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.lobby-seat :deep(.kick-player-button:hover) { color: var(--red); }
+@container (max-width: 410px) {
+  .lobby-seat .room-player-seat-copy strong { font-size: 12px; }
+  .lobby-seat :deep(.kick-player-button) { width: 26px; }
 }
 </style>

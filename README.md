@@ -274,6 +274,8 @@ docker exec game-hall-mysql sh -c 'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASS
 
 社区游戏只能放在根目录的 `game-hall-community-games/` 中。该路径是可选的 Git Submodule，指向独立仓库 [`touourin/game-hall-community-games`](https://github.com/touourin/game-hall-community-games)。未初始化时主项目仍可构建、测试和运行，只加载官方游戏；初始化后会在前端构建与后端启动时自动读取社区 `registry.json`，不需要在主仓库登记具体游戏。社区目录存在但注册表或已发布插件损坏时会严格失败，不能静默跳过。主仓库记录最近验证过的子模块提交，作为开发、CI、复现和回滚基线，服务器部署则默认更新到社区仓库的 `main` 最新提交。新增游戏时复制 `plugin-counter-demo/`，完成 API v1 manifest、固定前后端入口和测试，再由维护者把它加入社区仓库根部的 `registry.json`。完整步骤、能力字段和安全边界见 [`game-hall-community-games/README.md`](game-hall-community-games/README.md)。
 
+房间处于 `lobby` 阶段时，公共层负责座位、邀请、开局状态和规则，默认返回空的 `snapshot.game`。需要展示专属信息的游戏可以实现 `lobby_view(room, viewer)`，只读取开局前已就绪且允许该玩家查看的数据。引擎执行 `start` 后才会调用 `view(room, viewer)` 生成对局和结算画面。新增游戏会自动参与建房、加入及开局后视角测试。
+
 ```text
 frontend/src/views/         游戏大厅、通用房间与账号界面
 frontend/src/stores/        通用实时房间状态

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronRight, Images, LockKeyhole, Sparkles, Trophy, X } from '@lucide/vue'
+import { Check, ChevronRight, LockKeyhole, Sparkles, Trophy, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RoleSkinLoadoutRoleOption } from './uiTypes'
 import UiIconButton from './ui/UiIconButton.vue'
@@ -20,6 +20,7 @@ const emit = defineEmits<{
 const DESKTOP_MAX_PICKER_COLUMNS = 5
 const MEDIUM_MAX_PICKER_COLUMNS = 3
 const COMPACT_MAX_PICKER_COLUMNS = 2
+const showProgress = ref(false)
 const activeRoleCode = ref<string | null>(null)
 const activeRole = computed(() => (
   props.roles.find((role) => role.code === activeRoleCode.value) ?? null
@@ -64,14 +65,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 </script>
 
 <template>
-  <section class="surface role-skin-loadout" aria-labelledby="role-skin-loadout-title">
+  <section class="role-skin-loadout" :class="{ compact: !showProgress }" aria-labelledby="role-skin-loadout-title">
     <header class="role-skin-loadout-heading">
-      <span><Images :size="20" /></span>
       <div>
-        <strong id="role-skin-loadout-title">十角色身份画风</strong>
-        <small v-if="eventAllUnlocked">本周限时开放 · 所有角色的全部皮肤均可自由选择 · 开局后锁定</small>
-        <small v-else>每个角色单独选择 · 暗影梅林与梅林共享解锁进度 · 心怀异念之臣与忠臣共享解锁进度 · 开局后锁定</small>
+        <strong id="role-skin-loadout-title">身份画风</strong>
+        <small v-if="!showProgress">开局后锁定{{ eventAllUnlocked ? ' · 本周全套限免' : '' }}</small>
+        <small v-if="eventAllUnlocked" v-show="showProgress">本周限时开放 · 所有角色的全部皮肤均可自由选择 · 开局后锁定</small>
+        <small v-else v-show="showProgress">每个角色单独选择 · 暗影梅林与梅林共享解锁进度 · 心怀异念之臣与忠臣共享解锁进度 · 开局后锁定</small>
       </div>
+      <button type="button" class="progress-toggle" :aria-expanded="showProgress" @click="showProgress = !showProgress">
+        {{ showProgress ? '收起进度' : '解锁进度' }}
+      </button>
       <slot name="gallery" />
     </header>
 
@@ -175,12 +179,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 </template>
 
 <style scoped>
-.role-skin-loadout { display: grid; gap: 14px; padding: 16px; }
-.role-skin-loadout-heading { display: flex; align-items: center; gap: 12px; }
-.role-skin-loadout-heading > span { display: grid; flex: 0 0 auto; place-items: center; width: 42px; height: 42px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface-inset)); }
+.role-skin-loadout { display: grid; gap: 12px; padding: 14px 22px 20px; background: var(--surface); border-radius: 22px; }
+.role-skin-loadout-heading { display: flex; align-items: center; gap: 14px; }
 .role-skin-loadout-heading > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.role-skin-loadout-heading strong { font-family: "Songti SC", "STSong", serif; font-size: 14px; }
-.role-skin-loadout-heading small { color: var(--muted); font-size: 10px; }
+.role-skin-loadout-heading strong { font-size: 17px; font-weight: 650; }
+.role-skin-loadout-heading small { color: var(--muted); font-size: 12px; }
+.progress-toggle { border: none; padding: 0; min-height: 42px; font-size: 13px; font-weight: 550; color: var(--accent); background: transparent; cursor: pointer; }
 .role-skin-loading, .role-skin-error { margin: 0; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; color: var(--muted); background: var(--surface-inset); font-size: 10px; }
 .role-skin-error { width: 100%; color: #f2a7a2; text-align: left; cursor: pointer; }
 .role-skin-role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
@@ -225,7 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 @container (max-width: 480px) {
   .role-skin-role-grid { grid-template-columns: 1fr; }
   .role-skin-role { grid-template-columns: 52px minmax(0, 1fr); gap: 12px; }
-  .role-skin-loadout-heading > span { display: none; }
+  .role-skin-loadout-heading strong { font-size: 16px; }
 }
 @media (max-width: 980px) {
   .role-skin-choice-grid { grid-template-columns: repeat(var(--role-skin-choice-medium-columns, 3), minmax(0, 180px)); }
@@ -262,5 +266,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
   .role-skin-choice-copy small { display: none; }
   .role-skin-choice-art > small { inset: auto auto 5px 5px; min-height: 20px; padding: 0 6px; }
   .role-skin-selected, .role-skin-lock { inset: auto 5px 5px auto; width: 20px; min-height: 20px; }
+}
+
+.compact .role-skin-role-grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: max(86px, calc((100% - 90px) / 10));
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.compact .role-skin-role {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  scroll-snap-align: start;
+}
+.compact .role-skin-role-art { display: block; border-radius: inherit; }
+.compact .role-skin-role-copy {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 32px 2px 10px;
+  background: linear-gradient(transparent, #04091ee0);
+  color: white;
+  text-align: center;
+}
+.compact .role-skin-role-copy strong { font-size: 12px; font-weight: 600; }
+.compact .role-skin-role-copy em, .compact .role-skin-role-copy > small, .compact .role-skin-role > svg { display: none; }
+.compact .role-skin-role:focus-visible { outline-offset: -3px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .compact .role-skin-role-art { transition: scale .25s; }
+  .compact .role-skin-role:hover .role-skin-role-art { scale: 1.06; }
 }
 </style>

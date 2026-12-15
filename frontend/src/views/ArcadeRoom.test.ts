@@ -5,6 +5,7 @@ import type {
   ArcadeSnapshot,
 } from '../types/arcade'
 import * as clipboard from '../clipboard'
+import RoomLobbyHeader from '../components/RoomLobbyHeader.vue'
 import RoomPageHeader from '../components/RoomPageHeader.vue'
 import RoomPlayerRoster from '../components/RoomPlayerRoster.vue'
 import { useArcadeStore } from '../stores/arcade'
@@ -385,7 +386,7 @@ describe('ArcadeRoom', () => {
       global: { plugins: [readyPinia()] },
     })
 
-    expect(wrapper.getComponent(RoomPageHeader).props('title')).toBe('房间 TEST')
+    expect(wrapper.getComponent(RoomLobbyHeader).props('title')).toBe('房间 TEST')
     expect(wrapper.get('.arcade-room').classes()).toContain('arcade-room--wide')
     await wrapper.setProps({ snapshot: avalonSnapshot() })
     expect(wrapper.get('.arcade-room').classes()).toContain('arcade-room--wide')
@@ -691,6 +692,7 @@ describe('ArcadeRoom', () => {
         stubs: {
           RoomPlayerRoster: false,
           RoomPlayerSeat: false,
+          RoomRuleBar: false,
         },
       },
     })
@@ -706,9 +708,7 @@ describe('ArcadeRoom', () => {
       global: { plugins: [readyPinia()] },
     })
 
-    expect(wrapper.get('.invite-link-field input').attributes('value')).toContain(
-      '/games/xiangqi/rooms/TEST',
-    )
+    expect(wrapper.find('.invite-link-field').exists()).toBe(false)
     await wrapper.get('.invite-link-actions button').trigger('click')
     await flushPromises()
 
@@ -719,6 +719,45 @@ describe('ArcadeRoom', () => {
     copyText.mockRestore()
   })
 
+  it('keeps secondary actions in a closable menu without hiding invitations', async () => {
+    const wrapper = mount(ArcadeRoom, {
+      props: { snapshot: snapshot('gomoku') },
+      global: { plugins: [readyPinia()] },
+    })
+    const menu = wrapper.get('details.lobby-menu')
+    expect(menu.attributes('open')).toBeUndefined()
+    expect(menu.find('.dissolve-room-trigger').exists()).toBe(true)
+    expect(menu.find('.invite-link-actions').exists()).toBe(false)
+    await wrapper.get('.lobby-menu summary').trigger('click')
+    expect(menu.attributes('open')).toBeDefined()
+    await wrapper.get('[aria-label="打开设置"]').trigger('click')
+    expect(menu.attributes('open')).toBeUndefined()
+    expect(wrapper.emitted('settings')).toHaveLength(1)
+  })
+
+  it('shows invitations for missing players and keeps start gated by the server', async () => {
+    const room = snapshot('gomoku')
+    const wrapper = mount(ArcadeRoom, {
+      props: { snapshot: room },
+      global: { plugins: [readyPinia()] },
+    })
+    expect(wrapper.find('.arcade-spectator-strip').exists()).toBe(false)
+    expect(wrapper.findAll('.open-seat')).toHaveLength(1)
+    expect(wrapper.get('.room-start-button').attributes('disabled')).toBeDefined()
+
+    await wrapper.setProps({ snapshot: {
+      ...room,
+      players: [...room.players, { id: 'p2', name: '同伴', seat: 1, connected: true, isHost: false }],
+    } })
+    expect(wrapper.find('.open-seat').exists()).toBe(false)
+    expect(wrapper.get('.room-start-button').attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ snapshot: {
+      ...wrapper.props('snapshot'),
+      actions: { ...room.actions, canStart: true },
+    } })
+    expect(wrapper.get('.room-start-button').attributes('disabled')).toBeUndefined()
+  })
+
   it('shows the shared QR invitation in multiplayer lobbies only', async () => {
     const wrapper = mount(ArcadeRoom, {
       props: { snapshot: snapshot('gomoku') },
@@ -726,7 +765,7 @@ describe('ArcadeRoom', () => {
     })
 
     const qrButtons = wrapper.findAll('[aria-label="显示加入二维码"]')
-    expect(qrButtons).toHaveLength(2)
+    expect(qrButtons).toHaveLength(1)
     await qrButtons[0]?.trigger('click')
 
     expect(document.body.querySelector('.qr-modal')?.textContent).toContain('扫描加入测试游戏房间')

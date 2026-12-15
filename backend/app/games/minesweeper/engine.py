@@ -71,6 +71,14 @@ class MinesweeperEngine:
             raise GameRuleError("扫雷难度不正确")
         return {"difficulty": difficulty}
 
+    @staticmethod
+    def lobby_view(room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]:
+        difficulty = room.options.get("difficulty", DEFAULT_DIFFICULTY)
+        return {
+            "difficulty": difficulty,
+            "difficultyLabel": DIFFICULTIES[difficulty]["label"],
+        }
+
     def start(self, room: ArcadeRoom) -> None:
         difficulty = room.options.get("difficulty", DEFAULT_DIFFICULTY)
         room.state = self._new_state(difficulty)

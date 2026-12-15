@@ -17,6 +17,10 @@ import HostTransferNotice from '../components/HostTransferNotice.vue'
 import MatchRequestPanel from '../components/MatchRequestPanel.vue'
 import RoomExitButton from '../components/RoomExitButton.vue'
 import RoomDissolveButton from '../components/RoomDissolveButton.vue'
+import { roomArtwork } from '../roomArtwork'
+import RoomLobbyHeader from '../components/RoomLobbyHeader.vue'
+import RoomLobbyStart from '../components/RoomLobbyStart.vue'
+import RoomRuleBar from '../components/RoomRuleBar.vue'
 import RoomPageHeader from '../components/RoomPageHeader.vue'
 import RoomRecordActions from '../components/RoomRecordActions.vue'
 import RoomInviteModal from '../components/RoomInviteModal.vue'
@@ -27,9 +31,9 @@ import UiButton from '../components/ui/UiButton.vue'
 import UiIconButton from '../components/ui/UiIconButton.vue'
 import { useArcadeStore } from '../stores/arcade'
 import type { ArcadeSnapshot } from '../types/arcade'
-import { gameRuleLabels, withDefaultGameRules } from '../gameRules'
-import FriendButton from '../components/friends/FriendButton.vue'
+import { withDefaultGameRules } from '../gameRules'
 import { isSoloGameKey } from '../gameCatalog'
+import FriendButton from '../components/friends/FriendButton.vue'
 import {
   gameSkinCssVariables,
   gameSkinKind,
@@ -90,11 +94,18 @@ const selfRematchReady = computed(() =>
   props.snapshot.rematchReadyPlayerIds.includes(props.snapshot.self.id),
 )
 const isSolo = computed(() => isSoloGameKey(props.snapshot.gameKey))
+const isLobby = computed(() => props.snapshot.phase === 'lobby' && !isSolo.value)
 const activeGameSkinKind = computed(() => gameSkinKind(props.snapshot.gameKey))
 const activeGameSkinStyle = computed(() => (
   activeGameSkinKind.value ? gameSkinCssVariables(activeGameSkin.value) : undefined
 ))
 const roomHeaderEyebrow = computed(() => {
+  if (isLobby.value) {
+    const { gameName, minimumPlayers, requiredPlayers } = props.snapshot
+    const size = minimumPlayers && minimumPlayers !== requiredPlayers
+      ? `${minimumPlayers}–${requiredPlayers}` : requiredPlayers
+    return `${gameName} · ${size} 人`
+  }
   const suffix = roomShell.value.headerEyebrowSuffix?.(props.snapshot)
     ?? (isSolo.value ? ' · 单人挑战' : '')
   return `${props.snapshot.gameName}${suffix}`
@@ -163,6 +174,7 @@ function openSharedChat() {
     :class="{
       'arcade-room--wide': roomLayout === 'wide',
       'arcade-room--immersive': roomLayout === 'immersive',
+      'arcade-room--lobby': isLobby,
       'arcade-room--active': snapshot.phase !== 'lobby',
       'arcade-room--board-game': registration?.presentation.skinKind === 'board',
       'arcade-room--spectating': isSpectating,
@@ -170,25 +182,40 @@ function openSharedChat() {
     :data-game-skin="activeGameSkinKind ? activeGameSkin : undefined"
     :style="activeGameSkinStyle"
   >
-    <RoomPageHeader
+    <component
+      :is="isLobby ? RoomLobbyHeader : RoomPageHeader"
+      v-bind="isLobby ? { artwork: roomArtwork(snapshot.gameKey) } : {}"
       :eyebrow="roomHeaderEyebrow"
       :title="roomHeaderTitle"
     >
       <template #navigation>
         <BackNavigationButton :label="`${backLabel}（${isSpectating ? '结束观战' : '保留座位'}）`" @click="emit('back')" />
       </template>
-      <template v-if="moduleHeaderDetails" #details>
+      <template v-if="!isLobby && moduleHeaderDetails" #details>
         <component :is="moduleHeaderDetails" :snapshot="snapshot" />
       </template>
+      <template #tools>
+        <FriendButton v-if="!viewerIsGuest" compact />
+        <component v-if="moduleHeaderActions" :is="moduleHeaderActions" :snapshot="snapshot" />
+      </template>
+      <template #invite>
+        <InviteLinkPanel
+          :url="inviteUrl"
+          :share-title="`加入${snapshot.gameName}“${roomHeaderTitle}”`"
+          :share-text="`点击链接加入${roomHeaderTitle}，房间码 ${snapshot.roomCode}`"
+        >
+          <button
+            type="button"
+            class="room-code-share"
+            aria-label="显示加入二维码"
+            :aria-description="`房间码 ${snapshot.roomCode}`"
+            @click="showQr = true"
+          >
+            <QrCode :size="18" /> <span>{{ snapshot.roomCode }}</span>
+          </button>
+        </InviteLinkPanel>
+      </template>
       <template #actions>
-        <RoomExitButton
-          :busy="arcade.busy || !arcade.connected"
-          :target="exitTarget"
-          :policy="exitPolicy"
-          @leave="arcade.leaveRoom"
-          @detach="emit('back')"
-          @abandon="arcade.abandonRoom"
-        />
         <RoomRecordActions
           v-if="!isSpectating"
           :account-id="snapshot.self.accountId"
@@ -197,24 +224,22 @@ function openSharedChat() {
           :game-mode="roomStatsMode"
           :guest="viewerIsGuest"
         />
-        <FriendButton v-if="!viewerIsGuest" compact />
-        <UiIconButton
+        <component
+          :is="isLobby ? UiButton : UiIconButton"
           aria-label="打开设置"
           @click="emit('settings')"
         >
           <Settings2 :size="20" />
-        </UiIconButton>
-        <UiIconButton
-          v-if="snapshot.phase === 'lobby' && !isSolo"
-          aria-label="显示加入二维码"
-          @click="showQr = true"
-        >
-          <QrCode :size="21" />
-        </UiIconButton>
-        <component
-          v-if="moduleHeaderActions"
-          :is="moduleHeaderActions"
-          :snapshot="snapshot"
+          <span v-if="isLobby">设置</span>
+        </component>
+        <RoomExitButton
+          :appearance="isLobby ? 'button' : 'icon'"
+          :busy="arcade.busy || !arcade.connected"
+          :target="exitTarget"
+          :policy="exitPolicy"
+          @leave="arcade.leaveRoom"
+          @detach="emit('back')"
+          @abandon="arcade.abandonRoom"
         />
         <RoomDissolveButton
           v-if="snapshot.actions.canDissolve"
@@ -222,7 +247,7 @@ function openSharedChat() {
           @confirm="arcade.dissolveRoom"
         />
       </template>
-    </RoomPageHeader>
+    </component>
 
     <RoomContentBoundary :room-key="`${snapshot.roomCode}:${snapshot.self.id}`">
     <HostTransferNotice :transfer-at="snapshot.hostTransferAt" />
@@ -233,17 +258,28 @@ function openSharedChat() {
     </section>
 
     <section
-      v-if="snapshot.statsEligible === false || (snapshot.phase === 'lobby' && snapshot.options.allowGuests)"
+      v-if="!isLobby && snapshot.statsEligible === false"
       class="surface guest-match-notice"
       role="status"
     >
-      <strong>{{ snapshot.statsEligible !== false ? '本房间允许游客加入' : '休闲局 · 本局不计战绩' }}</strong>
-      <span>{{ snapshot.statsEligible !== false ? '目前尚无游客；若游客加入并参与开局，整局不会计入任何玩家战绩。' : '本局阵容包含游客，所有玩家的场次、胜负、历史和排行榜成绩均不会记录。' }}</span>
+      <strong>休闲局 · 本局不计战绩</strong>
+      <span>本局阵容包含游客，所有玩家的场次、胜负、历史和排行榜成绩均不会记录。</span>
     </section>
+
+    <RoomLobbyStart
+      v-if="isLobby"
+      :snapshot="snapshot"
+      :message="moduleWaitingMessage"
+      :missing-players="missingPlayers"
+      :disabled="arcade.busy || !arcade.connected"
+      @start="arcade.startGame"
+    />
 
     <RoomPlayerRoster
       v-if="!isSolo"
       :players="snapshot.players"
+      :waiting="isLobby"
+      :missing-players="missingPlayers"
       :self-id="snapshot.self.id"
       :perspective-player-id="isSpectating ? snapshot.self.id : null"
       :can-kick-players="snapshot.actions.canKickPlayers"
@@ -251,11 +287,16 @@ function openSharedChat() {
       :available-seats="availableSeats"
       :ai="snapshot.ai"
       :busy="arcade.busy"
+      @invite="showQr = true"
       @kick="arcade.kickPlayer"
       @add-ai="addAiPlayer"
-    />
+    >
+      <template v-if="isLobby && moduleHeaderDetails" #details>
+        <component :is="moduleHeaderDetails" :snapshot="snapshot" />
+      </template>
+    </RoomPlayerRoster>
 
-    <section v-if="!isSolo || roomSpectators.length" class="surface arcade-spectator-strip" aria-label="房间观众">
+    <section v-if="(!isSolo && snapshot.phase !== 'lobby') || roomSpectators.length" class="surface arcade-spectator-strip" aria-label="房间观众">
       <header><span><Eye :size="17" /><strong>观战席</strong></span><b>{{ roomSpectators.length }} 人</b></header>
       <div v-if="roomSpectators.length">
         <article v-for="spectator in roomSpectators" :key="spectator.id">
@@ -270,23 +311,14 @@ function openSharedChat() {
       <p v-else>暂无观众</p>
     </section>
 
-    <section v-if="!isSolo" class="surface room-rule-bar" aria-label="房间规则">
-      <div>
-        <Settings2 :size="18" />
-        <span v-for="label in gameRuleLabels(snapshot.gameKey, snapshot.options)" :key="label">{{ label }}</span>
-        <span>{{ snapshot.options.allowSpectators === false ? '关闭观战' : '允许第一人称观战' }}</span>
-        <span>掉线保护 10 分钟</span>
-      </div>
-      <div class="room-rule-actions">
-        <component
-          v-if="moduleRuleActions"
-          :is="moduleRuleActions"
-          :snapshot="snapshot"
-          placement="rule"
-        />
-        <button v-if="snapshot.actions.canEditRules" type="button" data-ui-interaction="choice" @click="openRuleEditor">{{ snapshot.phase === 'finished' ? '修改下局规则' : '修改规则' }}</button>
-      </div>
-    </section>
+    <RoomRuleBar v-if="!isSolo" :snapshot="snapshot" @edit="openRuleEditor">
+      <component
+        v-if="moduleRuleActions"
+        :is="moduleRuleActions"
+        :snapshot="snapshot"
+        placement="rule"
+      />
+    </RoomRuleBar>
 
     <GameSkinPicker
       v-if="snapshot.phase === 'lobby' && activeGameSkinKind"
@@ -301,32 +333,21 @@ function openSharedChat() {
       :snapshot="snapshot"
     />
 
-    <section v-if="snapshot.phase === 'lobby'" class="surface arcade-waiting">
+    <section v-if="isSolo && snapshot.phase === 'lobby'" class="surface arcade-waiting">
       <UsersRound :size="48" />
-      <h2>等待玩家到齐</h2>
+      <h2>{{ snapshot.gameName }}</h2>
       <p v-if="moduleWaitingMessage">{{ moduleWaitingMessage }}</p>
-      <p v-else-if="missingPlayers > 0">还需要 {{ missingPlayers }} 名玩家</p>
-      <p v-else-if="availableSeats > 0">已可开始，还可加入 {{ availableSeats }} 名玩家</p>
-      <p v-else>人员已到齐，房主可以开始</p>
-      <button v-if="!isSolo" type="button" class="room-code-share" data-ui-interaction="lift" aria-label="显示加入二维码" @click="showQr = true">
-        {{ snapshot.roomCode }}
-      </button>
-      <InviteLinkPanel
-        v-if="!isSolo"
-        :url="inviteUrl"
-        :share-title="`加入${snapshot.gameName}“${snapshot.roomName || `房间 ${snapshot.roomCode}`}”`"
-        :share-text="`点击链接加入${snapshot.roomName || `我的${snapshot.gameName}房间`}，房间码 ${snapshot.roomCode}`"
-      />
       <UiButton
         v-if="snapshot.actions.canStart"
         variant="primary"
+        :disabled="arcade.busy || !arcade.connected"
         @click="arcade.startGame"
       >
         开始{{ snapshot.gameName }}
       </UiButton>
     </section>
 
-    <section v-else class="arcade-game-stage">
+    <section v-if="snapshot.phase !== 'lobby'" class="arcade-game-stage">
       <div v-if="snapshot.phase === 'finished' && !isSolo && !roomShell.handlesResult" class="surface result-banner">
         <small>{{ roomShell.finishedLabel ?? '本局结束' }}</small>
         <h2>{{ snapshot.winReason }}</h2>
@@ -387,6 +408,7 @@ function openSharedChat() {
       :url="inviteUrl"
       :room-code="snapshot.roomCode"
       :title="`扫描加入${snapshot.gameName}房间`"
+      description="用手机扫描二维码，或输入房间码加入"
       @close="showQr = false"
     />
 
@@ -419,12 +441,6 @@ function openSharedChat() {
 .arcade-spectator-strip > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }.arcade-spectator-strip > header span { display: inline-flex; align-items: center; gap: 7px; color: var(--info-ink, #83d4e7); }.arcade-spectator-strip > header b { color: var(--muted); font-size: 10px; }
 .arcade-spectator-strip > div { display: flex; flex-wrap: wrap; gap: 8px; }.arcade-spectator-strip article { min-width: min(100%, 190px); display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 10px; background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 28%, transparent); }.arcade-spectator-strip article > span:last-child { min-width: 0; display: grid; gap: 1px; }.arcade-spectator-strip article strong,.arcade-spectator-strip article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.arcade-spectator-strip article small { color: var(--muted); font-size: 9px; }.arcade-spectator-strip > p { margin: 0; color: var(--muted); font-size: 10px; }
 .arcade-spectator-avatar { flex: 0 0 auto; width: 30px; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px; color: var(--info-ink, #83d4e7); background: color-mix(in srgb, #68c8df 12%, var(--surface-elevated)); font-size: 11px; font-weight: 900; }.arcade-spectator-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.room-rule-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -12px 0 24px; padding: 11px 13px; }
-.room-rule-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
-.room-rule-bar svg { flex: 0 0 auto; color: var(--accent); }
-.room-rule-bar span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; color: var(--muted); background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 24%, transparent); font-size: 9px; }
-.room-rule-actions { flex: 0 0 auto; display: flex; gap: 8px; }
-.room-rule-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line)); border-radius: 10px; padding: 0 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 850; }
 .game-skin-card + .arcade-waiting,
 .role-skin-loadout + .arcade-waiting { margin-top: 18px; }
 .arcade-waiting { position:relative; min-height: min(390px, 48dvh); display: grid; place-items: center; align-content: center; gap: 12px; overflow:hidden; padding: 30px 18px; border-color:color-mix(in srgb,var(--accent) 26%,var(--line)); text-align: center; }
@@ -433,8 +449,6 @@ function openSharedChat() {
 .arcade-waiting > svg { color: var(--accent); filter:drop-shadow(0 0 12px color-mix(in srgb,var(--accent) 38%,transparent)); }
 .arcade-waiting h2, .arcade-waiting p { margin: 0; }
 .arcade-waiting p { color: var(--muted); }
-.room-code-share { margin: 14px 0 0; border: 1px solid var(--line-strong); border-radius:var(--radius-control); padding:10px 16px; color: var(--accent); background: var(--control-surface), var(--surface-inset); box-shadow:var(--shadow-contact), inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 52%, transparent); font-family:ui-monospace,"SFMono-Regular",Consolas,monospace; font-size: 23px; font-weight: 800; letter-spacing: .18em; }
-.arcade-waiting :deep(.invite-link-panel) { width: min(100%, 620px); }
 .arcade-game-stage { display: grid; gap: 22px; }
 .arcade-room--active.arcade-room--immersive { display: flex; flex-direction: column; }
 .arcade-room--active.arcade-room--immersive :deep(.room-page-header) { order: 1; min-height: 60px; margin: 8px 0 10px; padding: 8px 11px; }
@@ -475,13 +489,9 @@ function openSharedChat() {
   .arcade-room--active.arcade-room--board-game :deep(.room-page-copy > small) { font-size: 9px; letter-spacing: .08em; }
   .arcade-room--active.arcade-room--board-game :deep(.room-page-title-row h1) { font-size: 23px; }
   .arcade-room--active.arcade-room--board-game :deep(.room-page-actions) { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
-  .room-rule-bar { align-items: stretch; flex-direction: column; }
-  .room-rule-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-  .room-rule-actions button { width: 100%; }
   .arcade-waiting { min-height: 0; padding: 25px 14px; }
   .arcade-waiting > svg { width: 38px; height: 38px; }
   .arcade-waiting h2 { font-size: 20px; }
-  .arcade-waiting .room-code-share { margin-top: 7px; font-size: 24px; }
 }
 @media (orientation: landscape) and (min-width: 621px) and (max-width: 980px) and (max-height: 600px) {
   .arcade-room--active.arcade-room--board-game :deep(.room-page-header) { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -492,5 +502,49 @@ function openSharedChat() {
 @media (min-width: 860px) {
   .arcade-room.arcade-room--wide { width: min(100%, 1080px); }
   .arcade-room.arcade-room--immersive { width: min(100%, 1680px); }
+}
+
+.arcade-room.arcade-room--lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  width: min(100%, 1120px);
+}
+.arcade-room--lobby > * { min-width: 0; grid-column: 1 / -1; }
+.room-code-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #ffffff55;
+  border-radius: 22px;
+  color: white;
+  background: #14213a70;
+  backdrop-filter: blur(14px);
+  cursor: pointer;
+  font: 650 16px ui-monospace, monospace;
+  letter-spacing: .08em;
+}
+@media (min-width: 850px) {
+  .arcade-room.arcade-room--lobby {
+    grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr);
+    grid-auto-flow: row dense;
+  }
+  .arcade-room--lobby > .arcade-player-strip { grid-column: 1; grid-row: span 2; }
+  .arcade-room--lobby > .room-start, .arcade-room--lobby > .room-rule-bar { grid-column: 2; }
+}
+@media (max-width: 849px) {
+  .arcade-room.arcade-room--lobby { gap: 12px; }
+  .room-code-share { font-size: 14px; padding: 0 10px; }
+}
+@media (max-width: 430px) {
+  .arcade-room.arcade-room--lobby {
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-left: calc(10px + env(safe-area-inset-left));
+    padding-right: calc(10px + env(safe-area-inset-right));
+  }
 }
 </style>
