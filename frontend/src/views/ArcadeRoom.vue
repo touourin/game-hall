@@ -28,6 +28,7 @@ import UiIconButton from '../components/ui/UiIconButton.vue'
 import { useArcadeStore } from '../stores/arcade'
 import type { ArcadeSnapshot } from '../types/arcade'
 import { gameRuleLabels, withDefaultGameRules } from '../gameRules'
+import FriendButton from '../components/friends/FriendButton.vue'
 import { isSoloGameKey } from '../gameCatalog'
 import {
   gameSkinCssVariables,
@@ -196,6 +197,7 @@ function openSharedChat() {
           :game-mode="roomStatsMode"
           :guest="viewerIsGuest"
         />
+        <FriendButton v-if="!viewerIsGuest" compact />
         <UiIconButton
           aria-label="打开设置"
           @click="emit('settings')"

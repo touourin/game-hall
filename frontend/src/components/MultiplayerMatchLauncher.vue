@@ -1,27 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
-  ArrowRight,
-  ChevronRight,
-  CircleDot,
-  Crown,
-  DoorOpen,
-  LogIn,
-  Plus,
-  Radio,
-  Settings2,
-  ShieldCheck,
-  UsersRound,
-  X,
+  ArrowRight, ChevronRight, Eye, LogIn, Plus, Settings2, UsersRound, X,
 } from '@lucide/vue'
 import type { ArcadeGameKey, ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
 import { gameRegistration } from '../game-platform/registry'
-import type { BuiltinGameLauncherPresentation } from '../game-platform/types'
 import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
-import GameCardArtwork from './GameCardArtwork.vue'
+import { categoryForGame } from '../navigation'
 import GameRuleSettings from './GameRuleSettings.vue'
-import UiIconButton from './ui/UiIconButton.vue'
+import BaseModal from './ui/BaseModal.vue'
 
 const props = defineProps<{
   game: GameCatalogItem
@@ -32,6 +20,7 @@ const props = defineProps<{
   roomCode: string
   roomName?: string
   disabled?: boolean
+  watchCount?: number
   activeRoom?: boolean
   returning?: boolean
   statusLabel?: string
@@ -46,19 +35,14 @@ const emit = defineEmits<{
   submit: []
 }>()
 
+const showWatch = defineModel<boolean>('showWatch', { default: false })
+const nameDraft = ref('')
+const createButton = ref<HTMLButtonElement>()
 const joinInput = ref<HTMLInputElement | null>(null)
 const showRules = ref(false)
 const ruleDraft = ref<Record<string, unknown>>({})
 
-const identity = computed<BuiltinGameLauncherPresentation>(() => (
-  gameRegistration(props.gameKey)?.presentation.launcher ?? {
-    kicker: props.game.description,
-    title: `创建${props.game.name}对局`,
-    description: '设置规则，邀请玩家加入房间。',
-    accent: 'var(--accent)',
-    glow: 'var(--accent-deep)',
-  }
-))
+const tagline = computed(() => gameRegistration(props.gameKey)?.presentation.launcher?.kicker || props.game.description)
 const ruleLabels = computed(() => gameRuleLabels(props.gameKey, props.modelValue))
 const selectedPublicRoom = computed(() => props.rooms.find(
   (room) => room.roomCode === props.roomCode.trim().toUpperCase(),
@@ -67,286 +51,328 @@ const totalWaitingPlayers = computed(() => props.rooms.reduce(
   (total, room) => total + room.playerCount,
   0,
 ))
-const launcherStyle = computed(() => ({
-  '--game-tint': identity.value.accent,
-  '--match-glow': identity.value.glow,
-}))
+const artwork = import.meta.glob<string>('../assets/game-hall/launcher/*.webp', {
+  eager: true, query: '?url', import: 'default',
+})
+const category = computed(() => categoryForGame(props.gameKey))
+const banner = computed(() => {
+  const scene = props.gameKey === 'avalon' ? 'avalon' : category.value?.id ?? 'community'
+  return artwork[`../assets/game-hall/launcher/${scene}.webp`]
+})
+
+const hint = computed(() => props.activeRoom
+  ? props.returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。'
+  : '')
+const ready = computed(() => !props.statusLabel || props.statusLabel === '可用')
+const summary = computed(() => [props.roomName, ...ruleLabels.value].filter(Boolean))
+const settingsSummary = computed(() => summary.value.join(' · '))
+
+watch(() => props.gameKey, () => { showRules.value = false })
 
 function changeMode(mode: 'create' | 'join') {
   emit('update:mode', mode)
-  if (mode === 'join') void nextTick(() => joinInput.value?.focus())
+  void nextTick(() => (mode === 'join' ? joinInput : createButton).value?.focus())
 }
 
-function chooseRoom(room: ArcadeLobbyRoom) {
+async function chooseRoom(room: ArcadeLobbyRoom) {
   if (props.guest && room.allowsGuests === false) return
   emit('update:mode', 'join')
   emit('update:roomCode', room.roomCode)
-  void nextTick(() => joinInput.value?.focus())
+  // Let the parent apply seat, guest and room-switch checks to this exact code.
+  await nextTick()
+  if (props.mode === 'join' && props.roomCode === room.roomCode && !props.disabled) {
+    emit('submit')
+  } else {
+    joinInput.value?.focus()
+  }
 }
 
 function updateRoomCode(event: Event) {
-  const value = (event.target as HTMLInputElement).value.toUpperCase()
-  emit('update:roomCode', value)
-}
-
-function updateRoomName(event: Event) {
-  emit('update:roomName', (event.target as HTMLInputElement).value)
+  emit('update:roomCode', (event.target as HTMLInputElement).value.trim().toUpperCase())
 }
 
 function openRuleEditor() {
+  nameDraft.value = props.roomName ?? ''
   ruleDraft.value = { ...props.modelValue }
   showRules.value = true
 }
 
 function saveRules() {
+  emit('update:roomName', nameDraft.value.trim())
   emit('update:modelValue', { ...ruleDraft.value })
   showRules.value = false
 }
 </script>
 
 <template>
-  <section
-    class="multiplayer-match-launcher surface"
-    :class="`multiplayer-match-launcher--${gameKey}`"
-    :style="launcherStyle"
-  >
-    <aside class="match-story">
-      <header class="match-story-header">
-        <span>{{ game.name }} · {{ game.players }}</span>
-        <b><i /> 匹配服务在线</b>
-      </header>
-
-      <div class="match-hero">
-        <div class="match-emblem" aria-hidden="true">
-          <span class="match-orbit match-orbit-one" />
-          <span class="match-orbit match-orbit-two" />
-          <GameCardArtwork :game-key="gameKey" />
+  <section class="multiplayer-match-launcher">
+    <div class="match-hero">
+      <img :key="banner" class="match-banner" :src="banner" alt="" fetchpriority="high" />
+      <div class="match-hero-copy">
+        <div class="match-meta">
+          <span>{{ category?.name ?? '社区游戏' }}</span>
+          <UsersRound :size="16" /> {{ game.players }}
         </div>
-        <div class="match-hero-copy">
-          <p>{{ identity.kicker }}</p>
-          <h2>{{ identity.title }}</h2>
-          <span>{{ identity.description }}</span>
-        </div>
+        <h1>{{ game.name }}</h1>
+        <p>{{ tagline }}</p>
+        <form class="adaptive-action-stack" @submit.prevent="emit('submit')">
+          <template v-if="mode === 'create'">
+            <div class="match-mode-control">
+              <button ref="createButton" type="submit" class="match-primary-action adaptive-action-push"
+                :disabled="disabled" data-ui-interaction="lift">
+                <Plus :size="20" /> 创建房间
+              </button>
+              <button type="button" class="match-join-action" @click="changeMode('join')">
+                <LogIn :size="19" /> 加入房间
+              </button>
+            </div>
+            <div class="match-rule-summary">
+              <button type="button" aria-haspopup="dialog" :title="settingsSummary" @click="openRuleEditor">
+                <Settings2 :size="16" /> 房间设置
+                <span>{{ summary.slice(0, 2).join(' · ') }}<span v-if="summary.length > 2" class="summary-extra"> · {{ summary.slice(2).join(' · ') }}</span></span>
+                <ChevronRight :size="15" />
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="segmented-control match-join-strip" @keydown.esc="changeMode('create')">
+              <button type="button" aria-label="取消加入" @click="changeMode('create')"><X :size="19" /></button>
+              <input ref="joinInput" :value="roomCode" class="room-code-input" maxlength="8"
+                placeholder="输入房间码" aria-label="房间码" autocomplete="off" autocapitalize="characters"
+                spellcheck="false" @input="updateRoomCode" />
+              <button type="submit" class="active match-primary-action adaptive-action-push" :disabled="disabled">
+                {{ returning ? '返回房间' : '加入房间' }} <ArrowRight :size="18" />
+              </button>
+            </div>
+            <div class="join-caption">
+              <template v-if="selectedPublicRoom">
+                <AvatarImage class="match-room-avatar" :src="selectedPublicRoom.hostAvatarUrl" :name="selectedPublicRoom.hostName" />
+                <span>{{ selectedPublicRoom.roomName || selectedPublicRoom.hostName + '的房间' }}</span>
+                {{ selectedPublicRoom.playerCount }}/{{ selectedPublicRoom.maxPlayers }} 人
+              </template>
+              <template v-else>4–8 位房间码，不区分大小写</template>
+            </div>
+          </template>
+          <p v-if="hint" class="match-active-room-hint">{{ hint }}</p>
+        </form>
       </div>
+    </div>
 
-      <dl class="match-live-metrics">
-        <div><dt>对局人数</dt><dd>{{ game.players }}</dd></div>
-        <div><dt>公开房间</dt><dd>{{ rooms.length }}</dd></div>
-        <div><dt>等待玩家</dt><dd>{{ totalWaitingPlayers }}</dd></div>
-      </dl>
-
-      <section class="match-room-browser" aria-label="等待中的公开房间">
-        <header>
-          <span><Radio :size="15" />公开房间</span>
-          <small>{{ rooms.length ? '选择一间并确认加入' : '暂时没有等待中的房间' }}</small>
-        </header>
+    <section class="match-room-browser" aria-label="房间列表">
+      <header>
+        <button type="button" :aria-pressed="!showWatch" @click="showWatch = false">
+          公开房间 <small>{{ rooms.length }}</small>
+        </button>
+        <button v-if="watchCount != null" type="button" :aria-pressed="showWatch" @click="showWatch = true">
+          <Eye :size="17" /> 观战 <small>{{ watchCount }}</small>
+        </button>
+        <span class="match-status" :class="{ ready }" role="status">
+          <i />{{ ready ? (totalWaitingPlayers ? totalWaitingPlayers + ' 人等待中' : '服务在线') : statusLabel }}
+        </span>
+      </header>
+      <template v-if="!showWatch">
         <div v-if="rooms.length" class="match-room-list">
-          <button
-            v-for="room in rooms"
-            :key="room.roomCode"
-            type="button"
-            class="match-room-item"
-            data-ui-interaction="choice"
-            :class="{ selected: selectedPublicRoom?.roomCode === room.roomCode }"
-            :disabled="guest && room.allowsGuests === false"
-            @click="chooseRoom(room)"
-          >
+          <button v-for="room in rooms" :key="room.roomCode" type="button" class="match-room-item"
+            :disabled="(guest && room.allowsGuests === false) || (!ready && statusLabel !== '已有房间')"
+            @click="chooseRoom(room)">
             <AvatarImage class="match-room-avatar" :src="room.hostAvatarUrl" :name="room.hostName" />
             <span>
-              <strong>{{ room.roomName || `${room.hostName}的房间` }}</strong>
+              <strong>{{ room.roomName || room.hostName + '的房间' }}</strong>
               <small>{{ room.roomCode }} · {{ room.playerCount }}/{{ room.maxPlayers }} 人{{ room.statsEligible === false ? ' · 休闲局' : '' }}</small>
             </span>
-            <ChevronRight :size="17" />
+            <b>{{ guest && room.allowsGuests === false ? '需登录' : '加入' }}<ChevronRight :size="16" /></b>
           </button>
         </div>
         <div v-else class="match-room-empty">
-          <UsersRound :size="22" />
-          <span><strong>成为本场第一位房主</strong><small>规则确认后即可分享房间代码</small></span>
+          <UsersRound :size="32" :stroke-width="1.45" />
+          <strong>还没有公开房间</strong>
+          <span>创建房间后，可以邀请好友一起玩</span>
         </div>
-      </section>
-    </aside>
+      </template>
+    </section>
 
-    <div class="match-console">
-      <header class="match-console-header">
-        <span><small>建立或加入房间</small><strong>对局控制台</strong></span>
-        <b><CircleDot :size="12" />{{ statusLabel ?? '可用' }}</b>
-      </header>
-
-      <div class="segmented-control match-mode-control">
-        <button type="button" data-ui-interaction="choice" :class="{ active: mode === 'create' }" @click="changeMode('create')"><Plus :size="15" />创建房间</button>
-        <button type="button" data-ui-interaction="choice" :class="{ active: mode === 'join' }" @click="changeMode('join')"><LogIn :size="15" />加入房间</button>
+    <BaseModal v-if="showRules" :title="game.name + '房间规则'" close-label="关闭房间设置"
+      panel-class="match-rule-modal adaptive-dialog" mobile-sheet @close="showRules = false">
+      <div class="match-rule-body adaptive-scroll-region">
+        <label class="match-name-field">房间名称
+          <input v-model="nameDraft" maxlength="20" placeholder="选填，默认使用你的昵称" autocomplete="off"
+            @keydown.enter.prevent="!$event.isComposing && saveRules()" />
+        </label>
+        <GameRuleSettings v-model="ruleDraft" :game-key="gameKey" :guest-mode="guest" />
       </div>
-
-      <form class="adaptive-action-stack" @submit.prevent="emit('submit')">
-        <div v-if="mode === 'create'" class="match-create-panel">
-          <label class="field match-code-field match-name-field">
-            <span>房间名称</span>
-            <span class="match-code-input-wrap"><Crown :size="20" /><input :value="roomName ?? ''" maxlength="20" placeholder="留空则使用“玩家名的房间”" autocomplete="off" @input="updateRoomName" /></span>
-          </label>
-          <div class="match-rule-summary">
-            <header>
-              <span><Settings2 :size="17" /><strong>本局规则</strong></span>
-              <button type="button" data-ui-interaction="choice" @click="openRuleEditor">调整规则</button>
-            </header>
-            <div>
-              <span v-for="label in ruleLabels" :key="label">{{ label }}</span>
-            </div>
-          </div>
-          <div class="match-host-note">
-            <Crown :size="17" />
-            <span><strong>你将成为房主</strong><small>创建后可分享房间代码；等待阶段仍能修改规则和管理玩家。</small></span>
-          </div>
-        </div>
-
-        <div v-else class="match-join-panel">
-          <label class="field match-code-field">
-            <span>房间代码</span>
-            <span class="match-code-input-wrap"><DoorOpen :size="20" /><input ref="joinInput" :value="roomCode" maxlength="8" class="room-code-input" placeholder="输入 4–8 位代码" autocomplete="off" autocapitalize="characters" @input="updateRoomCode" /></span>
-          </label>
-          <div v-if="selectedPublicRoom" class="match-selected-room">
-            <AvatarImage class="match-room-avatar" :src="selectedPublicRoom.hostAvatarUrl" :name="selectedPublicRoom.hostName" />
-            <span><strong>{{ returning ? '返回' : '准备加入' }} {{ selectedPublicRoom.roomName || `${selectedPublicRoom.hostName}的房间` }}</strong><small>{{ selectedPublicRoom.playerCount }}/{{ selectedPublicRoom.maxPlayers }} 人正在等待</small></span>
-          </div>
-          <p v-else class="match-code-note">邀请码不区分大小写。也可以从左侧公开房间中选择。</p>
-        </div>
-
-        <p v-if="activeRoom" class="match-active-room-hint">{{ returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。' }}</p>
-
-        <button type="submit" class="match-primary-action adaptive-action-push" data-ui-interaction="lift" :disabled="disabled">
-          <span><Plus v-if="mode === 'create'" :size="19" /><LogIn v-else :size="19" /></span>
-          <span><small>{{ returning ? '恢复原有座位' : mode === 'create' ? '建立新的多人对局' : '使用房间代码加入' }}</small><strong>{{ returning ? '返回房间' : mode === 'create' ? `创建${game.name}房间` : '确认加入房间' }}</strong></span>
-          <ArrowRight class="match-primary-arrow" :size="22" :stroke-width="1.8" aria-hidden="true" />
-        </button>
-      </form>
-
-      <footer class="match-trust-row">
-        <span><ShieldCheck :size="13" />掉线保护 10 分钟</span>
-        <span><UsersRound :size="13" />开局前可调整规则</span>
-      </footer>
-    </div>
-
-    <Teleport to="body">
-      <div
-        v-if="showRules"
-        class="match-rule-backdrop"
-        :style="launcherStyle"
-        @click.self="showRules = false"
-        @keydown.esc="showRules = false"
-      >
-        <section class="match-rule-modal adaptive-dialog" role="dialog" aria-modal="true" aria-label="创建房间规则">
-          <header>
-            <span><small>房间设置</small><strong>{{ game.name }}房间规则</strong></span>
-            <UiIconButton
-              class="adaptive-touch-target"
-              aria-label="关闭规则设置"
-              @click="showRules = false"
-            >
-              <X :size="20" />
-            </UiIconButton>
-          </header>
-          <div class="match-rule-body adaptive-scroll-region">
-            <GameRuleSettings v-model="ruleDraft" :game-key="gameKey" :guest-mode="guest" />
-          </div>
-          <footer>
-            <span>保存后将用于新建房间</span>
-            <button type="button" data-ui-interaction="lift" @click="saveRules">保存规则</button>
-          </footer>
-        </section>
-      </div>
-    </Teleport>
+      <template #footer>
+        <span>开局前可调整规则 · 掉线保护 10 分钟</span>
+        <button type="button" data-ui-interaction="lift" @click="saveRules">保存设置</button>
+      </template>
+    </BaseModal>
   </section>
 </template>
 
 <style scoped>
-.multiplayer-match-launcher, .match-rule-backdrop {
-  --match-accent: color-mix(in srgb, var(--game-tint) var(--launcher-tint, 100%), var(--text));
-}
-.multiplayer-match-launcher {
-  --match-glow: var(--accent-deep);
+.match-hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.03fr) minmax(400px, .97fr);
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--match-accent) 22%, var(--line));
-  background:
-    radial-gradient(circle at 8% 8%, color-mix(in srgb, var(--match-glow) 10%, transparent), transparent 38%),
-    var(--panel-sheen),
-    linear-gradient(128deg, var(--surface-glass), var(--surface-primary) 58%),
-    var(--material-pattern);
-  box-shadow: var(--shadow-raised), inset 0 1px 0 var(--metal-edge), inset 0 0 0 1px color-mix(in srgb, var(--line-bright) 12%, transparent);
+  display: flex;
   isolation: isolate;
+  overflow: hidden;
+  align-items: center;
+  min-height: clamp(392px, 43cqw, 522px);
+  border-radius: 30px;
+  background: #111d30;
+  color: #fff;
+  box-shadow: 0 12px 44px #0001;
 }
-.multiplayer-match-launcher::before { position: absolute; z-index: -1; inset: 0; background: radial-gradient(ellipse at 32% 4%, color-mix(in srgb, var(--match-accent) 6%, transparent), transparent 38%); content: ''; pointer-events: none; }
-.multiplayer-match-launcher::after { position: absolute; z-index: 4; inset: 5px; border: 1px solid color-mix(in srgb, var(--line-bright) 12%, transparent); border-radius: calc(var(--radius-panel) - 5px); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 21%, transparent); content: ''; pointer-events: none; }
-.match-story { min-width: 0; padding: 30px 30px 26px; }
-.match-story-header, .match-console-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.match-story-header > span, .match-console-header small { color: var(--match-accent); font-size: 9px; font-weight: 850; letter-spacing: .05em; }
-.match-story-header b { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 7px; letter-spacing: .1em; }
-.match-story-header b i { width: 5px; aspect-ratio: 1; border-radius: 50%; background: #63c995; box-shadow: 0 0 10px #63c995; }
-.match-hero { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 20px; margin: 30px 0 25px; }
-.match-emblem { position: relative; width: 126px; aspect-ratio: 1; display: grid; place-items: center; }
-.match-emblem :deep(.game-card-art) { position: relative; z-index: 2; width: 76%; aspect-ratio: 1; min-height: 0; border-radius: 26%; --card-tone: var(--match-accent); box-shadow: var(--shadow-contact); }
-.match-orbit { position: absolute; border: 1px solid color-mix(in srgb, var(--match-accent) 26%, transparent); border-radius: 50%; }
-.match-orbit-one { inset: 4px; border-style: dashed; transform: rotate(14deg); }
-.match-orbit-two { inset: 20px; opacity: .65; }
-.match-hero-copy p { margin: 0 0 7px; color: var(--text-soft); font-size: 10px; font-weight: 850; letter-spacing: .08em; }
-.match-hero-copy h2 { margin: 0; font-size: clamp(27px, 3vw, 35px); font-weight: 800; letter-spacing: -.04em; line-height: 1.18; }
-.match-hero-copy > span { display: block; margin-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.7; }
-.match-live-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 19px; }
-.match-live-metrics > div { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 9px 10px; background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 38%, transparent); }
-.match-live-metrics dt { overflow: hidden; color: var(--muted); font-size: 7px; font-weight: 850; text-overflow: ellipsis; white-space: nowrap; }
-.match-live-metrics dd { margin: 5px 0 0; color: var(--text); font-size: 13px; font-weight: 900; }
-.match-room-browser { border-top: 1px solid var(--line); padding-top: 17px; }
-.match-room-browser > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
-.match-room-browser > header span { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 11px; font-weight: 900; }
-.match-room-browser > header svg { color: var(--match-accent); }
-.match-room-browser > header small { color: var(--muted); font-size: 8px; }
-.match-room-list { display: grid; gap: 7px; max-height: 190px; overflow-y: auto; padding-right: 2px; }
-.match-room-item { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; min-height: 58px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 10px; color: var(--text); background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 38%, transparent); text-align: left; cursor: pointer; }
-.match-room-item.selected { border-color: color-mix(in srgb, var(--match-accent) 55%, var(--line)); background: color-mix(in srgb, var(--match-accent) 9%, var(--surface-inset)); }
-.match-room-item > span { min-width: 0; display: grid; gap: 3px; }
-.match-room-item strong, .match-room-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.match-room-item strong { font-size: 10px; }.match-room-item small { color: var(--muted); font-size: 8px; }
-.match-room-item > svg { color: var(--muted); }
-.match-room-avatar { width: 34px; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--match-accent) 28%, var(--line)); border-radius: 50%; color: var(--match-accent); background: color-mix(in srgb, var(--match-accent) 9%, var(--surface-inset)); font-size: 10px; font-weight: 900; }
-.match-room-empty { min-height: 72px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px dashed color-mix(in srgb, var(--match-accent) 24%, var(--line)); border-radius: 12px; color: var(--match-accent); background: color-mix(in srgb, var(--match-accent) 4%, transparent); }
-.match-room-empty > span { display: grid; gap: 3px; }.match-room-empty strong { color: var(--text); font-size: 10px; }.match-room-empty small { color: var(--muted); font-size: 8px; }
-.match-console { min-width: 0; display: flex; flex-direction: column; margin: 13px; border: 1px solid color-mix(in srgb, var(--match-accent) 18%, var(--line)); border-radius: calc(var(--radius-panel) - 7px); padding: 25px; background: var(--control-surface), linear-gradient(145deg, color-mix(in srgb, var(--match-accent) 4%, transparent), transparent 40%), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 48%, transparent), inset 0 -22px 42px color-mix(in srgb, var(--panel-shadow) 36%, transparent); }
-.match-console-header { border-bottom: 1px solid var(--line); padding-bottom: 17px; }
-.match-console-header > span { display: grid; gap: 4px; }.match-console-header strong { font-size: 15px; }
-.match-console-header b { display: inline-flex; align-items: center; gap: 5px; border: 1px solid color-mix(in srgb, var(--match-accent) 30%, var(--line)); border-radius: 999px; padding: 5px 8px; color: var(--match-accent); background: color-mix(in srgb, var(--match-accent) 7%, transparent); font-size: 7px; letter-spacing: .1em; }
-.match-mode-control { margin: 19px 0; }.match-mode-control button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.match-console form { flex: 1; --adaptive-action-gap: clamp(16px, 2cqi, 22px); }
-.match-create-panel, .match-join-panel { display: grid; gap: 12px; }
-.match-rule-summary { border: 1px solid var(--line); border-radius: 14px; padding: 13px; background: color-mix(in srgb, var(--surface-elevated) 30%, transparent); }
-.match-rule-summary header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
-.match-rule-summary header span { display: inline-flex; align-items: center; gap: 7px; }.match-rule-summary header svg { color: var(--match-accent); }.match-rule-summary header strong { font-size: 11px; }
-.match-rule-summary header button { border: 1px solid color-mix(in srgb, var(--match-accent) 32%, var(--line)); border-radius: 9px; padding: 7px 9px; color: var(--match-accent); background: color-mix(in srgb, var(--match-accent) 7%, transparent); font-size: 9px; font-weight: 850; }
-.match-rule-summary > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.match-rule-summary > div span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 7px; color: var(--muted); background: var(--surface-inset); font-size: 8px; }
-.match-host-note, .match-selected-room { display: flex; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--match-accent) 17%, var(--line)); border-radius: 12px; padding: 10px 11px; color: var(--match-accent); background: color-mix(in srgb, var(--match-accent) 5%, transparent); }
-.match-host-note > span, .match-selected-room > span { min-width: 0; display: grid; gap: 2px; }.match-host-note strong, .match-selected-room strong { color: var(--text); font-size: 9px; }.match-host-note small, .match-selected-room small { color: var(--muted); font-size: 8px; line-height: 1.45; }
-.match-code-field { display: grid; gap: 8px; }.match-code-field > span:first-child { color: var(--text-soft); font-size: 10px; font-weight: 850; }
-.match-code-input-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 68px; border: 1px solid color-mix(in srgb, var(--match-accent) 32%, var(--line)); border-radius: 14px; padding: 0 15px; color: var(--match-accent); background: color-mix(in srgb, var(--surface-elevated) 34%, transparent); }
-.match-code-input-wrap input { min-width: 0; width: 100%; border: 0; outline: 0; padding: 0; color: var(--text); background: transparent; font-size: 17px; font-weight: 900; letter-spacing: .13em; text-transform: uppercase; }
-.match-code-input-wrap input::placeholder { color: var(--muted); font-size: 11px; letter-spacing: .03em; }
-.match-name-field .match-code-input-wrap { min-height: 56px; }
-.match-name-field .match-code-input-wrap input { font-size: 14px; letter-spacing: normal; text-transform: none; }
-.match-code-note { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.55; }
-.match-active-room-hint { margin: 12px 0 0; color: var(--muted); font-size: 9px; text-align: center; }
-.match-primary-action { position: relative; width: 100%; min-height: 66px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--primary-start) 58%, var(--primary-end)); border-radius: var(--radius-control); padding: 0 16px; color: var(--primary-text); background: linear-gradient(145deg, var(--primary-start), var(--primary-end)); box-shadow: var(--shadow-contact); text-align: left; cursor: pointer; }
-.match-primary-action > span:first-child { width: 35px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--primary-text) 12%, transparent); }
-.match-primary-action > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }.match-primary-action small { font-size: 6px; font-weight: 950; letter-spacing: .16em; opacity: .66; }.match-primary-action strong { font-size: 13px; }.match-primary-arrow { opacity: .58; transition: transform .2s ease, opacity .2s ease; }
-.match-primary-action:disabled { box-shadow: none; }
-.match-trust-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 15px; margin-top: 13px; color: var(--muted); font-size: 8px; }.match-trust-row span { display: inline-flex; align-items: center; gap: 5px; }.match-trust-row svg { color: var(--match-accent); }
-.match-rule-backdrop { position: fixed; z-index: 90; inset: 0; display: grid; place-items: center; overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); }
-.match-rule-modal { width: min(920px, 100%); height: min(88dvh, 820px); min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--match-accent) 30%, var(--line)); border-radius: 22px; color: var(--text); background: var(--material-pattern), var(--modal-surface); box-shadow: 0 28px 90px rgba(0,0,0,.48); }
-.match-rule-modal > header, .match-rule-modal > footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; background: color-mix(in srgb, var(--surface-elevated) 84%, transparent); }
-.match-rule-modal > header { border-bottom: 1px solid var(--line); }.match-rule-modal > header > span { display: grid; gap: 3px; }.match-rule-modal > header small { color: var(--match-accent); font-size: 9px; font-weight: 850; letter-spacing: .05em; }.match-rule-modal > header strong { font-size: 18px; }
-.match-rule-body { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 18px; }
-.match-rule-modal > footer { border-top: 1px solid var(--line); }.match-rule-modal > footer > span { color: var(--muted); font-size: 9px; }.match-rule-modal > footer button { min-width: 124px; min-height: 40px; border: 0; border-radius: 11px; color: var(--primary-text); background: linear-gradient(145deg, var(--primary-start), var(--primary-end)); font-weight: 900; }
-@media (hover: hover) { .match-room-item:hover:not(:disabled) { border-color: color-mix(in srgb, var(--match-accent) 42%, var(--line)); transform: translateY(-1px); }.match-primary-action:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 19px 39px color-mix(in srgb, var(--match-glow) 31%, transparent); }.match-primary-action:hover:not(:disabled) .match-primary-arrow { opacity: .82; transform: translateX(3px); } }
-@container (max-width: 900px) { .multiplayer-match-launcher { grid-template-columns: 1fr; }.match-story { padding-bottom: 22px; }.match-console { margin-top: 0; }.match-hero { grid-template-columns: 110px minmax(0, 1fr); }.match-emblem { width: 104px; }.match-room-list { max-height: 220px; } }
-@container (max-width: 600px) { .match-story { padding: 21px 16px 18px; }.match-story-header b { display: none; }.match-hero { grid-template-columns: 76px minmax(0, 1fr); gap: 13px; margin: 22px 0 18px; }.match-emblem { width: 72px; }.match-orbit-two { inset: 12px; }.match-hero-copy p { font-size: 8px; }.match-hero-copy h2 { font-size: 25px; }.match-hero-copy > span { margin-top: 7px; font-size: 10px; line-height: 1.55; }.match-live-metrics { margin-bottom: 15px; }.match-live-metrics > div { padding: 8px; }.match-room-browser > header { align-items: flex-start; flex-direction: column; gap: 3px; }.match-room-list { max-height: 174px; }.match-console { margin: 0 6px 6px; padding: 19px 13px 16px; border-radius: 17px; }.match-mode-control { margin: 15px 0; }.match-primary-action { min-height: 64px; padding: 0 12px; }.match-primary-arrow { width: 19px; }.match-trust-row { padding-bottom: env(safe-area-inset-bottom); } }
-@media (max-width: 600px) { .match-rule-backdrop { align-items: end; padding: 8px 8px 0; }.match-rule-modal { width: 100%; height: calc(100dvh - 8px); max-height: calc(100dvh - 8px); border-radius: 21px 21px 0 0; }.match-rule-body { padding: 14px; scrollbar-gutter: auto; }.match-rule-modal > footer { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }.match-rule-modal > footer > span { display: none; }.match-rule-modal > footer button { width: 100%; } }
+.match-banner, .match-hero::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.match-banner { object-fit: cover; object-position: 70% 33%; }
+.match-hero::after {
+  content: '';
+  background: linear-gradient(90deg, #020813bb, #04081276 35%, transparent 70%),
+              linear-gradient(18deg, #02050f88, transparent 68%);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ffffff16;
+}
+.match-hero-copy { min-width: 0; padding: 42px 5.4%; width: min(68%, 680px); text-shadow: 0 2px 12px #0004; }
+.match-meta, .match-mode-control, .match-join-strip, .match-mode-control button, .match-rule-summary button,
+.match-join-strip button, .join-caption, .match-room-browser header, .match-room-browser header button,
+.match-status, .match-room-item, .match-room-item b { display: flex; align-items: center; gap: 8px; }
+.match-meta { font-size: 14px; font-weight: 550; color: #fffffff2; }
+.match-meta span { margin-right: 8px; padding-right: 16px; border-right: 1px solid #ffffff63; }
+.match-hero-copy h1 {
+  font-size: clamp(50px, 6.5cqw, 82px); line-height: 1.1; letter-spacing: -.045em;
+  text-wrap: balance; margin: 18px 0 14px -.04em; color: white; overflow-wrap: anywhere;
+}
+.match-hero-copy > p { color: #ffffffeb; margin: 0; font-size: 18px; line-height: 1.6; }
+.match-hero form { margin-top: clamp(28px, 3.5cqw, 46px); gap: 8px; }
+.match-mode-control { gap: 12px; }
+.match-mode-control button, .match-join-strip button {
+  justify-content: center; border: 0; border-radius: 28px; min-height: 52px; padding: 0 26px;
+  font-size: 16px; font-weight: 630; cursor: pointer; white-space: nowrap;
+}
+.match-mode-control .match-primary-action, .match-join-strip button.active {
+  color: #121317; background: #fff; box-shadow: 0 2px 14px #0002;
+}
+.match-mode-control .match-join-action, .match-join-strip {
+  color: #fff; background: #332f3c55; backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid #ffffff63;
+}
+.match-rule-summary button, .match-room-browser header button {
+  padding: 0; background: transparent; border: none; color: inherit; cursor: pointer;
+}
+.match-rule-summary button, .join-caption, .match-active-room-hint {
+  padding-inline: 4px; min-height: 40px; color: #ffffffed; font-size: 13px; text-align: left;
+  white-space: nowrap; max-width: 100%;
+}
+.match-rule-summary button > span, .join-caption span, .match-room-item strong {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0;
+}
+.match-rule-summary button > span { border-left: 1px solid #ffffff59; padding-left: 10px; margin-left: 2px; }
+.match-rule-summary svg { flex-shrink: 0; }
+.match-hero .match-join-strip { width: min(100%, 375px); gap: 6px; border-radius: 32px; padding: 4px; margin: 0; }
+.match-join-strip button:first-child { color: #fff; padding: 0; flex: 0 0 42px; }
+.match-join-strip button { min-height: 44px; padding-inline: 16px; font-size: 15px; }
+.match-join-strip input {
+  width: 0; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent;
+  box-shadow: none; outline: 0; font-size: 17px; color: #fff; letter-spacing: .1em; font-weight: 600;
+}
+.match-join-strip input::placeholder { color: #fffd; font-weight: 400; letter-spacing: 0; font-size: 15px; }
+.match-join-strip:focus-within { outline: 2px solid #fffb; outline-offset: 3px; }
+.join-caption .match-room-avatar { width: 24px; height: 24px; }
+.match-active-room-hint { min-height: 0; white-space: normal; margin: 0; }
+.match-room-browser header { gap: 30px; margin-top: 22px; border-bottom: 1px solid var(--line); }
+.match-room-browser header button {
+  position: relative; min-height: 60px; font-size: 18px; color: var(--muted); font-weight: 600;
+}
+.match-room-browser header button[aria-pressed=true] { color: var(--text); }
+.match-room-browser header button[aria-pressed=true]::after {
+  content: ''; position: absolute; bottom: -1px; inset-inline: 0; height: 2px; border-radius: 4px; background: currentColor;
+}
+.match-room-browser header small { font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.match-status { margin-left: auto; color: var(--muted); font-size: 13px; }
+.match-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.match-status.ready i { background: #27b980; box-shadow: 0 0 0 4px #27b9801a; }
+.match-room-empty { display: grid; justify-items: center; gap: 7px; padding: 44px 0; color: var(--muted); font-size: 14px; }
+.match-room-empty strong { font-size: 17px; font-weight: 560; color: var(--text-soft); margin-top: 7px; }
+.match-room-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr)); gap: 12px; margin-top: 18px; }
+.match-room-item {
+  min-width: 0; gap: 14px; padding: 16px; background: var(--surface-primary); border: 1px solid var(--line);
+  border-radius: 18px; text-align: left; cursor: pointer;
+}
+.match-room-avatar { width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; }
+.match-room-item > span { display: grid; gap: 4px; min-width: 0; font-size: 15px; color: var(--text); }
+.match-room-item small { color: var(--muted); font-size: 13px; }
+.match-room-item b { gap: 1px; margin-left: auto; font-size: 14px; color: var(--accent); white-space: nowrap; }
+.multiplayer-match-launcher button:disabled { opacity: .55; cursor: default; }
+:global(.modal-card.match-rule-modal) {
+  width: min(800px, 100%); display: flex; flex-direction: column; padding: 0;
+  max-height: min(88dvh, 820px); background: var(--surface-primary); text-align: left; overflow: hidden;
+}
+:global(.modal-card.match-rule-modal > h2) { margin: 0; padding: 20px 60px 18px 22px; font-size: 20px; }
+.match-rule-body {
+  min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px;
+  border-block: 1px solid var(--line);
+}
+.match-name-field { display: grid; gap: 10px; margin: 0 0 20px; font-weight: 600; color: var(--text); font-size: 15px; }
+.match-name-field input { width: 100%; font-size: 16px; min-height: 48px; padding-inline: 12px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--surface-inset); color: var(--text); }
+:global(.modal-card.match-rule-modal > footer) {
+  align-items: center; justify-content: space-between; margin: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom));
+  background: var(--surface-primary); color: var(--muted); font-size: 13px;
+}
+:global(.modal-card.match-rule-modal > footer button) {
+  min-width: 132px; min-height: 44px; border: 0; border-radius: 24px; font-size: 15px;
+  color: var(--primary-text); background: var(--primary-start); font-weight: 640; cursor: pointer;
+}
+@media (hover:hover) {
+  .match-room-item:hover:not(:disabled) { background: var(--surface-raised); }
+  .match-rule-summary button:hover { color: #fff; text-decoration: underline; }
+  .match-mode-control .match-join-action:hover { background: #ffffff33; }
+  .match-mode-control .match-primary-action:hover { background: #ebecf2; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .match-banner { animation: arrive 1s ease-out; }
+  .match-mode-control, .match-join-strip { animation: reveal .2s ease-out; }
+  @keyframes arrive { from { opacity: .5; transform: scale(1.035); } }
+  @keyframes reveal { from { opacity: .45; transform: translateY(4px); } }
+}
+@container (max-width: 720px) {
+  .match-hero { align-items: end; min-height: clamp(372px, 106cqw, 460px); border-radius: 24px; }
+  .match-banner { object-position: 77% 34%; }
+  .match-hero::after { background: linear-gradient(0deg, #030712f5 0%, #050a168c 43%, transparent 78%), linear-gradient(62deg, #0507138a, transparent 73%); }
+  .match-hero-copy { width: 100%; padding: 38px 6% 16px; }
+  .match-hero-copy h1 { font-size: clamp(40px, 11.5cqw, 55px); margin: 10px 0 8px; }
+  .match-hero-copy > p { font-size: 15px; }
+  .match-meta { font-size: 13px; }
+  .match-hero form { margin-top: 24px; gap: 5px; }
+  .match-mode-control { gap: 9px; }
+  .match-mode-control button { min-height: 48px; padding: 0 12px; font-size: 15px; }
+  .match-rule-summary button, .join-caption { font-size: 12px; gap: 6px; padding-inline: 0; }
+  .match-room-browser header { gap: 20px; margin-top: 10px; }
+  .match-room-browser header button { font-size: 16px; min-height: 54px; gap: 6px; }
+  .match-status { font-size: 12px; }
+}
+@container (max-width: 480px) {
+  .match-mode-control button { flex: 1; }
+  .summary-extra { display: none; }
+  .match-join-strip button { font-size: 14px; padding-inline: 10px; gap: 4px; }
+  .match-join-strip input { letter-spacing: .03em; }
+  .match-room-item { padding: 12px; }
+  .match-room-empty { padding-top: 36px; font-size: 13px; }
+}
+@container (max-width: 340px) {
+  .match-room-browser header { gap: 14px; }
+  .match-room-browser header button { font-size: 15px; gap: 4px; }
+  .match-mode-control button { gap: 5px; padding-inline: 6px; }
+  .match-join-strip button svg { display: none; }
+  .match-join-strip button:first-child svg { display: block; }
+}
+@media (max-width: 600px) {
+  :global(.modal-card.match-rule-modal) { max-height: 93dvh; }
+  :global(.modal-card.match-rule-modal > footer span) { display: none; }
+  :global(.modal-card.match-rule-modal > footer button) { width: 100%; }
+  .match-rule-body { padding: 14px; }
+}
 </style>

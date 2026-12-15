@@ -8,6 +8,7 @@ import LeaderboardModal from '../components/LeaderboardModal.vue'
 import StatsModal from '../components/StatsModal.vue'
 import CleanupRoomButton from '../components/CleanupRoomButton.vue'
 import GameHomeHeader from '../components/GameHomeHeader.vue'
+import FriendButton from '../components/friends/FriendButton.vue'
 import SoloChallengeLauncher from '../components/SoloChallengeLauncher.vue'
 import SpectatorBrowser from '../components/SpectatorBrowser.vue'
 import MultiplayerMatchLauncher from '../components/MultiplayerMatchLauncher.vue'
@@ -33,6 +34,7 @@ const arcade = useArcadeStore()
 const mode = ref<'create' | 'join'>(props.invitedRoom ? 'join' : 'create')
 const roomCode = ref(props.invitedRoom.toUpperCase())
 const roomName = ref('')
+const showWatch = ref(false)
 const showStats = ref(false)
 const showLeaderboard = ref(false)
 const gameKey = computed(() => props.game.key as ArcadeGameKey)
@@ -64,6 +66,7 @@ const canSubmit = computed(
 )
 
 watch(gameKey, (key) => {
+  showWatch.value = false
   rules.value = defaultGameRules(key)
 })
 
@@ -100,6 +103,7 @@ async function submit() {
 <template>
   <main class="arcade-home page-container adaptive-layout-root" :class="[`game-home-${game.key}`, { 'solo-arcade-home': isSolo }]">
     <GameHomeHeader
+      :compact="!isSolo"
       :game-key="game.key"
       :eyebrow="game.players"
       :title="game.name"
@@ -108,6 +112,7 @@ async function submit() {
       @back="$emit('back')"
     >
       <template #actions>
+        <FriendButton v-if="!account.isGuest" />
         <button v-if="!account.isGuest" type="button" data-ui-interaction="choice" @click="showStats = true"><History :size="17" />我的战绩</button>
         <button type="button" data-ui-interaction="choice" @click="showLeaderboard = true"><Trophy :size="17" />排行榜</button>
         <button type="button" data-ui-interaction="choice" aria-label="打开设置" @click="emit('settings')"><Settings :size="17" />设置</button>
@@ -123,6 +128,8 @@ async function submit() {
 
     <MultiplayerMatchLauncher
       v-if="!isSolo"
+      v-model:show-watch="showWatch"
+      :watch-count="canSpectate ? watchRooms.length : undefined"
       v-model="rules"
       v-model:mode="mode"
       v-model:room-code="roomCode"
@@ -163,6 +170,7 @@ async function submit() {
 
     <SpectatorBrowser
       v-if="canSpectate"
+      v-show="isSolo || showWatch"
       :game-key="gameKey"
       :game-name="game.name"
       :rooms="watchRooms"
@@ -192,11 +200,12 @@ async function submit() {
 
 <style scoped>
 .room-entry-status { padding: 16px; margin-bottom: 18px; }
-.arcade-home { width: min(100%, 1120px); padding-bottom: 80px; }
+.arcade-home { width: min(100%, 1240px); padding-bottom: 80px; }
 .arcade-home.solo-arcade-home { width: min(100%, 1120px); }
 .solo-arcade-home :deep(.game-home-header) { min-height: 178px; padding-bottom: 35px; }
 .solo-arcade-home :deep(.game-home-header::after) { bottom: 14px; }
-.cleanup-room-browser { width: min(100%, 760px); margin: 0 auto; padding: 16px; }
+.arcade-home:not(.solo-arcade-home) :deep(.spectator-browser) { width: 100%; }
+.cleanup-room-browser { width: 100%; margin: 0 auto; padding: 16px; }
 .multiplayer-match-launcher + .cleanup-room-browser { margin-top: 18px; }
 .cleanup-room-browser > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .cleanup-room-browser > header > div { min-width: 0; display: flex; align-items: center; gap: 10px; }

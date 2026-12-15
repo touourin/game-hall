@@ -8,6 +8,10 @@ export function navigationCategory(id: unknown) {
   return categories.find(category => category.id === id) ?? null
 }
 
+export function categoryForGame(gameKey: unknown) {
+  return categories.find(item => item.games.some(game => game.key === gameKey))
+}
+
 export function categoryLocation(id: GameCategoryId): RouteLocationRaw {
   return { name: 'category', params: { categoryId: id } }
 }
@@ -23,7 +27,7 @@ export function parentPage(route: Pick<RouteLocationNormalizedLoaded, 'name' | '
     }
   }
   if (route.name === 'game') {
-    const category = categories.find(item => item.games.some(game => game.key === route.params.gameKey))
+    const category = categoryForGame(route.params.gameKey)
     if (category) {
       return { to: categoryLocation(category.id), label: `返回${category.name}` }
     }

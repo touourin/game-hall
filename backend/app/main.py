@@ -40,6 +40,7 @@ from .email_delivery import (
 )
 from .games.avalon.records import avalon_role_skin_progress as role_skin_progress
 from .games.definition import GameRecordQueryError, GameRecords
+from .friend_api import install_friends
 from .guests import GuestSessionError, guest_for_token, issue_guest_session
 from .infrastructure import redis_status
 from .logging_config import (
@@ -164,6 +165,8 @@ async def log_http_request(request: Request, call_next):
     else:
         duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
+        if raw_path.startswith("/api/friends"):
+            response.headers["Cache-Control"] = "private, no-store"
         log_level = (
             logging.ERROR
             if response.status_code >= 500
@@ -299,6 +302,16 @@ def require_account_session(
             detail="登录状态已失效",
         )
     return account
+
+
+def friend_account_id(
+    authorization: str | None = Header(default=None),
+    access: str | None = Depends(game_hall_access_header),
+) -> str:
+    return require_account_session(authorization, access).id
+
+
+install_friends(api, friend_account_id)
 
 
 def require_identity_session(

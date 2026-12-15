@@ -10,6 +10,7 @@ import type { ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
 import { useArcadeStore } from '../stores/arcade'
 import { useHallMotion } from '../composables/useHallMotion'
 import AvatarImage from '../components/AvatarImage.vue'
+import FriendButton from '../components/friends/FriendButton.vue'
 import GameCategoryBrowser from '../components/GameCategoryBrowser.vue'
 import GameCardArtwork from '../components/GameCardArtwork.vue'
 import CurrentRoomCard from '../components/CurrentRoomCard.vue'
@@ -86,6 +87,7 @@ function selectGame(game: GameCatalogItem) {
       </nav>
       <div class="hall-tools">
         <ThemeSwitch compact />
+        <FriendButton v-if="!account.isGuest" compact />
         <button type="button" aria-label="查找游戏" title="查找游戏" @click="dialog = 'finder'">
           <Search :size="21" />
         </button>
@@ -244,12 +246,12 @@ nav button[aria-current] { color: var(--text); background: var(--nav-active); }
 .account-bar-actions button:last-child { color: var(--red); }
 .motion-off :deep(button:hover), .motion-off :deep(button:hover img) { transform: none; }
 .motion-off :deep(button), .motion-off :deep(img) { transition: none; }
-@media (max-width: 1000px) {
+@media (max-width: 1150px) {
   .profile { margin-left: 0; }
   .profile > span:nth-child(2), .profile > svg { display: none; }
   nav button { padding-inline: 15px; }
 }
-@media (max-width: 679px) {
+@media (max-width: 770px) {
   .game-hall { --hall-gutter: clamp(16px, 4.65vw, 24px); }
   .hall-topbar { height: 66px; padding-right: calc(var(--hall-gutter) - 5px); }
   nav { display: none; }

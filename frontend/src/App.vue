@@ -43,6 +43,8 @@ import { useArcadeNavigation } from './composables/useArcadeNavigation'
 import AccountGate from './views/AccountGate.vue'
 import ArcadeHome from './views/ArcadeHome.vue'
 import SettingsModal from './components/SettingsModal.vue'
+import FriendCenter from './components/friends/FriendCenter.vue'
+import { provideFriendPanel } from './components/friends/friends'
 import UsernameMigrationModal from './components/UsernameMigrationModal.vue'
 import UiIconButton from './components/ui/UiIconButton.vue'
 
@@ -56,6 +58,7 @@ const accountBusy = ref(false)
 const accountError = ref<string | null>(null)
 const account = ref<AccountProfile | null>(null)
 const showSettings = ref(false)
+const friendPanel = provideFriendPanel()
 const registrationEmailBusy = ref(false)
 const registrationEmailError = ref<string | null>(null)
 const registrationEmailMessage = ref<string | null>(null)
@@ -607,6 +610,14 @@ onMounted(async () => {
       />
     </RouterView>
 
+    <FriendCenter
+      v-if="!account.isGuest"
+      :key="account.id"
+      :panel="friendPanel"
+      :access="activeAccessToken"
+      :token="activeAccountToken"
+      @open-room="openRoom"
+    />
     <SettingsModal
       v-if="showSettings"
       :account="account"

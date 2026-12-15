@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
     event,
 )
@@ -63,6 +64,50 @@ users = Table(
     Column("created_at", DateTime(), nullable=False),
 )
 Index("ux_users_email_key", users.c.email_key, unique=True)
+
+friend_preferences = Table(
+    "friend_preferences", metadata,
+    Column("account_id", String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("allow_requests", Boolean, nullable=False, server_default="1"),
+    Column("show_online", Boolean, nullable=False, server_default="1"),
+    Column("allow_invites", Boolean, nullable=False, server_default="1"),
+    Column("limits", JSON, nullable=False, default=dict),
+)
+
+# One canonical pair, even when two players send requests at the same time.
+friendships = Table(
+    "friendships", metadata,
+    Column("id", String(32), primary_key=True),
+    Column("a", String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("b", String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("state", String(12), nullable=False),
+    Column("version", String(32), nullable=False),
+    Column("requested_by", String(32)),
+    Column("a_blocked", Boolean, nullable=False, server_default="0"),
+    Column("b_blocked", Boolean, nullable=False, server_default="0"),
+    Column("a_read", Integer, nullable=False, server_default="0"),
+    Column("b_read", Integer, nullable=False, server_default="0"),
+    Column("a_unread", Integer, nullable=False, server_default="0"),
+    Column("b_unread", Integer, nullable=False, server_default="0"),
+    Column("last_seq", Integer, nullable=False, server_default="0"),
+    Column("updated_at", DateTime, nullable=False),
+    Column("retry_after", DateTime),
+    UniqueConstraint("a", "b"),
+)
+Index("ix_friendships_a_state", friendships.c.a, friendships.c.state)
+Index("ix_friendships_b_state", friendships.c.b, friendships.c.state)
+
+direct_messages = Table(
+    "direct_messages", metadata,
+    Column("thread", String(32), ForeignKey("friendships.id", ondelete="CASCADE"), primary_key=True),
+    Column("seq", Integer, primary_key=True),
+    Column("sender", String(32), nullable=False),
+    Column("client_id", String(36), nullable=False),
+    Column("body", String(500), nullable=False),
+    Column("invitation", JSON(none_as_null=True)),
+    Column("sent_at", DateTime, nullable=False),
+    UniqueConstraint("thread", "sender", "client_id"),
+)
 
 account_sessions = Table(
     "account_sessions",

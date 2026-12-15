@@ -8,6 +8,7 @@ withDefaults(defineProps<{
   eyebrow: string
   title: string
   description: string
+  compact?: boolean
   backLabel?: string
 }>(), { backLabel: '返回游戏分类' })
 
@@ -17,7 +18,12 @@ defineEmits<{
 </script>
 
 <template>
-  <header class="game-home-header surface">
+  <header v-if="compact" class="game-home-bar">
+    <BackNavigationButton :label="backLabel" @click="$emit('back')" />
+    <span>{{ backLabel }}</span>
+    <div class="game-home-actions"><slot name="actions" /></div>
+  </header>
+  <header v-else class="game-home-header surface">
     <BackNavigationButton :label="backLabel" @click="$emit('back')" />
     <div class="game-home-art">
       <GameCardArtwork :game-key="gameKey" />
@@ -169,5 +175,24 @@ defineEmits<{
     min-height: 42px;
     justify-content: center;
   }
+}
+
+.game-home-bar { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+.game-home-bar > span { color: var(--text-soft); font-size: 14px; }
+.game-home-bar .game-home-actions { margin-left: auto; display: flex; gap: 5px; width: auto; }
+.game-home-bar .game-home-actions :deep(button) { background: none; border: none; box-shadow: none; font-size: 13px; font-weight: 550; padding-inline: 11px; border-radius: 14px; }
+.game-home-bar .game-home-actions :deep(button:hover) { background: var(--surface-soft); }
+@container (max-width: 720px) {
+  .game-home-bar { padding: 10px 0; gap: 7px; }
+  .game-home-bar > span { display: none; }
+  .game-home-bar .game-home-actions :deep(button) { padding: 0 7px; gap: 4px; font-size: 12px; }
+}
+@container (max-width: 405px) {
+  .game-home-bar .game-home-actions :deep(button) { min-width: 42px; font-size: 0; gap: 0; }
+  .game-home-bar .game-home-actions :deep(button svg) { width: 19px; height: 19px; }
+}
+@container (max-width: 840px) {
+  .game-home-header .game-home-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; width: 100%; }
+  .game-home-header .game-home-actions :deep(button) { flex: 1 0 auto; justify-content: center; }
 }
 </style>

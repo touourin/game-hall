@@ -13,7 +13,7 @@ describe('MultiplayerMatchLauncher', () => {
     document.body.innerHTML = ''
   })
 
-  it('renders the premium game identity and rule summary', () => {
+  it('offers one-tap creation with a category scene and a compact rule summary', async () => {
     const wrapper = mount(MultiplayerMatchLauncher, {
       props: {
         game,
@@ -30,19 +30,33 @@ describe('MultiplayerMatchLauncher', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('布下楚汉战局')
-    expect(wrapper.text()).toContain('对局控制台')
+    expect(wrapper.get('h1').text()).toBe('中国象棋')
+    expect(wrapper.get('.match-banner').attributes('src')).toContain('board.webp')
+    expect(wrapper.get('.match-meta').text()).toContain('棋类竞技')
     expect(wrapper.text()).toContain('随机先手')
-    expect(wrapper.text()).toContain('掉线保护 10 分钟')
-    expect(wrapper.text()).toContain('建立新的多人对局')
+    expect(wrapper.find('input').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('PRIVATE')
-    expect(wrapper.find('.match-primary-arrow').exists()).toBe(true)
     expect(wrapper.get('form').classes()).toContain('adaptive-action-stack')
     expect(wrapper.get('.match-primary-action').classes()).toContain('adaptive-action-push')
     expect(wrapper.find('.room-browser').exists()).toBe(false)
   })
 
-  it('selects a public room and moves the console into join mode', async () => {
+  it('keeps the exclusive Avalon scene separate and hides unsupported spectator controls', async () => {
+    const wrapper = mount(MultiplayerMatchLauncher, {
+      props: { game, gameKey: 'avalon', mode: 'create', modelValue: {}, rooms: [], roomCode: '' },
+    })
+    expect(wrapper.get('.match-banner').attributes('src')).toContain('avalon.webp')
+    expect(wrapper.findAll('.match-room-browser header button')).toHaveLength(1)
+    await wrapper.setProps({ gameKey: 'one_night_werewolf', watchCount: 1 })
+    expect(wrapper.get('.match-banner').attributes('src')).toContain('social.webp')
+    await wrapper.get('.match-room-browser header button:last-of-type').trigger('click')
+    expect(wrapper.emitted('update:showWatch')).toEqual([[true]])
+    expect(wrapper.find('.match-room-empty').exists()).toBe(false)
+  })
+
+  it('submits a selected public room only once after the parent checks the new code', async () => {
     const wrapper = mount(MultiplayerMatchLauncher, {
       props: {
         game,
@@ -63,11 +77,19 @@ describe('MultiplayerMatchLauncher', () => {
       },
     })
 
+    await wrapper.setProps({
+      'onUpdate:mode': (mode) => { void wrapper.setProps({ mode }) },
+      'onUpdate:roomCode': (roomCode) => { void wrapper.setProps({ roomCode }) },
+    })
     await wrapper.get('.match-room-item').trigger('click')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
 
     expect(wrapper.emitted('update:mode')).toEqual([['join']])
     expect(wrapper.emitted('update:roomCode')).toEqual([['A1B2']])
     expect(wrapper.text()).toContain('楚河棋社')
+    await wrapper.setProps({ disabled: true })
+    await wrapper.get('.match-room-item').trigger('click')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 
   it('accepts a custom room name while creating', async () => {
@@ -83,7 +105,12 @@ describe('MultiplayerMatchLauncher', () => {
       },
     })
 
-    await wrapper.get('.match-name-field input').setValue('周末棋社')
+    await wrapper.get('.match-rule-summary button').trigger('click')
+    const input = document.querySelector<HTMLInputElement>('.match-name-field input')!
+    input.value = '周末棋社'
+    input.dispatchEvent(new Event('input'))
+    expect(wrapper.emitted('update:roomName')).toBeUndefined()
+    document.querySelector<HTMLButtonElement>('.match-rule-modal footer button')!.click()
 
     expect(wrapper.emitted('update:roomName')).toEqual([['周末棋社']])
   })
@@ -109,6 +136,7 @@ describe('MultiplayerMatchLauncher', () => {
     await wrapper.get('.match-rule-summary button').trigger('click')
     const dialog = document.body.querySelector<HTMLElement>('.match-rule-modal')
     expect(dialog?.textContent).toContain('中国象棋房间规则')
+    expect(dialog?.textContent).toContain('掉线保护 10 分钟')
     expect(dialog?.classList.contains('adaptive-dialog')).toBe(true)
     expect(dialog?.querySelector('.match-rule-body')?.classList.contains('adaptive-scroll-region')).toBe(true)
     expect(wrapper.element.contains(dialog)).toBe(false)
