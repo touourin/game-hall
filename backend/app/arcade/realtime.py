@@ -6,7 +6,9 @@ import inspect
 import json
 import logging
 import secrets
-from collections import OrderedDict, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
+from collections.abc import AsyncIterator, Awaitable
+from contextlib import asynccontextmanager
 from dataclasses import asdict, is_dataclass
 from functools import wraps
 from typing import Any
@@ -37,7 +39,6 @@ logger = logging.getLogger(__name__)
 INFO_SOCKET_EVENTS = {
     "arcade:abandon",
     "arcade:active",
-    "arcade:cleanup",
     "arcade:create",
     "arcade:detach",
     "arcade:dissolve",
@@ -66,11 +67,27 @@ ACCOUNT_MEMBERSHIP_EVENTS = {
 }
 
 
+class MembershipTarget(BaseModel):
+    # Reconnect may specify just the seat. Mutations require the complete target.
+    room_code: str | None = Field(default=None, min_length=4, max_length=8)
+    player_id: str | None = Field(default=None, min_length=1, max_length=64)
+    spectator_id: str | None = Field(default=None, min_length=1, max_length=64)
+    game_id: str | None = Field(default=None, min_length=1, max_length=128)
+    round_number: int | None = Field(default=None, ge=0)
+
+
+class RoomSwitch(MembershipTarget):
+    round_number: int = Field(ge=0)
+    membership_version: int = Field(ge=0)
+    abandon: bool = Field(strict=True)
+
+
 class CreatePayload(BaseModel):
     game_key: str = Field(min_length=1, max_length=32)
     room_name: str | None = Field(default=None, max_length=64)
     options: dict[str, Any] = Field(default_factory=dict)
     request_id: str | None = Field(default=None, min_length=1, max_length=64)
+    switch_from: RoomSwitch | None = None
 
 
 class JoinPayload(CreatePayload):
@@ -86,13 +103,6 @@ class RoomCodePayload(BaseModel):
     room_code: str = Field(min_length=4, max_length=8)
 
 
-class MembershipTarget(BaseModel):
-    room_code: str | None = Field(default=None, min_length=4, max_length=8)
-    player_id: str | None = Field(default=None, min_length=1, max_length=64)
-    spectator_id: str | None = Field(default=None, min_length=1, max_length=64)
-    round_number: int | None = Field(default=None, ge=0)
-
-
 class MembershipChangedError(ArcadeRoomError):
     pass
 
@@ -102,6 +112,7 @@ class WatchInspectPayload(RoomCodePayload):
 
 
 class WatchPayload(WatchInspectPayload):
+    switch_from: RoomSwitch | None = None
     target_id: str = Field(min_length=1, max_length=64)
 
 
@@ -185,7 +196,8 @@ class ArcadeRealtime:
         self.active_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.spectator_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.spectators: dict[tuple[str, str], ArcadeSpectator] = {}
-        self.watch_target_locks: dict[tuple[str, int, str], str] = {}
+        self.watched_rooms: dict[str, str] = {}
+        self.watch_target_locks: dict[tuple[str, str, str], str] = {}
         self.account_sids: dict[str, set[str]] = defaultdict(set)
         self.sid_accounts: dict[str, str] = {}
         self.account_locks: dict[str, asyncio.Lock] = {}
@@ -228,7 +240,6 @@ class ArcadeRealtime:
         self._bind_event(sio, "arcade:restart", self.restart_game)
         self._bind_event(sio, "arcade:kick", self.kick_player)
         self._bind_event(sio, "arcade:dissolve", self.dissolve_room)
-        self._bind_event(sio, "arcade:cleanup", self.cleanup_room)
         self._bind_event(sio, "arcade:chat", self.send_chat)
         self._bind_event(
             sio, "arcade:request", self.request_game_action
@@ -391,7 +402,8 @@ class ArcadeRealtime:
             player.connected = False
             room.revision += 1
             self.rooms.update_presence(room)
-            await self.broadcast_room(room)
+            await self._notify(self.broadcast_room(room))
+            await self.broadcast_lobby()
 
     async def active_room(
         self, sid: str, raw_data: Any = None
@@ -404,14 +416,11 @@ class ArcadeRealtime:
                 return {**self._membership_response(identity["id"]), "activeRoom": False}
             room, player = active
             async with room.lock:
-                self._check_membership_target(target, room, player_id=player.id)
+                self._check_membership_target(target, room, player_id=player.id, restoring=True)
                 player.name = identity["player_name"]
                 player.avatar_url = identity["avatar_url"]
                 player.is_guest = identity["is_guest"]
-                player.connected = True
-                await self._bind_session(sid, room, player.id)
-            await self.broadcast_room(room)
-            return self._entry_response(room, player.id)
+            return await self._complete_entry(sid, room, player)
         except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
@@ -419,7 +428,12 @@ class ArcadeRealtime:
         active = self.rooms.active_room_for_account(account_id)
         if active is not None:
             room, player = active
-            member = {"mode": "player", "playerId": player.id}
+            expires_at = self.rooms.offline_expires_at(room)
+            member = {
+                "mode": "player",
+                "playerId": player.id,
+                "offlineExpiresAt": expires_at.isoformat() if expires_at else None,
+            }
         else:
             watched = self._spectator_for_account(account_id)
             if watched is None or watched[0] not in self.rooms.rooms:
@@ -439,6 +453,7 @@ class ArcadeRealtime:
             "gameName": engine.name,
             "roomName": room.name,
             "phase": room.phase,
+            "gameId": room.operation_id,
             "roundNumber": room.round_number,
             "isActive": self.rooms.is_active(room),
             "isSolo": engine.max_players == 1,
@@ -468,32 +483,65 @@ class ArcadeRealtime:
     async def _broadcast_memberships(
         self, account_ids: set[str] | None = None
     ) -> None:
-        for account_id, sids in tuple(self.account_sids.items()):
-            if account_ids is not None and account_id not in account_ids:
+        recipients = tuple(self.account_sids) if account_ids is None else account_ids
+        for account_id in recipients:
+            sids = self.account_sids.get(account_id)
+            if not sids:
                 continue
             current = self._membership_response(account_id)
             version = current["membershipVersion"]
             if version == self.membership_broadcast_versions.get(account_id):
                 continue
-            self.membership_broadcast_versions[account_id] = version
+            sent = True
             for sid in tuple(sids):
-                await self._server.emit("arcade:membership", current, to=sid)
+                if not await self._notify(self._server.emit("arcade:membership", current, to=sid)):
+                    sent = False
+            if sent:
+                self.membership_broadcast_versions[account_id] = version
 
-    @staticmethod
+    async def _notify(self, notification: Awaitable[Any]) -> bool:
+        """A transport failure cannot roll back a committed seat or game result."""
+        try:
+            await notification
+            return True
+        except Exception:
+            self.logger.exception("Room notification failed", extra={"event": "room.notification_failed"})
+            return False
+
     def _check_membership_target(
+        self,
         target: MembershipTarget,
         room: ArcadeRoom,
         *,
         player_id: str | None = None,
         spectator_id: str | None = None,
+        restoring: bool = False,
     ) -> None:
         if (
-            (target.room_code is not None and target.room_code.upper() != room.code)
+            self.rooms.rooms.get(room.code) is not room
+            or (not restoring and not (
+                target.room_code and target.game_id and (target.player_id or target.spectator_id)
+            ))
+            or (target.room_code is not None and target.room_code.upper() != room.code)
             or (target.player_id is not None and target.player_id != player_id)
             or (target.spectator_id is not None and target.spectator_id != spectator_id)
+            or (target.game_id is not None and target.game_id != room.operation_id)
             or (target.round_number is not None and target.round_number != room.round_number)
         ):
-            raise MembershipChangedError("房间或局次已经变化，请确认当前房间后重试")
+            raise MembershipChangedError("房间或局次已经变化，请刷新当前房间后重试")
+        self.rooms.ensure_not_expired(room)
+
+    @asynccontextmanager
+    async def _locked_player(
+        self, sid: str, raw_data: Any,
+    ) -> AsyncIterator[tuple[ArcadeRoom, ArcadePlayer]]:
+        target = MembershipTarget.model_validate(raw_data or {})
+        room, player = await self._context(sid)
+        async with room.lock:
+            self._check_membership_target(target, room, player_id=player.id)
+            if player.left_room or sid not in self.active_sids.get((room.code, player.id), ()):
+                raise MembershipChangedError("当前连接已离开房间，请重新进入")
+            yield room, player
 
     async def _exit_context(
         self, sid: str, target: MembershipTarget
@@ -527,11 +575,121 @@ class ArcadeRealtime:
             response["resumeToken"] = token
         return response
 
+    @asynccontextmanager
+    async def _switching_seat(
+        self, sid: str, account_id: str, target: RoomSwitch | None,
+    ) -> AsyncIterator[ArcadePlayer | None]:
+        watched = self._spectator_for_account(account_id)
+        if target is None:
+            if watched:
+                raise MembershipChangedError("观战状态已变化，请重新选择房间")
+            yield None
+            return
+
+        active = self.rooms.active_room_for_account(account_id)
+        if watched:
+            room = self.rooms.get_room(watched[0])
+            player = None
+        elif active:
+            room, player = active
+        else:
+            raise MembershipChangedError("原房间已经退出，请重新操作")
+
+        async with room.lock:
+            self._check_membership_target(
+                target, room, player_id=player.id if player else None,
+                spectator_id=watched[1].id if watched else None,
+            )
+            version = self._membership_response(account_id)["membershipVersion"]
+            if (
+                (player is not None and self.rooms.is_active(room)) != target.abandon
+                or version != target.membership_version
+            ):
+                raise MembershipChangedError("原房间或局次已经变化，请重新确认换房")
+            # Validate and commit the new membership without yielding the event loop.
+            yield player
+            if target.abandon and room.phase == "finished":
+                try:
+                    self._record_room(room)
+                except Exception:
+                    self.logger.exception("Failed to record the previous match after switching")
+        if player is not None:
+            await self._notify(self._notify_exit(room, player, switching_sid=sid))
+        elif watched:
+            room.revision += 1
+            await self._eject_spectator(room.code, account_id, "已退出观战", skip_notification_sid=sid)
+            await self._notify(self.broadcast_room(room))
+
+    async def _complete_entry(
+        self,
+        sid: str,
+        room: ArcadeRoom,
+        member: ArcadePlayer | ArcadeSpectator,
+        token: str | None = None,
+    ) -> dict[str, Any]:
+        """Attach the committed seat. Notifications do not determine the outcome."""
+        account_id = member.account_id
+        try:
+            async with room.lock:
+                # The destination host may have closed the room or removed the
+                # seat while notifications were sent to the old room.
+                self._ensure_current_seat(room, member)
+                self.rooms.ensure_not_expired(room)
+                if isinstance(member, ArcadeSpectator):
+                    await self._bind_watch_session(sid, room, member)
+                else:
+                    await self._bind_session(sid, room, member.id)
+                    if self.rooms.is_active(room):
+                        self.schedule_bot_turns(room)
+                        self.schedule_realtime_game(room)
+            await self._notify(self.broadcast_room(room))
+            await self._notify(self.broadcast_lobby())
+            self._ensure_current_seat(room, member)
+            if isinstance(member, ArcadePlayer):
+                return self._entry_response(room, member.id, token)
+            target = room.player(member.target_player_id)
+            return {
+                **self._membership_response(account_id),
+                "roomCode": room.code,
+                "gameKey": room.game_key,
+                "spectatorId": member.id,
+                "targetPlayerId": target.id,
+                "snapshot": build_spectator_room_view(
+                    room, target, member, self.engines[room.game_key],
+                    self._room_spectators(room.code),
+                ),
+            }
+        except ArcadeRoomError:
+            raise
+        except Exception:
+            self.logger.exception("Failed to attach to committed room")
+            if isinstance(member, ArcadePlayer) and not self.active_sids.get((room.code, member.id)):
+                member.connected = False
+                room.revision += 1
+                self.rooms.update_presence(room)
+            await self._notify(self.broadcast_room(room))
+            await self._notify(self.broadcast_lobby())
+            return {
+                **self._membership_response(account_id),
+                "ok": False, "errorCode": "ENTRY_COMMITTED",
+                "error": "房间已切换，请重新进入房间",
+            }
+
+    def _ensure_current_seat(
+        self, room: ArcadeRoom, member: ArcadePlayer | ArcadeSpectator,
+    ) -> None:
+        if isinstance(member, ArcadeSpectator):
+            current = self.spectators.get((room.code, member.account_id))
+        else:
+            seat = self.rooms.active_room_for_account(member.account_id)
+            current = seat[1] if seat else None
+        if self.rooms.rooms.get(room.code) is not room or current is not member:
+            raise MembershipChangedError("座位已经变化，请重新进入房间")
+
     async def create_room(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = CreatePayload.model_validate(raw_data or {})
             identity = await self._identity(sid)
-            self._ensure_not_spectating(identity["id"])
             request_key = (identity["id"], payload.request_id) if payload.request_id else None
             previous = self.created_requests.get(request_key) if request_key else None
             if previous is not None:
@@ -539,25 +697,25 @@ class ArcadeRealtime:
                 if active is None or (active[0].code, active[1].id) != previous[:2]:
                     raise MembershipChangedError("这次创建的房间已经退出，请重新操作")
                 room, player = active
-                await self._bind_session(sid, room, player.id)
-                return self._entry_response(room, player.id, previous[2])
-            room, player, token = self.rooms.create_room(
-                payload.game_key,
-                identity["player_name"],
-                identity["id"],
-                payload.options,
-                identity["avatar_url"],
-                is_guest=identity["is_guest"],
-                room_name=payload.room_name,
-            )
-            if request_key is not None:
-                self.created_requests[request_key] = (room.code, player.id, token)
-                if len(self.created_requests) > 1024:
-                    self.created_requests.popitem(last=False)
-            await self._bind_session(sid, room, player.id)
-            await self.broadcast_room(room)
-            await self.broadcast_lobby()
-            return self._entry_response(room, player.id, token)
+                return await self._complete_entry(sid, room, player, previous[2])
+            async with self._switching_seat(
+                sid, identity["id"], payload.switch_from
+            ) as previous_seat:
+                room, player, token = self.rooms.create_room(
+                    payload.game_key,
+                    identity["player_name"],
+                    identity["id"],
+                    payload.options,
+                    identity["avatar_url"],
+                    is_guest=identity["is_guest"],
+                    room_name=payload.room_name,
+                    switch_from=previous_seat,
+                )
+                if request_key is not None:
+                    self.created_requests[request_key] = (room.code, player.id, token)
+                    if len(self.created_requests) > 1024:
+                        self.created_requests.popitem(last=False)
+            return await self._complete_entry(sid, room, player, token)
         except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
@@ -565,31 +723,26 @@ class ArcadeRealtime:
         try:
             payload = JoinPayload.model_validate(raw_data or {})
             identity = await self._identity(sid)
-            self._ensure_not_spectating(identity["id"])
             active = self.rooms.active_room_for_account(identity["id"])
             if active is not None and active[0].code == payload.room_code.strip().upper():
                 room, player = active
                 if room.game_key != payload.game_key:
                     raise ArcadeRoomError("房间所属游戏不正确")
-                async with room.lock:
-                    if player.left_room or room.code not in self.rooms.rooms:
-                        raise MembershipChangedError("你已经退出这个房间")
-                    await self._bind_session(sid, room, player.id)
-                await self.broadcast_room(room)
-                return self._entry_response(room, player.id)
-            room, player, token = self.rooms.join_room(
-                payload.room_code,
-                payload.game_key,
-                identity["player_name"],
-                identity["id"],
-                identity["avatar_url"],
-                is_guest=identity["is_guest"],
-            )
-            await self._bind_session(sid, room, player.id)
-            await self.broadcast_room(room)
-            await self.broadcast_lobby()
-            return self._entry_response(room, player.id, token)
-        except (ValidationError, ArcadeRoomError, KeyError) as error:
+                return await self._complete_entry(sid, room, player)
+            async with self._switching_seat(
+                sid, identity["id"], payload.switch_from
+            ) as previous_seat:
+                room, player, token = self.rooms.join_room(
+                    payload.room_code,
+                    payload.game_key,
+                    identity["player_name"],
+                    identity["id"],
+                    identity["avatar_url"],
+                    is_guest=identity["is_guest"],
+                    switch_from=previous_seat,
+                )
+            return await self._complete_entry(sid, room, player, token)
+        except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def resume_room(self, sid: str, raw_data: Any) -> dict[str, Any]:
@@ -605,9 +758,7 @@ class ArcadeRealtime:
                 player.name = identity["player_name"]
                 player.avatar_url = identity["avatar_url"]
                 player.is_guest = identity["is_guest"]
-            await self._bind_session(sid, room, player.id)
-            await self.broadcast_room(room)
-            return self._entry_response(room, player.id)
+            return await self._complete_entry(sid, room, player)
         except (ValidationError, ArcadeRoomError, KeyError) as error:
             return error_response(error)
 
@@ -639,7 +790,7 @@ class ArcadeRealtime:
             target = room.player(payload.target_id)
             if target.left_room:
                 raise ArcadeRoomError("这名玩家已经离开对局")
-            lock_key = (room.code, room.round_number, identity["id"])
+            lock_key = (room.code, room.operation_id, identity["id"])
             locked_target_id = self.watch_target_locks.get(lock_key)
             if locked_target_id is not None and locked_target_id != target.id:
                 locked_target = room.player(locked_target_id)
@@ -658,108 +809,73 @@ class ArcadeRealtime:
                 is_guest=identity["is_guest"],
                 target_player_id=target.id,
             )
-            self.watch_target_locks[lock_key] = target.id
-            self.spectators[(room.code, spectator.account_id)] = spectator
-            await self._bind_watch_session(sid, room, spectator)
             if is_new:
-                room.revision += 1
-            await self.broadcast_room(room)
-            await self.broadcast_lobby()
-            return {
-                "ok": True,
-                "roomCode": room.code,
-                "gameKey": room.game_key,
-                "spectatorId": spectator.id,
-                "targetPlayerId": target.id,
-                **self._membership_response(identity["id"]),
-                "snapshot": build_spectator_room_view(room, target, spectator, self.engines[room.game_key], self._room_spectators(room.code)),
-            }
+                async with self._switching_seat(
+                    sid, identity["id"], payload.switch_from
+                ) as previous_seat:
+                    # Recheck the destination if we had to wait on the source lock.
+                    if (
+                        self._watchable_room(payload, identity) is not room
+                        or room.operation_id != lock_key[1] or target.left_room
+                    ):
+                        raise MembershipChangedError("观战房间已变化，请重新选择")
+                    self.rooms.release_for_switch(identity["id"], previous_seat)
+                    self.watch_target_locks[lock_key] = target.id
+                    self.spectators[(room.code, spectator.account_id)] = spectator
+                    self.watched_rooms[spectator.account_id] = room.code
+                    room.revision += 1
+            return await self._complete_entry(sid, room, spectator)
         except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def unwatch_room(
         self, sid: str, raw_data: Any = None
     ) -> dict[str, Any]:
-        if raw_data:
-            try:
-                target = MembershipTarget.model_validate(raw_data)
-                identity = await self._identity(sid)
-                watched = self._spectator_for_account(identity["id"])
-                if watched is None:
-                    return {"ok": True}
-                room = self.rooms.get_room(watched[0])
-                spectator = watched[1]
-                if target.spectator_id is None:
-                    raise MembershipChangedError("请确认当前观战后重试")
-                self._check_membership_target(target, room, spectator_id=spectator.id)
-                await self._eject_spectator(room.code, identity["id"], "你已退出观战")
-                await self.broadcast_room(room)
-                await self.broadcast_lobby()
-                return {"ok": True}
-            except (ValidationError, *ACTION_ERRORS) as error:
-                return error_response(error)
         try:
-            room, spectator = await self._watch_context(sid)
-        except (ArcadeRoomError, KeyError, TypeError):
-            await self._clear_room_session(sid)
-            return {"ok": True}
-        await self._server.leave_room(
-            sid, self._spectator_channel(room.code, spectator.account_id)
-        )
-        key = (room.code, spectator.account_id)
-        self.spectator_sids[key].discard(sid)
-        removed = False
-        if not self.spectator_sids[key]:
-            self.spectator_sids.pop(key, None)
-            self.spectators.pop(key, None)
-            removed = True
-        await self._clear_room_session(sid)
-        if removed and room.code in self.rooms.rooms:
+            target = MembershipTarget.model_validate(raw_data or {})
+            identity = await self._identity(sid)
+            watched = self._spectator_for_account(identity["id"])
+            if watched is None:
+                return {"ok": True}
+            room = self.rooms.get_room(watched[0])
+            self._check_membership_target(target, room, spectator_id=watched[1].id)
             room.revision += 1
+            await self._eject_spectator(room.code, identity["id"], "你已退出观战")
             await self.broadcast_room(room)
             await self.broadcast_lobby()
-        return {"ok": True}
-
-    async def cleanup_room(
-        self, sid: str, raw_data: Any = None
-    ) -> dict[str, Any]:
-        try:
-            payload = RoomCodePayload.model_validate(raw_data or {})
-            await self._identity(sid)
-            room = self.rooms.get_room(payload.room_code)
-            async with room.lock:
-                self.rooms.cleanup_room(room.code)
-            await self._eject_room_spectators(
-                room.code, "房间已被清理，观战已经结束"
-            )
-            await self.broadcast_lobby()
             return {"ok": True}
-        except (ValidationError, ArcadeRoomError, KeyError) as error:
+        except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def detach_room(
         self, sid: str, raw_data: Any = None
     ) -> dict[str, Any]:
-        if await self._is_spectator_session(sid):
-            return await self.unwatch_room(sid)
         try:
-            room, player = await self._context(sid)
-        except (ArcadeRoomError, KeyError, TypeError):
-            await self._clear_room_session(sid)
+            if await self._is_spectator_session(sid):
+                room, spectator = await self._watch_context(sid)
+                target = MembershipTarget.model_validate(raw_data or {})
+                self._check_membership_target(target, room, spectator_id=spectator.id)
+                await self._disconnect_spectator(sid, await self._server.get_session(sid))
+                await self._notify(self._server.leave_room(
+                    sid, self._spectator_channel(room.code, spectator.account_id)
+                ))
+                await self._clear_room_session(sid, room.code, spectator.id)
+                return {"ok": True}
+            async with self._locked_player(sid, raw_data) as (room, player):
+                key = (room.code, player.id)
+                self.active_sids[key].discard(sid)
+                if not self.active_sids[key]:
+                    self.active_sids.pop(key, None)
+                player.connected = bool(self.active_sids.get(key))
+                room.revision += 1
+                self.rooms.update_presence(room)
+            await self._notify(self._server.leave_room(sid, self._channel(room.code, player.id)))
+            await self._clear_room_session(sid, room.code, player.id)
+            await self.broadcast_room(room)
+            await self.broadcast_lobby()
             return {"ok": True, "seatPreserved": True}
-        key = (room.code, player.id)
-        await self._server.leave_room(sid, self._channel(room.code, player.id))
-        self.active_sids[key].discard(sid)
-        if not self.active_sids[key]:
-            self.active_sids.pop(key, None)
-        async with room.lock:
-            player.connected = bool(self.active_sids.get(key))
-            room.revision += 1
-            self.rooms.update_presence(room)
-        await self._clear_room_session(sid)
-        await self.broadcast_room(room)
-        await self.broadcast_lobby()
-        return {"ok": True, "seatPreserved": True}
+        except (ValidationError, *ACTION_ERRORS) as error:
+            return error_response(error)
 
     async def leave_room(
         self, sid: str, raw_data: Any = None
@@ -796,45 +912,43 @@ class ArcadeRealtime:
                             "对局已经开始，请确认认输或放弃后再退出"
                         )
                     self.rooms.leave(room, player.id)
-            await self._eject_player(
-                room.code,
-                player.id,
-                account_id=player.account_id,
-                event="arcade:left",
-                message="你已退出房间",
-                silent=True,
-            )
-            if room.code in self.rooms.rooms:
-                await self.broadcast_room(room)
-            else:
-                await self._eject_room_spectators(
-                    room.code, "房间已经关闭，观战已经结束"
-                )
+            await self._notify_exit(room, player)
             await self.broadcast_lobby()
             return {"ok": True, "seatPreserved": False}
         except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
+    async def _notify_exit(
+        self, room: ArcadeRoom, player: ArcadePlayer, *, switching_sid: str | None = None,
+    ) -> None:
+        await self._eject_player(
+            room.code, player.id, account_id=player.account_id,
+            event="arcade:left", message="你已退出房间", silent=True,
+            skip_notification_sid=switching_sid,
+        )
+        if self.rooms.rooms.get(room.code) is room:
+            await self.broadcast_room(room)
+        else:
+            await self._close_room(room, "房间已经关闭，观战已经结束")
+
     async def start_game(
         self, sid: str, raw_data: Any = None
     ) -> dict[str, Any]:
         try:
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 self.rooms.start(room, player.id)
             await self.broadcast_room(room)
             await self.broadcast_lobby()
             self.schedule_bot_turns(room)
             self.schedule_realtime_game(room)
             return {"ok": True}
-        except ACTION_ERRORS as error:
+        except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def game_action(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = ActionPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 self.rooms.act(room, player.id, payload.action, payload.payload)
                 if room.phase == "finished":
                     self._record_room(room)
@@ -849,13 +963,12 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         try:
             payload = RealtimeInputPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            engine = self.engines[room.game_key]
-            input_handler = getattr(engine, "apply_input", None)
-            if not callable(input_handler):
-                raise ArcadeRoomError("这个游戏不接收实时移动输入")
-            self._check_realtime_input_rate(room.code, player.id)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
+                engine = self.engines[room.game_key]
+                input_handler = getattr(engine, "apply_input", None)
+                if not callable(input_handler):
+                    raise ArcadeRoomError("这个游戏不接收实时移动输入")
+                self._check_realtime_input_rate(room.code, player.id)
                 accepted = bool(
                     input_handler(
                         room,
@@ -877,32 +990,33 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         try:
             payload = SpectatorFramePayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            registration = game_registration(room.game_key)
-            if not (
-                registration
-                and registration.capabilities.spectator_frames
-            ):
-                raise ArcadeRoomError("这个游戏不接收观战画面同步")
-            if room.phase != "playing":
-                raise ArcadeRoomError("当前对局不接收观战画面同步")
-            if len(
-                json.dumps(
-                    payload.state,
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ) > MAX_SPECTATOR_FRAME_BYTES:
-                raise ArcadeRoomError("观战画面数据过大")
-            self._check_spectator_frame_rate(room.code, player.id)
-            frame = {
-                "roomCode": room.code,
-                "gameKey": room.game_key,
-                "roundNumber": room.round_number,
-                "targetPlayerId": player.id,
-                "sequence": payload.sequence,
-                "state": payload.state,
-            }
+            async with self._locked_player(sid, raw_data) as (room, player):
+                registration = game_registration(room.game_key)
+                if not (
+                    registration
+                    and registration.capabilities.spectator_frames
+                ):
+                    raise ArcadeRoomError("这个游戏不接收观战画面同步")
+                if room.phase != "playing":
+                    raise ArcadeRoomError("当前对局不接收观战画面同步")
+                if len(
+                    json.dumps(
+                        payload.state,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                ) > MAX_SPECTATOR_FRAME_BYTES:
+                    raise ArcadeRoomError("观战画面数据过大")
+                self._check_spectator_frame_rate(room.code, player.id)
+                frame = {
+                    "roomCode": room.code,
+                    "gameKey": room.game_key,
+                    "gameId": room.operation_id,
+                    "roundNumber": room.round_number,
+                    "targetPlayerId": player.id,
+                    "sequence": payload.sequence,
+                    "state": payload.state,
+                }
             for spectator in self._room_spectators(room.code):
                 if spectator.target_player_id != player.id:
                     continue
@@ -921,23 +1035,21 @@ class ArcadeRealtime:
         self, sid: str, raw_data: Any = None
     ) -> dict[str, Any]:
         try:
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 self.rooms.restart(room, player.id)
             await self.broadcast_room(room)
             await self.broadcast_lobby()
             self.schedule_bot_turns(room)
             self.schedule_realtime_game(room)
             return {"ok": True}
-        except ACTION_ERRORS as error:
+        except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def kick_player(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = TargetPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            target = room.player(payload.target_id)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
+                target = room.player(payload.target_id)
                 self.rooms.kick(room, player.id, target.id)
             await self._eject_player(
                 room.code,
@@ -956,11 +1068,10 @@ class ArcadeRealtime:
         self, sid: str, raw_data: Any = None
     ) -> dict[str, Any]:
         try:
-            room, player = await self._context(sid)
-            players = [
-                (member.id, member.account_id) for member in room.players
-            ]
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
+                players = [
+                    (member.id, member.account_id) for member in room.players
+                ]
                 self.rooms.dissolve(room, player.id)
             for player_id, account_id in players:
                 await self._eject_player(
@@ -971,19 +1082,16 @@ class ArcadeRealtime:
                     message="房主已解散房间",
                     silent=player_id == player.id,
                 )
-            await self._eject_room_spectators(
-                room.code, "房主已解散房间，观战已经结束"
-            )
+            await self._close_room(room, "房主已解散房间，观战已经结束")
             await self.broadcast_lobby()
             return {"ok": True}
-        except ACTION_ERRORS as error:
+        except (ValidationError, *ACTION_ERRORS) as error:
             return error_response(error)
 
     async def send_chat(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = ChatPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 self.rooms.send_chat(room, player.id, payload.content)
             await self.broadcast_room(room)
             return {"ok": True}
@@ -995,8 +1103,7 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         try:
             payload = GameRequestPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 returned_to_lobby = self.rooms.request_game_action(
                     room, player.id, payload.kind
                 )
@@ -1014,8 +1121,7 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         try:
             payload = ResolveRequestPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 returned_to_lobby = self.rooms.resolve_game_request(
                     room,
                     player.id,
@@ -1035,8 +1141,7 @@ class ArcadeRealtime:
     async def update_rules(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = RulesPayload.model_validate(raw_data or {})
-            room, player = await self._context(sid)
-            async with room.lock:
+            async with self._locked_player(sid, raw_data) as (room, player):
                 self.rooms.update_options(room, player.id, payload.options)
             await self.broadcast_room(room)
             await self.broadcast_lobby()
@@ -1049,18 +1154,46 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         return {"ok": True, "rooms": self.lobby_view()}
 
+    async def _close_room(self, room: ArcadeRoom, message: str) -> None:
+        """Release runtime resources after the manager has released the seats."""
+        if room.code in self.rooms.rooms:
+            return
+        self.bot_rerun_requested.discard(room.code)
+        for tasks in (self.bot_tasks, self.realtime_tasks):
+            task = tasks.pop(room.code, None)
+            if task is not None:
+                task.cancel()
+        for limits in (self.realtime_input_times, self.spectator_frame_times):
+            for key in tuple(limits):
+                if key[0] == room.code:
+                    limits.pop(key, None)
+        await self._eject_room_spectators(room.code, message)
+
     async def maintain(self) -> None:
         changed_rooms = self.rooms.maintain()
+        for room in changed_rooms:
+            await self._notify(self._publish_maintenance(room))
         if changed_rooms:
-            for room in changed_rooms:
-                if room.phase == "finished":
-                    self._record_room(room)
-                await self.broadcast_room(room)
             await self.broadcast_lobby()
+
+    async def _publish_maintenance(self, room: ArcadeRoom) -> None:
+        if self.rooms.rooms.get(room.code) is not room:
+            await self._close_room(room, "房间已到期，观战已经结束")
+            return
+        if room.phase == "finished":
+            self._record_room(room)
+        await self.broadcast_room(room)
+
+    def _can_run(self, room: ArcadeRoom) -> bool:
+        return (
+            not self.closing
+            and self.rooms.rooms.get(room.code) is room
+            and room.has_online_humans
+        )
 
     def schedule_bot_turns(self, room: ArcadeRoom) -> None:
         """Ensure at most one background AI driver is active per room."""
-        if self.closing:
+        if not self._can_run(room) or not self.rooms.bots.supports(self.engines[room.game_key]):
             return
         current = self.bot_tasks.get(room.code)
         if current is not None and not current.done():
@@ -1130,7 +1263,7 @@ class ArcadeRealtime:
         next_action_at = loop.time() + action_interval
         for _ in range(self.rooms.bots.max_automatic_actions):
             async with room.lock:
-                if self.rooms.rooms.get(room.code) is not room:
+                if not self._can_run(room):
                     return
                 revision = room.revision
                 snapshot = copy.deepcopy(room)
@@ -1144,7 +1277,7 @@ class ArcadeRealtime:
                 await asyncio.sleep(delay)
 
             async with room.lock:
-                if self.rooms.rooms.get(room.code) is not room:
+                if not self._can_run(room):
                     return
                 if room.revision != revision:
                     next_action_at = loop.time() + action_interval
@@ -1183,7 +1316,7 @@ class ArcadeRealtime:
             self.schedule_bot_turns(room)
 
     def schedule_realtime_game(self, room: ArcadeRoom) -> None:
-        if self.closing or room.phase != "playing":
+        if not self._can_run(room) or room.phase != "playing":
             return
         engine = self.engines[room.game_key]
         if not callable(getattr(engine, "tick", None)):
@@ -1227,7 +1360,7 @@ class ArcadeRealtime:
             finished = False
             changed = False
             async with room.lock:
-                if self.rooms.rooms.get(room.code) is not room:
+                if not self._can_run(room):
                     return
                 if room.phase != "playing":
                     return
@@ -1268,9 +1401,9 @@ class ArcadeRealtime:
         owned_task = self.realtime_tasks.get(room_code) is task
         if owned_task:
             self.realtime_tasks.pop(room_code, None)
-        for key in tuple(self.realtime_input_times):
-            if key[0] == room_code:
-                self.realtime_input_times.pop(key, None)
+            for key in tuple(self.realtime_input_times):
+                if key[0] == room_code:
+                    self.realtime_input_times.pop(key, None)
         if task.cancelled():
             return
         error = task.exception()
@@ -1318,10 +1451,7 @@ class ArcadeRealtime:
         timestamps.append(now)
 
     def lobby_view(self) -> list[dict[str, Any]]:
-        spectator_counts = {
-            room_code: len(self._room_spectators(room_code))
-            for room_code in self.rooms.rooms
-        }
+        spectator_counts = Counter(self.watched_rooms.values())
         return build_lobby_view(
             list(self.rooms.rooms.values()),
             self.engines,
@@ -1336,7 +1466,6 @@ class ArcadeRealtime:
         await self._broadcast_memberships({
             player.account_id for player in room.players if not player.is_bot
         } | {spectator.account_id for spectator in self._room_spectators(room.code)})
-        engine = self.engines[room.game_key]
         if (
             room.phase == "lobby"
             or not room.options.get("allowSpectators", True)
@@ -1357,27 +1486,25 @@ class ArcadeRealtime:
                         "被观战玩家已经离开，对局观战结束",
                     )
         spectators = self._room_spectators(room.code)
-        for player in room.players:
-            await self._server.emit(
-                "arcade:snapshot",
-                build_room_view(room, player, engine, spectators),
-                room=self._channel(room.code, player.id),
+        for member in [*room.players, *spectators]:
+            if isinstance(member, ArcadePlayer) and member.left_room:
+                continue
+            await self._notify(self._publish_snapshot(room, member, spectators))
+
+    async def _publish_snapshot(
+        self, room: ArcadeRoom, member: ArcadePlayer | ArcadeSpectator,
+        spectators: list[ArcadeSpectator],
+    ) -> None:
+        engine = self.engines[room.game_key]
+        if isinstance(member, ArcadeSpectator):
+            channel = self._spectator_channel(room.code, member.account_id)
+            snapshot = build_spectator_room_view(
+                room, room.player(member.target_player_id), member, engine, spectators,
             )
-        for spectator in spectators:
-            target = room.player(spectator.target_player_id)
-            await self._server.emit(
-                "arcade:snapshot",
-                build_spectator_room_view(
-                    room,
-                    target,
-                    spectator,
-                    engine,
-                    spectators,
-                ),
-                room=self._spectator_channel(
-                    room.code, spectator.account_id
-                ),
-            )
+        else:
+            channel = self._channel(room.code, member.id)
+            snapshot = build_room_view(room, member, engine, spectators)
+        await self._server.emit("arcade:snapshot", snapshot, room=channel)
 
     async def broadcast_realtime_frame(self, room: ArcadeRoom) -> None:
         engine = self.engines[room.game_key]
@@ -1386,16 +1513,18 @@ class ArcadeRealtime:
             return
         spectators = self._room_spectators(room.code)
         for player in room.players:
+            if player.left_room:
+                continue
             await self._server.emit(
                 "arcade:frame",
-                frame_builder(room, player),
+                {**frame_builder(room, player), "gameId": room.operation_id},
                 room=self._channel(room.code, player.id),
             )
         for spectator in spectators:
             target = room.player(spectator.target_player_id)
             await self._server.emit(
                 "arcade:frame",
-                frame_builder(room, target),
+                {**frame_builder(room, target), "gameId": room.operation_id},
                 room=self._spectator_channel(
                     room.code,
                     spectator.account_id,
@@ -1450,10 +1579,17 @@ class ArcadeRealtime:
         )
         self.spectator_sids[(room.code, spectator.account_id)].add(sid)
 
-    async def _clear_room_session(self, sid: str) -> None:
+    async def _clear_room_session(
+        self, sid: str, room_code: str | None = None, seat_id: str | None = None,
+    ) -> None:
         try:
             session = await self._server.get_session(sid)
         except KeyError:
+            return
+        if room_code is not None and (
+            session.get("arcade_room_code") != room_code
+            or (session.get("arcade_player_id") or session.get("arcade_spectator_id")) != seat_id
+        ):
             return
         session.pop("arcade_room_code", None)
         session.pop("arcade_player_id", None)
@@ -1471,6 +1607,7 @@ class ArcadeRealtime:
         event: str,
         message: str,
         silent: bool = False,
+        skip_notification_sid: str | None = None,
     ) -> None:
         key = (room_code, player_id)
         target_sids = list(self.active_sids.pop(key, set()))
@@ -1485,17 +1622,19 @@ class ArcadeRealtime:
             "silent": silent,
         }
         for target_sid in notification_sids:
-            await self._server.emit(
-                event,
-                payload,
-                to=target_sid,
-            )
+            # A closure cancels pending entry on the initiating tab. It will
+            # receive the new membership directly, but still needs unbinding.
+            if target_sid == skip_notification_sid:
+                continue
+            await self._notify(self._server.emit(event, payload, to=target_sid))
         for target_sid in target_sids:
-            await self._server.leave_room(
-                target_sid,
-                self._channel(room_code, player_id),
-            )
-            await self._clear_room_session(target_sid)
+            await self._notify(self._server.leave_room(target_sid, self._channel(room_code, player_id)))
+            await self._notify(self._clear_room_session(target_sid, room_code, player_id))
+
+    def _remove_spectator(self, room_code: str, account_id: str) -> ArcadeSpectator | None:
+        if self.watched_rooms.get(account_id) == room_code:
+            self.watched_rooms.pop(account_id, None)
+        return self.spectators.pop((room_code, account_id), None)
 
     async def _disconnect_spectator(
         self, sid: str, session: dict[str, Any]
@@ -1509,7 +1648,7 @@ class ArcadeRealtime:
         if self.spectator_sids[key]:
             return
         self.spectator_sids.pop(key, None)
-        removed = self.spectators.pop(key, None)
+        removed = self._remove_spectator(room_code, account_id)
         room = self.rooms.rooms.get(room_code)
         if removed is not None and room is not None:
             room.revision += 1
@@ -1530,9 +1669,10 @@ class ArcadeRealtime:
         room_code: str,
         account_id: str,
         message: str,
+        *, skip_notification_sid: str | None = None,
     ) -> None:
         key = (room_code, account_id)
-        spectator = self.spectators.pop(key, None)
+        spectator = self._remove_spectator(room_code, account_id)
         target_sids = list(self.spectator_sids.pop(key, set()))
         if spectator is None and not target_sids:
             return
@@ -1541,16 +1681,14 @@ class ArcadeRealtime:
             "spectatorId": spectator.id if spectator is not None else None,
             "membershipVersion": self._membership_response(account_id)["membershipVersion"],
         }
-        for target_sid in self.account_sids.get(account_id) or set(target_sids):
-            await self._server.emit(
-                "arcade:watch:ended", payload, to=target_sid
-            )
+        for target_sid in tuple(self.account_sids.get(account_id) or target_sids):
+            if target_sid != skip_notification_sid:
+                await self._notify(self._server.emit("arcade:watch:ended", payload, to=target_sid))
         for target_sid in target_sids:
-            await self._server.leave_room(
-                target_sid,
-                self._spectator_channel(room_code, account_id),
-            )
-            await self._clear_room_session(target_sid)
+            await self._notify(self._server.leave_room(
+                target_sid, self._spectator_channel(room_code, account_id)
+            ))
+            await self._notify(self._clear_room_session(target_sid, room_code, payload["spectatorId"]))
 
     def _watchable_room(
         self,
@@ -1560,6 +1698,8 @@ class ArcadeRealtime:
         room = self.rooms.get_room(payload.room_code)
         if room.game_key != payload.game_key:
             raise ArcadeRoomError("房间所属游戏不正确")
+        if not room.has_online_humans:
+            raise ArcadeRoomError("房间成员暂时都不在线，无法观战")
         if room.phase == "lobby":
             raise ArcadeRoomError("游戏尚未开始，请直接加入房间")
         if room.phase == "finished":
@@ -1575,12 +1715,6 @@ class ArcadeRealtime:
             for player in room.players
         ):
             raise ArcadeRoomError("你已经是这局游戏的玩家")
-        active = self.rooms.active_room_for_account(identity["id"])
-        if active is not None:
-            raise ActiveRoomError(active[0])
-        current_watch = self._spectator_for_account(identity["id"])
-        if current_watch is not None and current_watch[0] != room.code:
-            raise ArcadeRoomError("请先退出当前观战")
         return room
 
     def _ensure_not_spectating(self, account_id: str) -> None:
@@ -1590,15 +1724,10 @@ class ArcadeRealtime:
     def _spectator_for_account(
         self, account_id: str
     ) -> tuple[str, ArcadeSpectator] | None:
-        return next(
-            (
-                (room_code, spectator)
-                for (room_code, spectator_account_id), spectator
-                in self.spectators.items()
-                if spectator_account_id == account_id
-            ),
-            None,
-        )
+        code = self.watched_rooms.get(account_id)
+        if code is None:
+            return None
+        return code, self.spectators[(code, account_id)]
 
     def _room_spectators(self, room_code: str) -> list[ArcadeSpectator]:
         return [
@@ -1661,6 +1790,8 @@ class ArcadeRealtime:
                 raise KeyError("spectator")
             room = self.rooms.get_room(session["arcade_room_code"])
             player = room.player(session["arcade_player_id"])
+            if player.account_id != session.get("account_id"):
+                raise KeyError("account_id")
             return room, player
         except (KeyError, TypeError) as exc:
             raise ArcadeRoomError("连接还没有加入这个游戏房间") from exc
@@ -1675,6 +1806,8 @@ class ArcadeRealtime:
             room = self.rooms.get_room(session["arcade_room_code"])
             account_id = str(session["account_id"])
             spectator = self.spectators[(room.code, account_id)]
+            if spectator.id != session.get("arcade_spectator_id"):
+                raise KeyError("stale spectator")
             return room, spectator
         except (KeyError, TypeError) as exc:
             raise ArcadeRoomError("连接当前没有在观战") from exc

@@ -45,7 +45,7 @@ const quickGames = computed(() => Array.from({ length: Math.min(4, picks.length)
 const roomsSection = ref<HTMLElement | null>(null)
 const availableKeys = new Set(GAME_CATALOG.map(game => game.key))
 const publicRooms = computed(() => arcade.availableRooms
-  .filter(room => !room.cleanupAvailable && availableKeys.has(room.gameKey))
+  .filter(room => availableKeys.has(room.gameKey))
   .sort((a, b) => Number((b.phase ?? 'lobby') === 'lobby') - Number((a.phase ?? 'lobby') === 'lobby')
     || b.playerCount - a.playerCount))
 const roomCountByGame = computed(() => {

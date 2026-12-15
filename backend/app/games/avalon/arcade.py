@@ -356,7 +356,6 @@ class AvalonEngine:
             for message in room.chat_messages
         ]
         domain.all_humans_offline_since = room.all_humans_offline_since
-        domain.cleanup_ready = room.cleanup_ready
         domain.host_offline_since = room.host_offline_since
         return domain
 
@@ -556,7 +555,6 @@ class AvalonEngine:
                 for message in legacy.chat_messages
             ],
             all_humans_offline_since=legacy.all_humans_offline_since,
-            cleanup_ready=legacy.cleanup_ready,
             host_offline_since=legacy.host_offline_since,
         )
         return room

@@ -23,7 +23,8 @@
 
 - `room.disconnect_forfeit`：仍有真人在线时，某位玩家掉线超过 10 分钟并被判定弃权。
 - `room.disconnect_timeout_resolved`：游戏已不需要对该玩家执行额外的掉线弃权动作。
-- `room.cleanup_ready`：所有真人离线满 10 分钟，房间进入可清理状态；该事件不代表产生胜负。
+- `room.expired` 记录全员离线后自动回收的房间。回收不会产生新战绩。
+- `room.maintenance_failed` 记录单个房间的维护异常，可按游戏和房间号排查。
 - `room.abandoned`：玩家主动放弃单人挑战，或认输并退出多人对局。
 - `account.active_room_conflict`：同一账号已占用一个房间时，又尝试创建或加入其他房间。
 - `account.session_replaced`：注册账号产生新登录会话，数据库中的旧会话已失效。

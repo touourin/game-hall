@@ -62,6 +62,7 @@ async function openApp(path: string) {
   const pinia = createPinia()
   store = useArcadeStore(pinia)
   wrapper = mount(App, {
+    attachTo: document.body,
     global: {
       plugins: [pinia, router],
       stubs: {
@@ -80,7 +81,7 @@ async function openApp(path: string) {
 
 function activeMember(): ArcadeMembership {
   return {
-    roomCode: 'TEST', gameKey: 'gomoku', gameName: '五子棋', roomName: '测试房间',
+    gameId: 'lobby-1', roomCode: 'TEST', gameKey: 'gomoku', gameName: '五子棋', roomName: '测试房间',
     playerId: 'p1', mode: 'player', phase: 'lobby', roundNumber: 0,
     isActive: false, isSolo: false,
   }
@@ -88,7 +89,7 @@ function activeMember(): ArcadeMembership {
 
 function roomSnapshot(): ArcadeSnapshot {
   return {
-    roomCode: 'TEST', gameKey: 'gomoku', phase: 'lobby', roundNumber: 0,
+    gameId: 'lobby-1', roomCode: 'TEST', gameKey: 'gomoku', phase: 'lobby', roundNumber: 0,
     revision: 1, self: { id: 'p1' },
   } as ArcadeSnapshot
 }
@@ -173,6 +174,71 @@ it('returns a closed room to its game entry without redirecting unrelated pages'
   store.closedRoomCode = 'OTHER'
   await flushPromises()
   expect(router.currentRoute.value.fullPath).toBe('/categories/board')
+})
+
+it('switches from a waiting room without prompting on an invitation', async () => {
+  mocks.emitWithAck.mockResolvedValue({ ok: true, membership: activeMember(), membershipVersion: 2 })
+  const { wrapper, store, router } = await openApp('/games/go/rooms/NEXT')
+  const join = wrapper.get('.match-primary-action')
+  expect(join.attributes('disabled')).toBeUndefined()
+  const next = { ...activeMember(), roomCode: 'NEXT', gameKey: 'go', playerId: 'p2' }
+  mocks.emitWithAck.mockResolvedValueOnce({
+    ok: true, membership: next, membershipVersion: 3, playerId: 'p2',
+    snapshot: { ...roomSnapshot(), roomCode: 'NEXT', gameKey: 'go', self: { id: 'p2' } },
+  })
+  await join.trigger('click')
+  expect(document.querySelector('.room-switch-modal')).toBeNull()
+  await flushPromises()
+  expect(mocks.emitWithAck).toHaveBeenLastCalledWith('arcade:join', {
+    game_key: 'go', room_code: 'NEXT',
+    switch_from: { game_id: 'lobby-1', room_code: 'TEST', player_id: 'p1', round_number: 0, membership_version: 2, abandon: false },
+  })
+  expect(store.snapshot?.roomCode).toBe('NEXT')
+  expect(router.currentRoute.value.fullPath).toBe('/games/go/rooms/NEXT')
+})
+
+it('requires fresh consent after the first round is replaced by a different first round', async () => {
+  const playing = { ...activeMember(), gameId: 'match-1', isActive: true, phase: 'playing', roundNumber: 1 }
+  mocks.emitWithAck.mockResolvedValue({ ok: true, membership: playing, membershipVersion: 2 })
+  const { wrapper, store } = await openApp('/games/hanoi')
+  const start = wrapper.get('.solo-start-button')
+  await start.trigger('click')
+  expect(document.querySelector('.room-switch-modal .confirm')?.textContent).toContain('认输并退出')
+  document.querySelector<HTMLButtonElement>('.room-switch-modal .cancel')!.click()
+  await flushPromises()
+  expect(store.activeRoomCode).toBe('TEST')
+  expect(mocks.emitWithAck).toHaveBeenCalledTimes(1)
+  await start.trigger('click')
+  mocks.emitWithAck.mockResolvedValue({
+    ok: true, membership: { ...playing, gameId: 'match-2' },
+    membershipVersion: 3,
+  })
+  await store.syncActiveRoom()
+  expect(document.querySelector('.room-switch-modal')).toBeNull()
+  await start.trigger('click')
+  const confirm = document.querySelector<HTMLButtonElement>('.room-switch-modal .confirm')!
+  expect(confirm.textContent).toContain('认输并退出')
+  mocks.emitWithAck.mockResolvedValueOnce({ ok: false, error: '创建失败' })
+  confirm.click()
+  await flushPromises()
+  expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:create', expect.objectContaining({
+    game_key: 'hanoi',
+    switch_from: { game_id: 'match-2', room_code: 'TEST', player_id: 'p1', round_number: 1, membership_version: 3, abandon: true },
+  }))
+  expect(store.activeRoomCode).toBe('TEST')
+  expect(store.entryError).toBe('创建失败')
+  expect(mocks.emitWithAck.mock.calls.map(([event]) => event)).not.toContain('arcade:start')
+})
+
+it('continues to restore the existing seat without a switch prompt', async () => {
+  mocks.emitWithAck.mockResolvedValue({ ok: true, membership: activeMember(), membershipVersion: 2 })
+  const { wrapper } = await openApp('/games/gomoku')
+  await wrapper.get('.match-mode-control button:last-child').trigger('click')
+  await wrapper.get('.room-code-input').setValue('test')
+  await wrapper.get('.match-primary-action').trigger('click')
+  await flushPromises()
+  expect(document.querySelector('.room-switch-modal')).toBeNull()
+  expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:join', { game_key: 'gomoku', room_code: 'TEST' })
 })
 
 it('does not restore a late room reply after returning to the category during entry', async () => {

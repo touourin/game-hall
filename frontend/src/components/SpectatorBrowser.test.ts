@@ -1,8 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ArcadeLobbyRoom } from '../types/arcade'
-import { useArcadeStore } from '../stores/arcade'
 import SpectatorBrowser from './SpectatorBrowser.vue'
 
 const room: ArcadeLobbyRoom = {
@@ -30,8 +29,6 @@ describe('SpectatorBrowser', () => {
   })
 
   it('lets the viewer choose one player perspective', async () => {
-    const arcade = useArcadeStore()
-    const watchRoom = vi.spyOn(arcade, 'watchRoom').mockResolvedValue(true)
     const wrapper = mount(SpectatorBrowser, {
       props: {
         gameKey: 'poker',
@@ -46,9 +43,8 @@ describe('SpectatorBrowser', () => {
     await targetButtons[1]!.trigger('click')
     await flushPromises()
 
-    expect(watchRoom).toHaveBeenCalledWith('poker', 'VIEW', 'p2')
-    expect(wrapper.emitted('watched')).toEqual([[
-      { gameKey: 'poker', roomCode: 'VIEW' },
+    expect(wrapper.emitted('watchPlayer')).toEqual([[
+      { roomCode: 'VIEW', playerId: 'p2' },
     ]])
   })
 })

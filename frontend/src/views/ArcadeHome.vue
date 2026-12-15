@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { History, Settings, Trophy, UsersRound } from '@lucide/vue'
+import { History, Settings, Trophy } from '@lucide/vue'
 import type { AccountProfile } from '../account'
-import type { ArcadeGameKey, GameCatalogItem } from '../types/arcade'
+import type { ArcadeGameKey, ArcadeRoomSwitch, GameCatalogItem } from '../types/arcade'
 import { useArcadeStore } from '../stores/arcade'
 import LeaderboardModal from '../components/LeaderboardModal.vue'
 import StatsModal from '../components/StatsModal.vue'
-import CleanupRoomButton from '../components/CleanupRoomButton.vue'
 import GameHomeHeader from '../components/GameHomeHeader.vue'
 import FriendButton from '../components/friends/FriendButton.vue'
 import SoloChallengeLauncher from '../components/SoloChallengeLauncher.vue'
@@ -15,8 +14,9 @@ import MultiplayerMatchLauncher from '../components/MultiplayerMatchLauncher.vue
 import { defaultGameRules } from '../gameRules'
 import { isSoloGameKey } from '../gameCatalog'
 import { gameRegistration } from '../game-platform/registry'
-import AvatarImage from '../components/AvatarImage.vue'
+import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 import CurrentRoomCard from '../components/CurrentRoomCard.vue'
+import ConfirmModal from '../components/ui/ConfirmModal.vue'
 
 const props = withDefaults(defineProps<{
   game: GameCatalogItem
@@ -51,18 +51,38 @@ const gameRooms = computed(() =>
   arcade.availableRooms.filter((room) => room.gameKey === props.game.key),
 )
 const rooms = computed(() => gameRooms.value.filter(
-  (room) => !room.cleanupAvailable && (room.phase ?? 'lobby') === 'lobby',
+  (room) => (room.phase ?? 'lobby') === 'lobby',
 ))
 const watchRooms = computed(() => gameRooms.value.filter(
-  (room) => !room.cleanupAvailable && room.watchable,
+  (room) => room.watchable,
 ))
-const cleanupRooms = computed(() => gameRooms.value.filter((room) => room.cleanupAvailable))
-const joiningOwnRoom = computed(() => mode.value === 'join' && !arcade.isSpectating
+const joiningOwnRoom = computed(() => !isSolo.value && mode.value === 'join' && !arcade.isSpectating
   && arcade.activeGame === gameKey.value && arcade.activeRoomCode === roomCode.value.trim().toUpperCase())
 const canSubmit = computed(
-  () => arcade.canEnter && (!arcade.activeRoomCode || joiningOwnRoom.value) && (
+  () => arcade.canEnter && (!arcade.activeRoomCode || joiningOwnRoom.value || !!arcade.switchTarget) && (
     isSolo.value || mode.value === 'create' || roomCode.value.trim().length >= 4
   ),
+)
+const roomHint = computed(() => {
+  if (!arcade.activeRoomCode) return ''
+  if (joiningOwnRoom.value) return '将恢复你在此房间的座位和进度。'
+  if (arcade.isSpectating) return '成功进入新房间后将自动退出观战。'
+  if (!arcade.switchTarget) return '正在确认原房间状态…'
+  if (!arcade.switchTarget.abandon) return `进入新房间后，将自动释放房间 ${arcade.activeRoomCode} 的座位。`
+  return `你在房间 ${arcade.activeRoomCode} 还有座位，确认换房后才会退出。`
+})
+type WatchTarget = { roomCode: string; playerId: string }
+const switchConfirmation = ref<{
+  watchTarget?: WatchTarget
+  target: ArcadeRoomSwitch
+  title: string
+  description: string
+  confirmLabel: string
+} | null>(null)
+
+watch(
+  [gameKey, mode, roomCode, () => props.invitedRoom, () => arcade.connected, () => arcade.switchTarget?.membership_version],
+  () => { switchConfirmation.value = null },
 )
 
 watch(gameKey, (key) => {
@@ -79,18 +99,53 @@ watch(
   },
 )
 
-async function submit() {
-  if (!canSubmit.value) return
+function requestEntry(watchTarget?: WatchTarget) {
+  if (!arcade.canEnter || (!watchTarget && !canSubmit.value)) return
+  const sameRoom = watchTarget
+    ? arcade.isSpectating && arcade.activeRoomCode === watchTarget.roomCode
+    : joiningOwnRoom.value
+  if (sameRoom || !arcade.activeRoomCode) return submit(undefined, watchTarget)
+  const member = arcade.membership
+  const target = arcade.switchTarget
+  if (!member || !target) return
+  if (!target.abandon) return submit(target, watchTarget)
+  const { confirmation } = roomExitPolicy(member)
+  const destination = watchTarget ? `观战${props.game.name}房间 ${watchTarget.roomCode}`
+    : isSolo.value ? `开始新的${props.game.name}挑战`
+    : mode.value === 'create' ? `创建新的${props.game.name}房间`
+    : `加入${props.game.name}房间 ${roomCode.value.trim().toUpperCase()}`
+  const consequence = !confirmation ? '换房后将释放原座位。'
+    : member.isSolo ? '换房会放弃本次挑战，未完成的进度不会保留。'
+    : `换房后，你将在原对局中${confirmation.confirmLabel}，无法再返回本局。`
+  switchConfirmation.value = {
+    target, watchTarget,
+    title: `确认${destination}？`,
+    description: `你还在${member.gameName}房间 ${member.roomCode}。${consequence}`,
+    confirmLabel: confirmation?.confirmLabel ?? '退出并换房',
+  }
+}
+
+function confirmSwitch() {
+  const saved = switchConfirmation.value
+  if (!saved || !arcade.canEnter || (!saved.watchTarget && !canSubmit.value)
+    || saved.target.membership_version !== arcade.switchTarget?.membership_version) return
+  switchConfirmation.value = null
+  return submit(saved.target, saved.watchTarget)
+}
+
+async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) {
   const key = props.game.key as ArcadeGameKey
-  if (isSolo.value || mode.value === 'create') {
+  if (watchTarget) {
+    if (!await arcade.watchRoom(key, watchTarget.roomCode, watchTarget.playerId, switchFrom)) return
+  } else if (isSolo.value || mode.value === 'create') {
     const normalizedRoomName = roomName.value.trim()
-    const created = normalizedRoomName
-      ? await arcade.createRoom(key, rules.value, normalizedRoomName)
+    const created = switchFrom || normalizedRoomName
+      ? await arcade.createRoom(key, rules.value, normalizedRoomName, switchFrom)
       : await arcade.createRoom(key, rules.value)
     if (!created) return
     if (isSolo.value) await arcade.startGame()
   }
-  else if (!await arcade.joinRoom(key, roomCode.value)) return
+  else if (!await arcade.joinRoom(key, roomCode.value, switchFrom)) return
 
   const enteredRoomCode = arcade.activeRoomCode
   if (enteredRoomCode) {
@@ -120,9 +175,21 @@ async function submit() {
     </GameHomeHeader>
 
     <CurrentRoomCard @resume="emit('resumeRoom')" />
+    <ConfirmModal
+      v-if="switchConfirmation"
+      panel-class="room-switch-modal"
+      :title="switchConfirmation.title"
+      :description="switchConfirmation.description"
+      :confirm-label="switchConfirmation.confirmLabel"
+      :tone="switchConfirmation.target.abandon ? 'danger' : 'default'"
+      :busy="!arcade.canEnter"
+      cancel-label="留在原房间"
+      @close="switchConfirmation = null"
+      @confirm="confirmSwitch"
+    />
     <section v-if="arcade.entryState === 'loading' || arcade.entryState === 'error'" class="surface room-entry-status" role="status">
       <p>{{ arcade.entryState === 'loading' ? '正在加载房间…' : arcade.entryError }}</p>
-      <button v-if="arcade.entryState === 'error' && arcade.activeRoomCode" type="button" :disabled="!arcade.canEnter" @click="emit('resumeRoom')">重试进入</button>
+      <button v-if="arcade.entryState === 'error' && arcade.activeRoomCode" type="button" :disabled="!arcade.canEnter" @click="emit('resumeRoom')">返回房间 {{ arcade.activeRoomCode }}</button>
       <button type="button" @click="emit('back')">{{ backLabel }}</button>
     </section>
 
@@ -139,33 +206,19 @@ async function submit() {
       :rooms="rooms"
       :guest="account.isGuest"
       :disabled="!canSubmit"
-      :active-room="Boolean(arcade.activeRoomCode)"
+      :room-hint="roomHint"
       :returning="joiningOwnRoom"
       :status-label="!arcade.connected ? '连接中' : arcade.membershipStatus !== 'ready' ? '待确认' : arcade.busy ? '处理中' : arcade.activeRoomCode ? '已有房间' : '可用'"
-      @submit="submit"
+      @submit="requestEntry()"
     />
-
-    <section v-if="cleanupRooms.length" class="surface cleanup-room-browser">
-      <header>
-        <div><span class="cleanup-browser-icon"><UsersRound :size="19" /></span><div><strong>待清理的房间</strong><small>所有真人已离线超过 10 分钟</small></div></div>
-        <span>{{ cleanupRooms.length }} 间</span>
-      </header>
-      <div class="cleanup-room-list">
-        <article v-for="room in cleanupRooms" :key="room.roomCode" class="cleanup-room-item">
-          <AvatarImage class="avatar" :src="room.hostAvatarUrl" :name="room.hostName" />
-          <span class="available-room-copy"><strong>{{ room.roomName || `${room.hostName}的房间` }}</strong><small>房间 {{ room.roomCode }} · {{ room.phase === 'lobby' ? '等待阶段' : '未完成对局' }}</small></span>
-          <CleanupRoomButton :room-code="room.roomCode" :busy="arcade.busy" @confirm="arcade.cleanupRoom(room.roomCode)" />
-        </article>
-      </div>
-    </section>
 
     <SoloChallengeLauncher
       v-if="isSolo"
       v-model="rules"
       :game-key="gameKey"
       :disabled="!canSubmit"
-      :active-room="Boolean(arcade.activeRoomCode)"
-      @start="submit"
+      :room-hint="roomHint"
+      @start="requestEntry()"
     />
 
     <SpectatorBrowser
@@ -175,9 +228,9 @@ async function submit() {
       :game-name="game.name"
       :rooms="watchRooms"
       :initial-room-code="invitedRoom"
-      :disabled="!arcade.canEnter || Boolean(arcade.activeRoomCode)"
+      :disabled="!arcade.canEnter"
       :guest="account.isGuest"
-      @watched="emit('roomEntered', $event)"
+      @watch-player="requestEntry"
     />
 
     <StatsModal
@@ -205,21 +258,8 @@ async function submit() {
 .solo-arcade-home :deep(.game-home-header) { min-height: 178px; padding-bottom: 35px; }
 .solo-arcade-home :deep(.game-home-header::after) { bottom: 14px; }
 .arcade-home:not(.solo-arcade-home) :deep(.spectator-browser) { width: 100%; }
-.cleanup-room-browser { width: 100%; margin: 0 auto; padding: 16px; }
-.multiplayer-match-launcher + .cleanup-room-browser { margin-top: 18px; }
-.cleanup-room-browser > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
-.cleanup-room-browser > header > div { min-width: 0; display: flex; align-items: center; gap: 10px; }
-.cleanup-room-browser header strong, .cleanup-room-browser header small { display: block; }.cleanup-room-browser header small { margin-top: 2px; color: var(--muted); }
-.cleanup-room-browser > header > span { flex: 0 0 auto; border-radius: 999px; padding: 5px 8px; color: var(--negative-ink, #efaaa7); background: rgba(134, 45, 49, .1); font-size: 11px; font-weight: 800; }
-.cleanup-browser-icon { width: 38px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 11px; color: var(--negative-ink, #efaaa7); background: rgba(134, 45, 49, .15); }
-.cleanup-room-list { display: grid; gap: 8px; }
-.cleanup-room-item { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; border: 1px solid rgba(231, 119, 119, .24); border-radius: 13px; padding: 11px 12px; background: rgba(96, 32, 36, .1); }
 @media (max-width: 600px) {
   .arcade-home { padding-right: 12px; padding-left: 12px; }
-  .cleanup-room-browser { padding: 14px; }
-  .cleanup-room-browser > header { align-items: flex-start; gap: 8px; }
-  .cleanup-room-browser header small { font-size: 10px; line-height: 1.45; }
-  .cleanup-room-item { grid-template-columns: auto minmax(0, 1fr); }.cleanup-room-item :deep(.cleanup-room-button) { grid-column: 1 / -1; width: 100%; }
   .solo-arcade-home :deep(.game-home-header) { padding-bottom: 27px; }
 }
 </style>

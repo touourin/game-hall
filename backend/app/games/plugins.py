@@ -474,6 +474,13 @@ def _load_engine_factory(
     package_name = f"game_hall_plugin_{plugin_key.replace('-', '_')}"
     backend_package_name = f"{package_name}.backend"
     module_name = f"{backend_package_name}.plugin"
+    # Re-importing the same plugin replaces the classes referenced by live
+    # rooms and makes their state unpicklable. Still create fresh engines.
+    loaded = sys.modules.get(module_name)
+    if loaded is not None and loaded.__file__ == str(entry.resolve()):
+        factory = getattr(loaded, "create_engine", None)
+        if callable(factory):
+            return cast(Callable[[], GameEngine], factory)
     _remove_plugin_modules(package_name)
 
     package = ModuleType(package_name)

@@ -7,10 +7,15 @@ import type { ArcadeSnapshot } from '../types/arcade'
 const props = defineProps<{ snapshot: ArcadeSnapshot }>()
 const emit = defineEmits<{ edit: [] }>()
 const isLobby = computed(() => props.snapshot.phase === 'lobby')
+const retentionLabel = computed(() => {
+  if (isLobby.value) return '全员离线后保留 3 分钟'
+  if (props.snapshot.phase === 'finished') return '全员离线后保留 1 分钟'
+  return '掉线保护 10 分钟'
+})
 const labels = computed(() => [
   ...gameRuleLabels(props.snapshot.gameKey, props.snapshot.options),
   props.snapshot.options.allowSpectators === false ? '关闭观战' : '允许第一人称观战',
-  '掉线保护 10 分钟',
+  retentionLabel.value,
 ])
 </script>
 

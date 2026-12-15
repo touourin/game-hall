@@ -20,6 +20,11 @@ const status = computed(() => {
   if (member?.phase === 'finished') return '已结束'
   return member ? '对局中' : '房间状态待确认'
 })
+const returnDeadline = computed(() => {
+  const expiresAt = arcade.membership?.offlineExpiresAt
+  if (!expiresAt || arcade.membershipStatus !== 'ready') return ''
+  return new Date(expiresAt).toLocaleTimeString('zh-CN', { hour12: false })
+})
 const unavailable = computed(() => !arcade.canEnter)
 const exitPolicy = computed(() => arcade.membership ? roomExitPolicy(arcade.membership) : null)
 const exitTarget = computed(() => arcade.exitTarget())
@@ -38,6 +43,7 @@ const syncNotice = computed(() => {
         <small>{{ status }}</small>
         <strong>{{ gameName }}</strong>
         <span>房间 {{ arcade.activeRoomCode }}</span>
+        <span v-if="returnDeadline">全员离线 · {{ returnDeadline }} 前可返回</span>
       </div>
     </div>
     <div class="current-room-actions">

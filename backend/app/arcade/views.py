@@ -7,11 +7,11 @@ from backend.app.games.base import GameEngine, LobbyViewProvider
 from .bots import ArcadeBotService
 from .models import ArcadePlayer, ArcadeRoom, ArcadeSpectator
 from .rooms import (
-    ACTIVE_GAME_PHASES,
     DISCONNECT_FORFEIT_GRACE,
     HOST_TRANSFER_GRACE,
     MAX_CHAT_LENGTH,
     can_undo_for_player,
+    game_is_active,
     game_supports_draw,
     game_supports_score_request,
     game_supports_undo,
@@ -31,16 +31,9 @@ def build_lobby_view(
             spectator_count=(spectator_counts or {}).get(room.code, 0),
         )
         for room in rooms
-        if room.cleanup_ready
-        or (
-            room.listed
-            and (
-                room.phase == "lobby"
-                or (
-                    room.phase != "finished"
-                    and room.options.get("allowSpectators", True)
-                )
-            )
+        if room.listed and room.has_online_humans and (
+            room.phase == "lobby"
+            or (room.phase != "finished" and room.options.get("allowSpectators", True))
         )
     ]
 
@@ -52,7 +45,8 @@ def build_lobby_room_view(
     spectator_count: int = 0,
 ) -> dict[str, Any]:
     watchable = (
-        room.phase not in {"lobby", "finished"}
+        room.has_online_humans
+        and room.phase not in {"lobby", "finished"}
         and room.options.get("allowSpectators", True)
     )
     return {
@@ -82,8 +76,6 @@ def build_lobby_room_view(
         "phase": room.phase,
         "watchable": watchable,
         "spectatorCount": spectator_count,
-        "cleanupAvailable": room.cleanup_ready,
-        "allHumansOffline": room.all_humans_offline_since is not None,
     }
 
 
@@ -109,12 +101,7 @@ def build_room_view(
         if pending_request is not None
         else None
     )
-    active_phase_checker = getattr(engine, "is_active_phase", None)
-    is_active_phase = (
-        bool(active_phase_checker(room.phase))
-        if active_phase_checker is not None
-        else room.phase in ACTIVE_GAME_PHASES
-    )
+    is_active_phase = game_is_active(room, engine)
     restart_checker = getattr(engine, "can_restart", None)
     can_restart = room.phase == "finished" and (
         bool(restart_checker(room, viewer))
@@ -156,6 +143,7 @@ def build_room_view(
     bot_availability = ArcadeBotService.availability(room, engine)
     return {
         "revision": room.revision,
+        "gameId": room.operation_id,
         "roomCode": room.code,
         "roomName": room.name,
         "gameKey": room.game_key,

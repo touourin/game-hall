@@ -58,11 +58,10 @@ async def restore_room_state() -> None:
         for code, room in restore_legacy_rooms(state).items():
             restored.setdefault(code, room)
 
-    arcade_realtime.rooms.rooms = restored
     restored_at = datetime.now(timezone.utc)
     for room in restored.values():
         room.lock = asyncio.Lock()
-        room.cleanup_ready = getattr(room, "cleanup_ready", False)
+        room.reset_lobby_consent()
         room.stats_eligible = getattr(room, "stats_eligible", True)
         room.host_offline_since = None
         engine = arcade_realtime.engines.get(room.game_key)
@@ -70,10 +69,7 @@ async def restore_room_state() -> None:
         if callable(repair_restored_room):
             repair_restored_room(room)
 
-        had_connected_human = any(
-            player.connected and not getattr(player, "is_bot", False)
-            for player in room.players
-        )
+        had_connected_human = room.has_online_humans
         for player in room.players:
             player.is_bot = getattr(player, "is_bot", False)
             player.bot_difficulty = getattr(
@@ -95,8 +91,10 @@ async def restore_room_state() -> None:
             room.stats_eligible = False
         if had_connected_human:
             room.all_humans_offline_since = restored_at
-            room.cleanup_ready = False
-        arcade_realtime.rooms.update_presence(room, now=restored_at)
+    arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
+    # Persist the first disconnect time too, so repeated restarts cannot extend it.
+    if restored:
+        await persist_room_state()
 
 
 async def persist_room_state() -> None:
@@ -128,12 +126,12 @@ async def maintain_game_rooms() -> None:
         await asyncio.sleep(1)
         try:
             await arcade_realtime.maintain()
-            await persist_room_state()
         except Exception:
             logger.exception(
                 "Room maintenance iteration failed",
                 extra={"event": "maintenance.failed"},
             )
+        await persist_room_state()
 
 
 @sio.event

@@ -136,10 +136,16 @@ const exitPolicy = computed(() => roomExitPolicy({
 }))
 const exitTarget = computed(() => ({
   room_code: props.snapshot.roomCode,
+  game_id: props.snapshot.gameId,
   player_id: isSpectating.value ? undefined : props.snapshot.self.id,
   spectator_id: isSpectating.value ? props.snapshot.viewer?.id : undefined,
   round_number: props.snapshot.roundNumber,
 }))
+
+watch(() => props.snapshot.gameId, () => {
+  ruleEditor.value = null
+  showQr.value = false
+})
 
 function openRuleEditor() {
   ruleEditor.value = withDefaultGameRules(
@@ -249,7 +255,7 @@ function openSharedChat() {
       </template>
     </component>
 
-    <RoomContentBoundary :room-key="`${snapshot.roomCode}:${snapshot.self.id}`">
+    <RoomContentBoundary :room-key="`${snapshot.roomCode}:${snapshot.self.id}:${snapshot.gameId}`">
     <HostTransferNotice :transfer-at="snapshot.hostTransferAt" />
 
     <section v-if="isSpectating" class="surface spectator-mode-banner" role="status">

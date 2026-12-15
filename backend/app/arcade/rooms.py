@@ -31,7 +31,10 @@ ROOM_ALPHABET = "".join(
     for character in string.ascii_uppercase + string.digits
     if character not in "0O1I"
 )
-ROOM_CLEANUP_GRACE = timedelta(minutes=10)
+LOBBY_RETENTION = timedelta(minutes=3)
+FINISHED_RETENTION = timedelta(minutes=1)
+MULTIPLAYER_RETENTION = timedelta(minutes=10)
+SOLO_RETENTION = timedelta(minutes=30)
 DISCONNECT_FORFEIT_GRACE = timedelta(minutes=10)
 HOST_TRANSFER_GRACE = timedelta(seconds=20)
 MAX_CHAT_LENGTH = 300
@@ -40,6 +43,13 @@ MAX_ROOM_NAME_LENGTH = 20
 FIRST_PLAYER_MODES = {"random", "host"}
 MAX_UNDO_HISTORY = 100
 ACTIVE_GAME_PHASES = {"setup", "playing", "bidding", "scoring"}
+
+
+def game_is_active(room: ArcadeRoom, engine: GameEngine) -> bool:
+    checker = getattr(engine, "is_active_phase", None)
+    if checker is not None:
+        return bool(checker(room.phase))
+    return room.phase in ACTIVE_GAME_PHASES
 
 
 def game_registration(game_key: str):
@@ -75,11 +85,7 @@ def request_voter_ids(
     engine: GameEngine,
     kind: str,
 ) -> set[str]:
-    human_ids = {
-        player.id
-        for player in room.players
-        if not player.is_bot and not player.left_room
-    }
+    human_ids = {player.id for player in room.human_players}
     selector = getattr(engine, "request_voter_ids", None)
     if selector is None:
         return human_ids
@@ -123,6 +129,7 @@ class ArcadeRoomManager:
     ) -> None:
         self.engines = engines
         self.rooms: dict[str, ArcadeRoom] = {}
+        self._seats: dict[str, tuple[ArcadeRoom, ArcadePlayer]] = {}
         self.rng = rng or random.SystemRandom()
         self.bots = ArcadeBotService()
 
@@ -136,9 +143,9 @@ class ArcadeRoomManager:
         *,
         is_guest: bool = False,
         room_name: str | None = None,
+        switch_from: ArcadePlayer | None = None,
     ) -> tuple[ArcadeRoom, ArcadePlayer, str]:
         engine = self.engine(game_key)
-        self._ensure_account_available(account_id)
         normalized_options = self._room_options(engine, options or {})
         if is_guest and normalized_options.get("allowGuests") is False:
             raise ArcadeRoomError("游客只能创建允许游客加入的休闲房间")
@@ -170,7 +177,9 @@ class ArcadeRoomManager:
             ),
             stats_eligible=not is_guest,
         )
+        self.release_for_switch(account_id, switch_from)
         self.rooms[code] = room
+        self._seats[account_id] = (room, player)
         return room, player, token
 
     def join_room(
@@ -182,19 +191,17 @@ class ArcadeRoomManager:
         avatar_url: str | None = None,
         *,
         is_guest: bool = False,
+        switch_from: ArcadePlayer | None = None,
     ) -> tuple[ArcadeRoom, ArcadePlayer, str]:
         room = self.get_room(code)
         engine = self.engine(room.game_key)
-        self._ensure_account_available(account_id)
         if room.game_key != game_key:
             raise ArcadeRoomError("房间所属游戏不正确")
         if room.phase != "lobby":
             raise ArcadeRoomError("游戏已经开始，不能加入新玩家")
         if is_guest and not room.options.get("allowGuests", True):
             raise ArcadeRoomError("这个房间仅允许登录玩家加入")
-        if not any(
-            player.connected and not player.is_bot for player in room.players
-        ):
+        if not room.has_online_humans:
             raise ArcadeRoomError("房间成员暂时都不在线，请等待原成员恢复房间")
         if len(room.players) >= engine.max_players:
             raise ArcadeRoomError("房间已经满员")
@@ -216,7 +223,9 @@ class ArcadeRoomManager:
             avatar_url=avatar_url,
             is_guest=is_guest,
         )
+        self.release_for_switch(account_id, switch_from)
         room.players.append(player)
+        self._seats[account_id] = (room, player)
         room.stats_eligible = not any(member.is_guest for member in room.players)
         room.revision += 1
         return room, player, token
@@ -228,12 +237,14 @@ class ArcadeRoomManager:
         account_id: str,
     ) -> tuple[ArcadeRoom, ArcadePlayer]:
         room = self.get_room(code)
+        self.ensure_not_expired(room)
         digest = hash_token(token)
         for player in room.players:
             if secrets.compare_digest(player.token_hash, digest):
                 if player.account_id != account_id:
                     raise ArcadeRoomError("这个座位属于其他账号")
-                if player.left_room:
+                seat = self.active_room_for_account(account_id)
+                if player.left_room or seat is None or seat[1] is not player:
                     raise ArcadeRoomError("你已经退出这个房间")
                 player.connected = True
                 self.update_presence(room)
@@ -244,19 +255,15 @@ class ArcadeRoomManager:
     def leave(self, room: ArcadeRoom, player_id: str) -> None:
         if self.is_active(room):
             raise ArcadeRoomError("对局进行中，请选择暂时返回或认输并退出")
-        if room.phase == "finished":
-            self._remove_player(room, player_id)
-            self._prune_departed_players(room)
-            if self._active_human_players(room):
-                self._prepare_lobby(room)
-            else:
-                self.rooms.pop(room.code, None)
-            return
         self._remove_player(room, player_id)
-        if not self._active_human_players(room):
-            self.rooms.pop(room.code, None)
+        if not room.human_players:
+            self._drop_room(room)
             return
-        room.revision += 1
+        if room.phase == "finished":
+            self._prepare_lobby(room)
+        else:
+            room.revision += 1
+        self.update_presence(room)
 
     def abandon(self, room: ArcadeRoom, player_id: str) -> bool:
         player = room.player(player_id)
@@ -265,7 +272,7 @@ class ArcadeRoomManager:
             self.leave(room, player_id)
             return False
         if engine.max_players == 1:
-            self.rooms.pop(room.code, None)
+            self._drop_room(room)
             logger.info(
                 "Solo room abandoned",
                 extra={
@@ -286,15 +293,18 @@ class ArcadeRoomManager:
             forfeited = True
         player.connected = False
         player.left_room = True
+        self._forget_seat(room, player)
         player.disconnect_timeout_handled = True
         player.disconnect_forfeited = forfeited
         player.disconnected_at = None
         room.pending_request = None
-        if room.host_id == player.id:
-            successors = self._active_human_players(room)
-            if successors:
-                room.host_id = min(successors, key=lambda member: member.seat).id
-        self.update_presence(room)
+        remaining = room.human_players
+        if not remaining:
+            self._drop_room(room)
+        else:
+            if room.host_id == player.id:
+                room.host_id = min(remaining, key=lambda member: member.seat).id
+            self.update_presence(room)
         room.revision += 1
         logger.info(
             "Player abandoned active room",
@@ -311,25 +321,37 @@ class ArcadeRoomManager:
     def active_room_for_account(
         self, account_id: str
     ) -> tuple[ArcadeRoom, ArcadePlayer] | None:
-        candidates = [
-            (room, player)
-            for room in self.rooms.values()
-            for player in room.players
-            if not player.is_bot
-            and not player.left_room
-            and player.account_id == account_id
-        ]
-        if not candidates:
-            return None
-        return max(
-            candidates,
-            key=lambda item: (
-                item[1].connected,
-                item[0].started_at or "",
-                item[0].revision,
-                item[0].code,
-            ),
-        )
+        return self._seats.get(account_id)
+
+    def restore_rooms(self, rooms: dict[str, ArcadeRoom], *, now: datetime) -> None:
+        """Discard abandoned snapshots before rebuilding the account index."""
+        self.rooms = {}
+        self._seats.clear()
+        # Legacy saves can still contain a forfeited player's historical seat.
+        for room in sorted(
+            rooms.values(), key=lambda item: (item.started_at or "", item.revision, item.code)
+        ):
+            self.update_presence(room, now=now)
+            players = room.human_players
+            if not players or self._expired(room, now):
+                self._log_expiry(room)
+                continue
+            self.rooms[room.code] = room
+            for player in players:
+                self._seats[player.account_id] = (room, player)
+
+    def _forget_seat(self, room: ArcadeRoom, player: ArcadePlayer) -> None:
+        # Pruning results of an earlier game must never release a newer seat.
+        seat = self._seats.get(player.account_id)
+        if seat is not None and seat[0] is room and seat[1] is player:
+            del self._seats[player.account_id]
+
+    def _drop_room(self, room: ArcadeRoom) -> None:
+        if self.rooms.get(room.code) is not room:
+            return
+        for player in room.players:
+            self._forget_seat(room, player)
+        self.rooms.pop(room.code, None)
 
     def kick(self, room: ArcadeRoom, actor_id: str, target_id: str) -> None:
         if room.phase != "lobby":
@@ -347,7 +369,7 @@ class ArcadeRoomManager:
             raise ArcadeRoomError("游戏开始后不能直接解散，请使用认输")
         if room.host_id != actor_id:
             raise ArcadeRoomError("只有房主可以解散房间")
-        self.rooms.pop(room.code, None)
+        self._drop_room(room)
 
     def update_options(
         self,
@@ -365,7 +387,7 @@ class ArcadeRoomManager:
             raise ArcadeRoomError("只有房主可以修改规则")
         normalized = self._room_options(engine, options)
         if not normalized.get("allowGuests", True) and any(
-            player.is_guest for player in room.players
+            player.is_guest and not player.left_room for player in room.players
         ):
             raise ArcadeRoomError("房间中已有游客，不能关闭游客准入")
         if room.phase == "finished":
@@ -378,6 +400,8 @@ class ArcadeRoomManager:
                 raise ArcadeRoomError(
                     availability.reason or "当前规则不支持 AI 玩家"
                 )
+        if room.options != normalized:
+            room.reset_lobby_consent()
         room.options = normalized
         room.listed = normalized.get(
             "listed", getattr(engine, "public_rooms", True)
@@ -544,6 +568,8 @@ class ArcadeRoomManager:
                 member.is_guest for member in room.players
             )
             restart_handler(room, player)
+            if room.phase == "lobby":
+                room.reset_lobby_consent()
             room.revision += 1
             self._advance_ai_players(room, engine)
             return
@@ -551,7 +577,9 @@ class ArcadeRoomManager:
         required_ids = {
             member.id for member in room.players if not member.is_bot
         }
-        if required_ids <= room.rematch_ready_ids:
+        if required_ids <= room.rematch_ready_ids and all(
+            member.connected or member.is_bot for member in room.players
+        ):
             self._start_round(
                 room,
                 engine,
@@ -739,35 +767,29 @@ class ArcadeRoomManager:
         current = now or datetime.now(timezone.utc)
         was_all_offline = room.all_humans_offline_since is not None
         for player in room.players:
+            if not player.connected:
+                room.rematch_ready_ids.discard(player.id)
             if not hasattr(player, "disconnected_at"):
                 player.disconnected_at = None
             if not hasattr(player, "disconnect_forfeited"):
                 player.disconnect_forfeited = False
             if not hasattr(player, "disconnect_timeout_handled"):
                 player.disconnect_timeout_handled = False
-        connected_players = [
-            player
-            for player in room.players
-            if player.connected and not player.is_bot and not player.left_room
-        ]
-        if connected_players:
+        if room.has_online_humans:
             room.all_humans_offline_since = None
-            room.cleanup_ready = False
             for player in room.players:
                 if player.connected:
                     player.disconnected_at = None
-                elif not player.is_bot and not player.disconnect_timeout_handled and (
-                    was_all_offline or player.disconnected_at is None
+                elif (
+                    player.is_seated_human
+                    and not player.disconnect_timeout_handled
+                    and (was_all_offline or player.disconnected_at is None)
                 ):
                     # When someone returns to a fully offline room, every
                     # player still away receives a fresh reconnect window.
                     player.disconnected_at = current
             host = room.player(room.host_id)
-            if (
-                room.phase in {"lobby", "finished"}
-                and not host.connected
-                and any(player.id != host.id for player in connected_players)
-            ):
+            if room.phase in {"lobby", "finished"} and not host.connected:
                 if room.host_offline_since is None:
                     room.host_offline_since = current
             else:
@@ -781,103 +803,118 @@ class ArcadeRoomManager:
         if room.all_humans_offline_since is None:
             room.all_humans_offline_since = current
 
+    def offline_expires_at(self, room: ArcadeRoom) -> datetime | None:
+        """Only the last human's disconnect starts a room-wide deadline."""
+        since = room.all_humans_offline_since
+        if since is None or room.has_online_humans:
+            return None
+        if room.phase == "lobby":
+            return since + LOBBY_RETENTION
+        if room.phase == "finished":
+            return since + FINISHED_RETENTION
+        engine = self.engines.get(room.game_key)
+        if engine is not None and engine.max_players == 1:
+            return since + SOLO_RETENTION
+        return since + MULTIPLAYER_RETENTION
+
+    def _expired(self, room: ArcadeRoom, now: datetime) -> bool:
+        deadline = self.offline_expires_at(room)
+        return deadline is not None and now >= deadline
+
+    def ensure_not_expired(self, room: ArcadeRoom) -> None:
+        # A reconnect between the deadline and the next sweep cannot revive a room.
+        if self._expired(room, datetime.now(timezone.utc)):
+            raise ArcadeRoomError("房间已到期，请重新开房")
+
+    @staticmethod
+    def _log_expiry(room: ArcadeRoom) -> None:
+        logger.info(
+            "Offline room expired",
+            extra={
+                "event": "room.expired",
+                "game_key": room.game_key,
+                "room_code": room.code,
+                "phase": room.phase,
+            },
+        )
+
     def maintain(
         self,
         *,
         now: datetime | None = None,
-        cleanup_grace: timedelta = ROOM_CLEANUP_GRACE,
         disconnect_grace: timedelta = DISCONNECT_FORFEIT_GRACE,
         host_grace: timedelta = HOST_TRANSFER_GRACE,
     ) -> list[ArcadeRoom]:
         current = now or datetime.now(timezone.utc)
         changed: list[ArcadeRoom] = []
         for room in list(self.rooms.values()):
-            self.update_presence(room, now=current)
-            offline_since = room.all_humans_offline_since
-            if (
-                offline_since is not None
-                and current - offline_since >= cleanup_grace
-                and not room.cleanup_ready
-            ):
-                room.cleanup_ready = True
-                room.revision += 1
-                changed.append(room)
-                logger.info(
-                    "Room became eligible for offline cleanup",
+            # Binding a returning socket holds the lock across network awaits.
+            # The presence check and removal below run without yielding.
+            if room.lock.locked():
+                continue
+            previous_revision = room.revision
+            try:
+                self._maintain_room(room, current, disconnect_grace, host_grace)
+            except Exception:
+                # An engine failure must not delay expiry for unrelated rooms.
+                logger.exception(
+                    "Room maintenance failed",
                     extra={
-                        "event": "room.cleanup_ready",
-                        "game_key": room.game_key,
+                        "event": "room.maintenance_failed",
                         "room_code": room.code,
+                        "game_key": room.game_key,
                     },
                 )
-
-            if (
-                offline_since is None
-                and self.is_active(room)
-                and len([player for player in room.players if not player.is_bot]) > 1
-            ):
-                expired_players = sorted(
-                    (
-                        player
-                        for player in room.players
-                        if not player.is_bot
-                        and not player.left_room
-                        and not player.connected
-                        and not player.disconnect_timeout_handled
-                        and player.disconnected_at is not None
-                        and current - player.disconnected_at >= disconnect_grace
-                    ),
-                    key=lambda player: (player.disconnected_at, player.seat),
-                )
-                for player in expired_players:
-                    if not self.is_active(room):
-                        break
-                    self._forfeit_disconnected_player(room, player)
-                    if room not in changed:
-                        changed.append(room)
-
-            host_offline_since = room.host_offline_since
-            if (
-                host_offline_since is not None
-                and current - host_offline_since >= host_grace
-            ):
-                candidates = sorted(
-                    (
-                        player
-                        for player in room.players
-                        if not player.is_bot
-                        and player.connected
-                        and player.id != room.host_id
-                    ),
-                    key=lambda player: player.seat,
-                )
-                if candidates:
-                    room.host_id = candidates[0].id
-                    room.host_offline_since = None
-                    room.revision += 1
-                    if room not in changed:
-                        changed.append(room)
+            if room.revision != previous_revision or self.rooms.get(room.code) is not room:
+                changed.append(room)
         return changed
 
-    def cleanup_room(
+    def _maintain_room(
         self,
-        code: str,
-        *,
-        now: datetime | None = None,
-        grace: timedelta = ROOM_CLEANUP_GRACE,
-    ) -> ArcadeRoom:
-        current = now or datetime.now(timezone.utc)
-        room = self.get_room(code)
-        self.update_presence(room, now=current)
-        if any(
-            player.connected and not player.is_bot for player in room.players
-        ):
-            raise ArcadeRoomError("已有玩家重新连接，不能清理这个房间")
-        offline_since = room.all_humans_offline_since
-        if offline_since is None or current - offline_since < grace:
-            raise ArcadeRoomError("房间全员离线满 10 分钟后才可以清理")
-        self.rooms.pop(room.code, None)
-        return room
+        room: ArcadeRoom,
+        now: datetime,
+        disconnect_grace: timedelta,
+        host_grace: timedelta,
+    ) -> None:
+        self.update_presence(room, now=now)
+        if room.all_humans_offline_since is not None:
+            if self._expired(room, now):
+                self._drop_room(room)
+                self._log_expiry(room)
+            return
+
+        if self.is_active(room):
+            self._resolve_disconnects(room, now - disconnect_grace)
+        elif room.host_offline_since and room.host_offline_since <= now - host_grace:
+            self._transfer_host(room)
+
+    def _resolve_disconnects(self, room: ArcadeRoom, cutoff: datetime) -> None:
+        expired = sorted(
+            (
+                player
+                for player in room.human_players
+                if not player.connected
+                and not player.disconnect_timeout_handled
+                and player.disconnected_at is not None
+                and player.disconnected_at <= cutoff
+            ),
+            key=lambda player: (player.disconnected_at, player.seat),
+        )
+        for player in expired:
+            if not self.is_active(room):
+                break
+            self._forfeit_disconnected_player(room, player)
+
+    @staticmethod
+    def _transfer_host(room: ArcadeRoom) -> None:
+        # update_presence guarantees an offline host and an online successor.
+        successor = min(
+            (player for player in room.human_players if player.connected),
+            key=lambda player: player.seat,
+        )
+        room.host_id = successor.id
+        room.host_offline_since = None
+        room.revision += 1
 
     def _start_round(
         self,
@@ -916,14 +953,17 @@ class ArcadeRoomManager:
             player.disconnected_at = None
             player.disconnect_timeout_handled = False
             player.disconnect_forfeited = False
-            player.left_room = False
         engine.start(room)
         self._advance_ai_players(room, engine)
 
     def _prepare_lobby(self, room: ArcadeRoom) -> None:
+        # Departed players belong to the previous match's results only.
+        # Keep disconnected players who still have a seat.
+        self._prune_departed_players(room)
         room.state = self.engine(room.game_key).initial_state()
         room.phase = "lobby"
         room.game_id = None
+        room.reset_lobby_consent()
         room.started_at = None
         room.ended_at = None
         room.winner = None
@@ -941,16 +981,11 @@ class ArcadeRoomManager:
             player.disconnected_at = None
             player.disconnect_timeout_handled = False
             player.disconnect_forfeited = False
-            player.left_room = False
         room.revision += 1
 
     def is_active(self, room: ArcadeRoom) -> bool:
         """Use the game's active phases for membership and exit decisions."""
-        engine = self.engine(room.game_key)
-        checker = getattr(engine, "is_active_phase", None)
-        if checker is not None:
-            return bool(checker(room.phase))
-        return room.phase in ACTIVE_GAME_PHASES
+        return game_is_active(room, self.engine(room.game_key))
 
     def _forfeit_disconnected_player(
         self,
@@ -997,9 +1032,9 @@ class ArcadeRoomManager:
             },
         )
 
-    @staticmethod
-    def _remove_player(room: ArcadeRoom, player_id: str) -> None:
+    def _remove_player(self, room: ArcadeRoom, player_id: str) -> None:
         leaving = room.player(player_id)
+        self._forget_seat(room, leaving)
         room.players.remove(leaving)
         room.rematch_ready_ids.discard(player_id)
         if (
@@ -1010,28 +1045,25 @@ class ArcadeRoomManager:
         for index, player in enumerate(room.players):
             player.seat = index
         if room.players and room.host_id == player_id:
-            successor = next(
-                (
-                    player
-                    for player in room.players
-                    if not player.is_bot and not player.left_room
-                ),
-                room.players[0],
-            )
+            successor = next((p for p in room.players if p.is_seated_human), room.players[0])
             room.host_id = successor.id
         if room.phase in {"lobby", "finished"}:
             room.stats_eligible = not any(
                 player.is_guest for player in room.players
             )
 
-    def _ensure_account_available(
-        self,
-        account_id: str,
+    def release_for_switch(
+        self, account_id: str, switch_from: ArcadePlayer | None,
     ) -> None:
+        # Run only after the destination has passed every admission check.
+        # No await separates releasing the confirmed seat and adding the new one.
         active = self.active_room_for_account(account_id)
         if active is None:
             return
-        room, _ = active
+        room, player = active
+        if player is switch_from:
+            self.abandon(room, player.id)
+            return
         logger.info(
             "Account already occupies an active room",
             extra={
@@ -1042,21 +1074,12 @@ class ArcadeRoomManager:
         )
         raise ActiveRoomError(room)
 
-    @staticmethod
-    def _active_human_players(room: ArcadeRoom) -> list[ArcadePlayer]:
-        return [
-            player
-            for player in room.players
-            if not player.is_bot and not player.left_room
-        ]
-
-    @classmethod
-    def _prune_departed_players(cls, room: ArcadeRoom) -> None:
+    def _prune_departed_players(self, room: ArcadeRoom) -> None:
         departed_ids = {
             player.id for player in room.players if player.left_room
         }
         for player_id in departed_ids:
-            cls._remove_player(room, player_id)
+            self._remove_player(room, player_id)
 
     def _new_code(self) -> str:
         for _ in range(100):

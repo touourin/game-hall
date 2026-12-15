@@ -1,3 +1,4 @@
+import { emitAck } from './room-client.mjs'
 import { io } from 'socket.io-client'
 
 const serverUrl = process.env.AVALON_SERVER_URL ?? 'http://127.0.0.1:10618'
@@ -28,20 +29,6 @@ function waitUntil(predicate, message) {
       }, 5000),
     }
     waiters.push(waiter)
-  })
-}
-
-function emitAck(client, event, payload = {}) {
-  return new Promise((resolve, reject) => {
-    client.timeout(5000).emit(event, payload, (error, response) => {
-      if (error) {
-        reject(error)
-      } else if (!response?.ok) {
-        reject(new Error(response?.error ?? `${event} 失败`))
-      } else {
-        resolve(response)
-      }
-    })
   })
 }
 
@@ -183,12 +170,9 @@ try {
     '记录组队投票复盘',
   )
   const lobbyAfterStart = await emitAck(host, 'arcade:list')
-  if (
-    lobbyAfterStart.rooms?.some(
-      (room) => room.roomCode === created.roomCode,
-    )
-  ) {
-    throw new Error('已经开局的房间仍出现在大厅列表')
+  const listed = lobbyAfterStart.rooms?.find(room => room.roomCode === created.roomCode)
+  if (listed && (listed.phase === 'lobby' || !listed.watchable)) {
+    throw new Error('开局后的公开房间只能出现在观战列表')
   }
 
   for (const playerId of teamIds) {
@@ -219,7 +203,7 @@ try {
       players: snapshots[0].players.length,
       chatMessages: snapshots[0].chat.messages.length,
       proposalRecords: snapshots[0].game.proposalHistory.length,
-      hiddenFromLobbyAfterStart: true,
+      hiddenFromJoinListAfterStart: true,
       completedMissions: snapshots[0].game.missionHistory.length,
       nextMission: snapshots[0].game.missionNumber,
     }),

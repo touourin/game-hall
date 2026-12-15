@@ -1,3 +1,4 @@
+import { emitAck } from './room-client.mjs'
 import { io } from 'socket.io-client'
 
 const baseUrl = process.env.ARCADE_SMOKE_URL ?? 'http://127.0.0.1:10618'
@@ -56,18 +57,6 @@ function connectClient(accessToken, accountToken) {
     })
     socket.once('connect', () => resolve(socket))
     socket.once('connect_error', reject)
-  })
-}
-
-function emitAck(socket, event, payload = {}) {
-  return new Promise((resolve, reject) => {
-    socket.timeout(5000).emit(event, payload, (error, response) => {
-      if (error) return reject(error)
-      if (!response?.ok) {
-        return reject(new Error(`${event}: ${response?.error ?? 'unknown error'}`))
-      }
-      resolve(response)
-    })
   })
 }
 
@@ -202,7 +191,7 @@ try {
     method: 'POST',
   })
   const accounts = []
-  for (const index of [1, 2, 3, 4]) {
+  for (const index of [1, 2, 3]) {
     accounts.push(await register(access.token, index))
   }
   for (const account of accounts) {

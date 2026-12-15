@@ -2840,7 +2840,7 @@ button:disabled {
   .arcade-chat-panel form, .xiangqi-actions, .junqi-actions, .bid-panel, .play-actions, .go-scoring-actions
 ) button:disabled,
 :root[data-color-scheme="light"] :is(
-  .match-primary-action, .solo-start-button, .cleanup-room-button, .gomoku-pass-button, .room-ai-add-button
+  .match-primary-action, .solo-start-button, .gomoku-pass-button, .room-ai-add-button
 ):disabled {
   opacity: 1;
   color: var(--disabled-text);

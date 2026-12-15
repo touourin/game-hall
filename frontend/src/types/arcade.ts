@@ -30,6 +30,7 @@ export interface GameCatalogItem {
 }
 
 export interface ArcadeMembership {
+  gameId: string
   roomCode: string
   gameKey: ArcadeGameKey
   gameName: string
@@ -42,13 +43,22 @@ export interface ArcadeMembership {
   targetPlayerId?: string
   isActive: boolean
   isSolo: boolean
+  offlineExpiresAt?: string | null
 }
 
 export interface ArcadeMembershipTarget {
+  game_id?: string
   room_code: string
   player_id?: string
   spectator_id?: string
   round_number?: number
+}
+
+export interface ArcadeRoomSwitch extends ArcadeMembershipTarget {
+  game_id: string
+  round_number: number
+  membership_version: number
+  abandon: boolean
 }
 
 export interface ArcadeLobbyRoom {
@@ -67,8 +77,6 @@ export interface ArcadeLobbyRoom {
   phase?: ArcadePhase
   watchable?: boolean
   spectatorCount?: number
-  cleanupAvailable?: boolean
-  allHumansOffline?: boolean
 }
 
 export interface ArcadeLobbyPlayer {
@@ -148,6 +156,7 @@ export interface ArcadeAiConfig {
 }
 
 export interface ArcadeSnapshot {
+  gameId?: string
   revision: number
   roomCode: string
   roomName?: string
@@ -193,12 +202,14 @@ export interface ArcadeSnapshot {
 }
 
 export interface ArcadeRealtimeFrame extends Record<string, unknown> {
+  gameId?: string
   roomCode: string
   revision: number
   tick: number
 }
 
 export interface ArcadeSpectatorFrame {
+  gameId?: string
   roomCode: string
   gameKey: ArcadeGameKey
   roundNumber: number

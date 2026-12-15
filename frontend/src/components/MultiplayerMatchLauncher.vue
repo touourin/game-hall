@@ -23,6 +23,7 @@ const props = defineProps<{
   disabled?: boolean
   watchCount?: number
   activeRoom?: boolean
+  roomHint?: string
   returning?: boolean
   statusLabel?: string
   guest?: boolean
@@ -55,9 +56,9 @@ const totalWaitingPlayers = computed(() => props.rooms.reduce(
 const category = computed(() => categoryForGame(props.gameKey))
 const banner = computed(() => roomArtwork(props.gameKey))
 
-const hint = computed(() => props.activeRoom
+const hint = computed(() => props.roomHint || (props.activeRoom
   ? props.returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。'
-  : '')
+  : ''))
 const ready = computed(() => !props.statusLabel || props.statusLabel === '可用')
 const summary = computed(() => [props.roomName, ...ruleLabels.value].filter(Boolean))
 const settingsSummary = computed(() => summary.value.join(' · '))
@@ -196,7 +197,7 @@ function saveRules() {
         <GameRuleSettings v-model="ruleDraft" :game-key="gameKey" :guest-mode="guest" />
       </div>
       <template #footer>
-        <span>开局前可调整规则 · 掉线保护 10 分钟</span>
+        <span>全员离线后保留 3 分钟 · 开局后掉线保护 10 分钟</span>
         <button type="button" data-ui-interaction="lift" @click="saveRules">保存设置</button>
       </template>
     </BaseModal>

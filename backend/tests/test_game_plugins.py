@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import pickle
 from pathlib import Path
 
 import pytest
@@ -118,6 +119,23 @@ def test_enabled_plugin_is_discovered_from_its_own_directory(tmp_path) -> None:
     assert plugins[0].registration.source == "community"
     assert plugins[0].registration.capabilities.spectators is True
     assert plugins[0].registration.records.score_kind == "outcome"
+
+
+def test_rediscovery_preserves_existing_room_state_types(tmp_path) -> None:
+    directory = write_plugin(tmp_path, plugin_id="plugin-persistent")
+    entry = directory / "backend" / "plugin.py"
+    entry.write_text(
+        "class RoomState: pass\n" + entry.read_text(encoding="utf-8").replace(
+            "def initial_state(self): return {}", "def initial_state(self): return RoomState()",
+        ),
+        encoding="utf-8",
+    )
+    engine = validate_game_plugins(tmp_path)[0].engine
+    state = engine.initial_state()
+    rediscovered = discover_game_plugins(tmp_path)[0].engine
+    assert rediscovered is not engine
+    restored = pickle.loads(pickle.dumps(state))
+    assert type(restored) is type(rediscovered.initial_state())
 
 
 def test_absent_or_empty_plugin_repository_loads_no_plugins(tmp_path) -> None:

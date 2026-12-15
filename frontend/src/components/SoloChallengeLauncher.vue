@@ -22,7 +22,7 @@ const props = defineProps<{
   gameKey: ArcadeGameKey
   modelValue: Record<string, unknown>
   disabled?: boolean
-  activeRoom?: boolean
+  roomHint?: string
 }>()
 
 const emit = defineEmits<{
@@ -132,7 +132,7 @@ const challenge = computed<RenderedSoloChallenge>(() => {
           </li>
         </ol>
 
-        <p v-if="activeRoom" class="solo-active-room-hint">请先通过上方入口退出当前房间，再开始新的挑战。</p>
+        <p v-if="roomHint" class="solo-active-room-hint">{{ roomHint }}</p>
 
         <button type="submit" class="solo-start-button" :disabled="disabled">
           <span class="solo-start-icon"><Play :size="18" fill="currentColor" /></span>

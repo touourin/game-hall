@@ -188,9 +188,11 @@ async def test_realtime_game_uses_a_dedicated_input_and_frame_loop() -> None:
         "arcade_role": "player",
     }
 
+    await realtime._bind_session("player-sid", room, host.id)
     response = await realtime.realtime_input(
         "player-sid",
-        {"sequence": 1, "input_mask": 8 | 16},
+        {"room_code": room.code, "player_id": host.id, "game_id": room.game_id,
+         "sequence": 1, "input_mask": 8 | 16},
     )
 
     assert response == {"ok": True, "accepted": True, "sequence": 1}
@@ -393,7 +395,9 @@ async def test_first_person_spectator_is_visible_fixed_and_read_only() -> None:
     assert rejected_switch["ok"] is False
     assert "不能切换视角" in rejected_switch["error"]
 
-    left = await realtime.unwatch_room("spectator-sid")
+    left = await realtime.unwatch_room("spectator-sid", {
+        "room_code": room.code, "spectator_id": watched["spectatorId"], "game_id": room.game_id,
+    })
     assert left["ok"] is True
     assert realtime._room_spectators(room.code) == []
 
@@ -431,9 +435,11 @@ async def test_local_game_frame_is_forwarded_only_to_its_fixed_spectators() -> N
     assert watched["ok"] is True
     server.emissions.clear()
 
+    await realtime._bind_session("player-sid", room, player.id)
     response = await realtime.spectator_frame(
         "player-sid",
         {
+            "room_code": room.code, "player_id": player.id, "game_id": room.game_id,
             "sequence": 7,
             "state": {"stage": "ready", "localResult": None},
         },
@@ -445,6 +451,7 @@ async def test_local_game_frame_is_forwarded_only_to_its_fixed_spectators() -> N
     assert frame == {
         "roomCode": room.code,
         "gameKey": "reaction",
+        "gameId": room.game_id,
         "roundNumber": room.round_number,
         "targetPlayerId": player.id,
         "sequence": 7,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowLeft, DoorOpen, Flag } from '@lucide/vue'
 import type { ArcadeMembershipTarget } from '../types/arcade'
 import type { RoomExitPolicy } from '../game-platform/presentation/roomExit'
@@ -34,6 +34,8 @@ const confirmation = ref<{
 } | null>(null)
 const disabled = computed(() => props.busy || !props.target || !props.policy)
 const triggerLabel = computed(() => props.policy?.triggerLabel ?? '退出房间')
+
+watch(() => props.target?.game_id, () => { confirmation.value = null })
 
 function requestExit() {
   if (disabled.value || !props.target || !props.policy) return

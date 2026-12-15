@@ -462,7 +462,9 @@ async def test_leaving_avalon_through_arcade_preserves_account_identity(
     monkeypatch.setattr(arcade_realtime, "broadcast_lobby", broadcast_lobby)
     monkeypatch.setattr(arcade_realtime, "broadcast_room", AsyncMock())
 
-    response = await arcade_realtime.leave_room("socket-1")
+    response = await arcade_realtime.leave_room(
+        "socket-1", {"room_code": room.code, "player_id": player.id, "game_id": room.operation_id}
+    )
 
     assert response == {"ok": True, "seatPreserved": False}
     save_session.assert_awaited_once_with(
@@ -514,7 +516,9 @@ async def test_detaching_one_tab_keeps_another_tab_online(
     monkeypatch.setattr(arcade_realtime, "broadcast_room", AsyncMock())
     monkeypatch.setattr(arcade_realtime, "broadcast_lobby", AsyncMock())
 
-    response = await arcade_realtime.detach_room("phone")
+    response = await arcade_realtime.detach_room(
+        "phone", {"room_code": room.code, "player_id": player.id, "game_id": room.operation_id}
+    )
 
     assert response == {"ok": True, "seatPreserved": True}
     assert arcade_realtime.active_sids[(room.code, player.id)] == {"computer"}
@@ -606,7 +610,9 @@ async def test_abandon_notifies_all_current_session_tabs_and_clears_sockets(
     monkeypatch.setattr(sio, "leave_room", leave_socket_room)
     monkeypatch.setattr(arcade_realtime, "broadcast_lobby", AsyncMock())
 
-    response = await arcade_realtime.abandon_room("phone")
+    response = await arcade_realtime.abandon_room(
+        "phone", {"room_code": room.code, "player_id": player.id, "game_id": room.operation_id}
+    )
 
     assert response == {"ok": True, "seatPreserved": False}
     assert room.code not in manager.rooms
@@ -692,7 +698,9 @@ async def test_dissolving_avalon_uses_the_shared_arcade_lifecycle(
     monkeypatch.setattr(sio, "leave_room", leave_socket_room)
     monkeypatch.setattr(arcade_realtime, "broadcast_lobby", broadcast_lobby)
 
-    response = await arcade_realtime.dissolve_room("host-socket")
+    response = await arcade_realtime.dissolve_room(
+        "host-socket", {"room_code": room.code, "player_id": host.id, "game_id": room.operation_id}
+    )
 
     assert response == {"ok": True}
     assert room.code not in manager.rooms

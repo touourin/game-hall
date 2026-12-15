@@ -1802,6 +1802,41 @@ def test_active_multiplayer_abandon_forfeits_and_releases_account() -> None:
     assert manager.active_room_for_account("account-2") == (room, guest)
 
 
+def test_changing_rules_after_forfeit_does_not_reclaim_the_departed_seat() -> None:
+    manager = ArcadeRoomManager(build_engine_registry())
+    room, host, _ = manager.create_room("gomoku", "甲", "account-1")
+    _, opponent, _ = manager.join_room(room.code, "gomoku", "乙", "account-2")
+    manager.start(room, host.id)
+    manager.abandon(room, host.id)
+
+    manager.update_options(room, opponent.id, {})
+
+    assert room.phase == "lobby"
+    assert room.players == [opponent]
+    assert room.host == opponent and opponent.seat == 0
+    assert manager.active_room_for_account("account-1") is None
+    other, _, _ = manager.create_room("go", "丙", "account-3")
+    manager.join_room(other.code, "go", "甲", "account-1")
+
+
+def test_ending_table_does_not_restore_a_player_who_moved_to_another_game() -> None:
+    manager = ArcadeRoomManager(build_engine_registry())
+    room, host, _ = manager.create_room("poker", "甲", "account-1")
+    _, second, _ = manager.join_room(room.code, "poker", "乙", "account-2")
+    _, third, _ = manager.join_room(room.code, "poker", "丙", "account-3")
+    manager.start(room, host.id)
+    manager.abandon(room, host.id)
+    other, player, _ = manager.create_room("go", "甲", "account-1")
+
+    manager.request_game_action(room, second.id, "end_table")
+    assert manager.resolve_game_request(room, third.id, True)
+
+    assert room.phase == "lobby"
+    assert {p.id for p in room.players} == {second.id, third.id}
+    manager.leave(other, player.id)
+    assert manager.active_room_for_account("account-1") is None
+
+
 def test_arcade_lobby_host_can_kick_and_dissolve() -> None:
     manager = ArcadeRoomManager(build_engine_registry())
     room, host, _ = manager.create_room("gomoku", "甲", "account-1")
@@ -1816,32 +1851,66 @@ def test_arcade_lobby_host_can_kick_and_dissolve() -> None:
     assert room.code not in manager.rooms
 
 
-def test_arcade_room_requires_manual_cleanup_after_ten_offline_minutes() -> None:
+@pytest.mark.parametrize(
+    ("game", "phase", "minutes"),
+    [
+        ("gomoku", "lobby", 3),
+        ("gomoku", "finished", 1),
+        ("hanoi", "playing", 30),
+        ("hanoi", "finished", 1),
+    ],
+)
+def test_offline_expiry_releases_seats_at_the_deadline(game, phase, minutes):
     manager = ArcadeRoomManager(build_engine_registry())
-    room, host, _ = manager.create_room("gomoku", "甲", "account-1")
-    disconnected_at = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    room, host, _ = manager.create_room(game, "甲", "account-1")
+    if phase == "playing":
+        manager.start(room, host.id)
+    elif phase == "finished":
+        room.finish("draw", [], "结束")
+        room.recorded = True
+    start = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    deadline = start + timedelta(minutes=minutes)
     host.connected = False
-    manager.update_presence(room, now=disconnected_at)
+    manager.update_presence(room, now=start)
 
-    assert manager.maintain(
-        now=disconnected_at + timedelta(minutes=9, seconds=59)
-    ) == []
-    assert manager.maintain(
-        now=disconnected_at + timedelta(minutes=10)
-    ) == [room]
-    assert room.cleanup_ready is True
-    assert room.code in manager.rooms
-    cleanup_items = build_arcade_lobby_view(
-        list(manager.rooms.values()), manager.engines
-    )
-    assert cleanup_items[0]["cleanupAvailable"] is True
-    assert cleanup_items[0]["allHumansOffline"] is True
-
-    assert manager.cleanup_room(
-        room.code,
-        now=disconnected_at + timedelta(minutes=10),
-    ) is room
+    assert manager.offline_expires_at(room) == deadline
+    assert manager.maintain(now=deadline - timedelta(microseconds=1)) == []
+    assert manager.active_room_for_account(host.account_id) == (room, host)
+    assert manager.maintain(now=deadline) == [room]
+    assert manager.maintain(now=deadline) == []
     assert room.code not in manager.rooms
+    assert manager.active_room_for_account(host.account_id) is None
+    assert room.recorded == (phase == "finished")
+    manager.create_room(game, host.name, host.account_id)
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_offline_lobby_excludes_bots_and_never_exposes_private_rooms(listed):
+    manager = ArcadeRoomManager(build_engine_registry())
+    room, host, _ = manager.create_room("avalon", "甲", "account-1", {"listed": listed})
+    bot = manager.add_ai_player(room, host.id)
+    assert bool(build_arcade_lobby_view([room], manager.engines)) is listed
+    host.connected = False
+    manager.update_presence(room)
+    assert bot.connected and not room.has_online_humans
+    assert build_arcade_lobby_view([room], manager.engines) == []
+    manager.maintain(now=room.all_humans_offline_since + timedelta(minutes=3))
+    assert room.code not in manager.rooms
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_last_human_leaving_a_bot_room_closes_it_immediately(started):
+    manager = ArcadeRoomManager(build_engine_registry())
+    room, host, _ = manager.create_room("avalon", "甲", "account-1")
+    for _ in range(4):
+        manager.add_ai_player(room, host.id)
+    if started:
+        manager.start(room, host.id)
+        manager.abandon(room, host.id)
+    else:
+        manager.leave(room, host.id)
+    assert room.code not in manager.rooms
+    assert manager.active_room_for_account(host.account_id) is None
 
 
 @pytest.mark.parametrize(
@@ -1917,7 +1986,9 @@ def test_all_offline_active_room_is_cleaned_without_a_match_result() -> None:
     assert room.phase == "playing"
     assert room.winner is None
     assert room.ended_at is None
-    assert room.cleanup_ready is True
+    assert room.code not in manager.rooms
+    assert manager.active_room_for_account(host.account_id) is None
+    assert manager.active_room_for_account(guest.account_id) is None
 
 
 def test_return_to_all_offline_room_restarts_other_players_grace() -> None:
@@ -1995,27 +2066,24 @@ def test_doudizhu_disconnect_timeout_forfeits_the_players_team() -> None:
     assert "掉线超过 10 分钟" in (room.win_reason or "")
 
 
-def test_arcade_room_cleanup_rechecks_presence_and_offline_lobby_joining():
+def test_only_original_members_can_reopen_a_suspended_room():
     manager = ArcadeRoomManager(build_engine_registry())
-    room, host, _ = manager.create_room("gomoku", "甲", "account-1")
-    disconnected_at = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    room, host, token = manager.create_room("gomoku", "甲", "account-1")
     host.connected = False
-    manager.update_presence(room, now=disconnected_at)
+    manager.update_presence(room)
+    first_deadline = manager.offline_expires_at(room)
 
+    assert build_arcade_lobby_view([room], manager.engines) == []
     with pytest.raises(ArcadeRoomError, match="原成员恢复"):
         manager.join_room(room.code, "gomoku", "乙", "account-2")
-    with pytest.raises(ArcadeRoomError, match="10 分钟"):
-        manager.cleanup_room(
-            room.code,
-            now=disconnected_at + timedelta(minutes=9),
-        )
 
-    host.connected = True
-    with pytest.raises(ArcadeRoomError, match="重新连接"):
-        manager.cleanup_room(
-            room.code,
-            now=disconnected_at + timedelta(minutes=11),
-        )
+    assert manager.resume(room.code, token, host.account_id) == (room, host)
+    assert manager.offline_expires_at(room) is None
+    assert manager.maintain(now=first_deadline) == []
+    assert build_arcade_lobby_view([room], manager.engines)[0]["roomCode"] == room.code
+    host.connected = False
+    manager.update_presence(room, now=first_deadline)
+    assert manager.offline_expires_at(room) == first_deadline + timedelta(minutes=3)
 
 
 def test_arcade_lobby_host_transfers_to_first_online_player_after_twenty_seconds():

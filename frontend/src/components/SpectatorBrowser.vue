@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  watched: [payload: { gameKey: ArcadeGameKey; roomCode: string }]
+  watchPlayer: [payload: { roomCode: string; playerId: string }]
 }>()
 
 const arcade = useArcadeStore()
@@ -47,12 +47,10 @@ async function inspectRoom() {
     ?? await arcade.inspectWatchRoom(props.gameKey, normalized)
 }
 
-async function watchPlayer(playerId: string) {
+function watchPlayer(playerId: string) {
   const room = selectedRoom.value
   if (!room || props.disabled) return
-  if (await arcade.watchRoom(props.gameKey, room.roomCode, playerId)) {
-    emit('watched', { gameKey: props.gameKey, roomCode: room.roomCode })
-  }
+  emit('watchPlayer', { roomCode: room.roomCode, playerId })
 }
 </script>
 
@@ -104,7 +102,7 @@ async function watchPlayer(playerId: string) {
       </div>
     </section>
 
-    <p v-if="disabled" class="spectator-disabled">{{ arcade.activeRoomCode ? '请先通过上方入口退出当前房间，再进入其他对局观战。' : '连接和房间状态就绪后即可观战。' }}</p>
+    <p v-if="disabled" class="spectator-disabled">连接和房间状态就绪后即可观战。</p>
   </section>
 </template>
 

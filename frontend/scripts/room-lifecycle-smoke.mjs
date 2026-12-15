@@ -1,0 +1,105 @@
+// Run against a disposable local server. Enumerate the deployed catalog so
+// enabling a new community game automatically includes it in this test.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { io } from 'socket.io-client'
+import { emitAck, roomTarget } from './room-client.mjs'
+
+const base = process.env.ARCADE_SMOKE_URL ?? 'http://127.0.0.1:10618'
+
+async function request(path, options) {
+  const response = await fetch(base + path, options)
+  const data = await response.json()
+  assert.ok(response.ok, data.detail)
+  return data
+}
+
+async function guest(name) {
+  const { token } = await request('/api/access/session', { method: 'POST' })
+  const { token: accountToken } = await request('/api/auth/guest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Game-Hall-Access': token },
+    body: JSON.stringify({ player_name: name }),
+  })
+  return { token, accountToken }
+}
+
+async function connect(auth) {
+  const socket = io(base, { auth, autoConnect: false, transports: ['websocket'], reconnection: false })
+  try {
+    const connected = once(socket, 'connect', { signal: AbortSignal.timeout(6000) })
+    socket.connect()
+    await connected
+    return socket
+  } catch (error) {
+    socket.disconnect()
+    throw error
+  }
+}
+
+async function exercise(gameKey, index) {
+  const hostAuth = await guest(`房主${index}`)
+  const clients = [await connect(hostAuth)]
+  try {
+    let host = clients[0]
+    const created = await emitAck(host, 'arcade:create', { game_key: gameKey })
+    const { snapshot, roomCode } = created
+    assert.equal(snapshot.roomCode, roomCode)
+    assert.ok(snapshot.gameId && snapshot.minimumPlayers > 0)
+    for (let seat = 1; seat < snapshot.minimumPlayers; seat++) {
+      const player = await connect(await guest(`玩家${index}号${seat}`))
+      clients.push(player)
+      const joined = await emitAck(player, 'arcade:join', { game_key: gameKey, room_code: roomCode })
+      assert.equal(joined.snapshot.roomCode, roomCode)
+    }
+    if (clients.length > 1) {
+      await emitAck(clients[1], 'arcade:detach')
+      const restored = await emitAck(clients[1], 'arcade:active')
+      assert.equal(restored.roomCode, roomCode)
+    }
+
+    await emitAck(host, 'arcade:start')
+    const before = (await emitAck(host, 'arcade:membership')).membership
+    assert.ok(before.isActive && before.gameId !== snapshot.gameId)
+    host.disconnect()
+    host = clients[0] = await connect(hostAuth)
+    const resumed = await emitAck(host, 'arcade:active', { room_code: roomCode, player_id: created.playerId })
+    assert.equal(resumed.snapshot.gameId, before.gameId)
+    assert.equal(resumed.snapshot.self.id, created.playerId)
+    await emitAck(host, 'arcade:detach')
+    const { membership, membershipVersion } = await emitAck(host, 'arcade:membership')
+    const previous = roomTarget(membership)
+    const nextGame = gameKey === 'go' ? 'gomoku' : 'go'
+    const move = {
+      game_key: nextGame, request_id: `switch-${index}`,
+      switch_from: { ...previous, membership_version: membershipVersion, abandon: true },
+    }
+    const next = await emitAck(host, 'arcade:create', move)
+    assert.equal(next.snapshot.phase, 'lobby')
+    assert.notEqual(next.roomCode, roomCode)
+    assert.equal((await emitAck(host, 'arcade:create', move)).playerId, next.playerId)
+    const late = await host.timeout(6000).emitWithAck('arcade:dissolve', previous)
+    assert.equal(late.errorCode, 'ROOM_CHANGED')
+    await emitAck(host, 'arcade:leave')
+    assert.equal((await emitAck(host, 'arcade:membership')).membership, null)
+    console.log('PASS', gameKey, clients.length)
+  } finally {
+    for (const client of clients) client.disconnect()
+  }
+}
+
+const { token, accountToken } = await guest('目录测试')
+const { games } = await request('/api/games', {
+  headers: { 'X-Game-Hall-Access': token, Authorization: `Bearer ${accountToken}` },
+})
+assert.ok(games.length > 0)
+const failures = []
+for (const [index, game] of games.entries()) {
+  try {
+    await exercise(game.key, index)
+  } catch (error) {
+    failures.push(game.key)
+    console.error('FAIL', game.key, error)
+  }
+}
+console.log(JSON.stringify({ games: games.length, passed: games.length - failures.length, failures }))
+if (failures.length) process.exitCode = 1

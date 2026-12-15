@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -29,6 +30,10 @@ class ArcadePlayer:
     disconnect_timeout_handled: bool = False
     disconnect_forfeited: bool = False
     left_room: bool = False
+
+    @property
+    def is_seated_human(self) -> bool:
+        return not self.is_bot and not self.left_room
 
 
 @dataclass(frozen=True)
@@ -94,9 +99,25 @@ class ArcadeRoom:
     chat_messages: list[ArcadeChatMessage] = field(default_factory=list)
     undo_history: list[Any] = field(default_factory=list, repr=False)
     all_humans_offline_since: datetime | None = None
-    cleanup_ready: bool = False
     host_offline_since: datetime | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    lobby_id: str = field(default_factory=lambda: secrets.token_urlsafe(16))
+
+    @property
+    def human_players(self) -> list[ArcadePlayer]:
+        return [player for player in self.players if player.is_seated_human]
+
+    @property
+    def has_online_humans(self) -> bool:
+        return any(player.connected and player.is_seated_human for player in self.players)
+
+    @property
+    def operation_id(self) -> str:
+        # Round numbers can repeat after returning to the lobby.
+        return self.game_id or self.lobby_id
+
+    def reset_lobby_consent(self) -> None:
+        self.lobby_id = secrets.token_urlsafe(16)
 
     def player(self, player_id: str) -> ArcadePlayer:
         for player in self.players:

@@ -1,7 +1,6 @@
 import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useArcadeStore } from '../stores/arcade'
-import CleanupRoomButton from '../components/CleanupRoomButton.vue'
 import ArcadeHome from './ArcadeHome.vue'
 
 function readyPinia() {
@@ -322,24 +321,15 @@ describe('ArcadeHome', () => {
     },
   )
 
-  it('shows and cleans an abandoned room without joining it', async () => {
+  it('keeps a private return path when the room disappears from public listings', async () => {
     const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
-    arcade.availableRooms = [
-      {
-        roomCode: 'OLD2',
-        gameKey: 'gomoku',
-        gameName: '五子棋',
-        hostName: '离线房主',
-        playerCount: 2,
-        maxPlayers: 2,
-        options: {},
-        phase: 'playing',
-        cleanupAvailable: true,
-        allHumansOffline: true,
-      },
-    ]
-    const cleanupRoom = vi.spyOn(arcade, 'cleanupRoom').mockResolvedValue(true)
+    arcade.membership = {
+      roomCode: 'OLD2', gameKey: 'gomoku', gameName: '五子棋', roomName: '我的房间',
+      gameId: 'lobby-1', playerId: 'p1', mode: 'player', phase: 'lobby',
+      roundNumber: 0, isActive: false, isSolo: false,
+      offlineExpiresAt: '2026-08-01T12:34:56Z',
+    }
     const wrapper = mount(ArcadeHome, {
       props: {
         game: {
@@ -358,11 +348,17 @@ describe('ArcadeHome', () => {
       global: { plugins: [pinia] },
     })
 
-    expect(wrapper.text()).toContain('待清理的房间')
-    expect(wrapper.text()).toContain('未完成对局')
-    wrapper.findComponent(CleanupRoomButton).vm.$emit('confirm')
-    await wrapper.vm.$nextTick()
+    const card = wrapper.get('.current-room-card')
+    expect(card.text()).toContain('OLD2')
+    expect(card.text()).toContain('前可返回')
+    expect(wrapper.find('.match-room-item').exists()).toBe(false)
+    await card.get('.ui-button--primary').trigger('click')
+    expect(wrapper.emitted('resumeRoom')).toHaveLength(1)
 
-    expect(cleanupRoom).toHaveBeenCalledWith('OLD2')
+    arcade.membership = null
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.current-room-card').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('OLD2')
+    expect(wrapper.get('.match-primary-action').attributes('disabled')).toBeUndefined()
   })
 })

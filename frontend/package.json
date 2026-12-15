@@ -14,6 +14,7 @@
     "verify:theme-contrast": "node scripts/verify-theme-contrast.mjs",
     "test": "npm run plugins:sync && vitest",
     "test:run": "npm run plugins:sync && vitest run",
+    "smoke:rooms": "node scripts/room-lifecycle-smoke.mjs",
     "smoke:arcade": "node scripts/arcade-smoke.mjs"
   },
   "dependencies": {

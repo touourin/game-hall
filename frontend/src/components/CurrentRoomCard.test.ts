@@ -8,7 +8,7 @@ function setup(active = false) {
   const store = useArcadeStore(pinia)
   store.connected = true
   store.membershipStatus = 'ready'
-  store.membership = { roomCode: 'MMJ4', gameKey: 'gomoku', gameName: '五子棋', roomName: '测试房间', playerId: 'p1', mode: 'player', phase: active ? 'playing' : 'lobby', roundNumber: 2, isActive: active, isSolo: false }
+  store.membership = { gameId: 'game-1', roomCode: 'MMJ4', gameKey: 'gomoku', gameName: '五子棋', roomName: '测试房间', playerId: 'p1', mode: 'player', phase: active ? 'playing' : 'lobby', roundNumber: 2, isActive: active, isSolo: false }
   const leave = vi.spyOn(store, 'leaveRoom').mockResolvedValue(true)
   const abandon = vi.spyOn(store, 'abandonRoom').mockResolvedValue(false)
   const wrapper = mount(CurrentRoomCard, { global: { plugins: [pinia] } })
@@ -25,7 +25,7 @@ it('lets a player return or exit while the room itself has never loaded', async 
   await wrapper.get('.ui-button--primary').trigger('click')
   expect(wrapper.emitted('resume')).toHaveLength(1)
   await wrapper.get('.ui-button--secondary').trigger('click')
-  expect(leave).toHaveBeenCalledWith({ room_code: 'MMJ4', player_id: 'p1', spectator_id: undefined, round_number: 2 })
+  expect(leave).toHaveBeenCalledWith({ game_id: 'game-1', room_code: 'MMJ4', player_id: 'p1', spectator_id: undefined, round_number: 2 })
   expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   wrapper.unmount()
 })
@@ -43,6 +43,17 @@ it('requires confirmation in progress and retains the originally confirmed round
   document.body.querySelector<HTMLButtonElement>('.confirm-modal-actions .confirm')!.click()
   await flushPromises()
   expect(abandon).toHaveBeenCalledWith(expect.objectContaining({ room_code: 'MMJ4', player_id: 'p1', round_number: 2 }))
+  wrapper.unmount()
+})
+
+it('closes a stale forfeit confirmation even if the new round has the same number', async () => {
+  const { store, wrapper, abandon } = setup(true)
+  await wrapper.get('.ui-button--secondary').trigger('click')
+  expect(document.body.querySelector('.exit-room-modal')).not.toBeNull()
+  store.membership!.gameId = 'game-2'
+  await flushPromises()
+  expect(document.body.querySelector('.exit-room-modal')).toBeNull()
+  expect(abandon).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 

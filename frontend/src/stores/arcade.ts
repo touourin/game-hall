@@ -15,6 +15,7 @@ import type {
   ArcadeMembership,
   ArcadeMembershipTarget,
   ArcadeRealtimeFrame,
+  ArcadeRoomSwitch,
   ArcadeSnapshot,
   ArcadeSpectatorFrame,
 } from '../types/arcade'
@@ -51,7 +52,7 @@ export const useArcadeStore = defineStore('arcade', () => {
   let initialized = false
   let epoch = 0 // Changes when a connection/account can no longer accept replies.
   let viewGeneration = 0 // Changes when the user abandons a room-view request.
-  let membershipVersion = -1
+  const membershipVersion = ref(-1)
   let pendingRequests = 0
   let viewing: { roomCode: string; playerId?: string; spectatorId?: string } | null = null
   let syncTask: Promise<boolean> | null = null
@@ -72,6 +73,18 @@ export const useArcadeStore = defineStore('arcade', () => {
     connected.value && membershipStatus.value === 'ready'
     && !busy.value && entryState.value !== 'loading'
   ))
+  const switchTarget = computed<ArcadeRoomSwitch | null>(() => {
+    const member = membership.value
+    if (!member?.gameId || (!member.playerId && !member.spectatorId) || membershipVersion.value < 0) return null
+    return {
+      room_code: member.roomCode,
+      game_id: member.gameId,
+      ...(member.mode === 'player' ? { player_id: member.playerId } : { spectator_id: member.spectatorId }),
+      round_number: member.roundNumber,
+      membership_version: membershipVersion.value,
+      abandon: member.mode === 'player' && member.isActive,
+    }
+  })
 
   function clearView() {
     snapshot.value = null
@@ -93,7 +106,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     pendingRequests = 0
     busy.value = false
     syncTask = null
-    membershipVersion = -1
+    membershipVersion.value = -1
     membershipStatus.value = 'unknown'
     resetView()
   }
@@ -109,7 +122,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     if (target.playerId && next.self.id !== target.playerId) return
     if (target.spectatorId && next.viewer?.id !== target.spectatorId) return
     if (snapshot.value?.roomCode === next.roomCode && next.revision < snapshot.value.revision) return
-    if (snapshot.value?.roomCode !== next.roomCode || next.phase !== 'playing') {
+    if (snapshot.value?.roomCode !== next.roomCode || snapshot.value.gameId !== next.gameId || next.phase !== 'playing') {
       realtimeFrame.value = null
       spectatorFrame.value = null
     }
@@ -119,8 +132,8 @@ export const useArcadeStore = defineStore('arcade', () => {
   function applyMembership(response: AckResponse) {
     if (response.membership === undefined) return
     const version = response.membershipVersion ?? 0
-    if (version < membershipVersion) return
-    membershipVersion = version
+    if (version < membershipVersion.value) return
+    membershipVersion.value = version
     membership.value = response.membership
     membershipStatus.value = 'ready'
     const next = response.membership
@@ -173,7 +186,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     listen('arcade:lobby', (rooms: ArcadeLobbyRoom[]) => { availableRooms.value = rooms })
     listen('arcade:snapshot', receiveSnapshot)
     listen('arcade:frame', (next: ArcadeRealtimeFrame) => {
-      if (snapshot.value?.roomCode !== next.roomCode) return
+      if (snapshot.value?.roomCode !== next.roomCode || snapshot.value.gameId !== next.gameId) return
       if (!realtimeFrame.value || next.tick >= realtimeFrame.value.tick) realtimeFrame.value = next
     })
     listen('arcade:spectator:frame', (next: ArcadeSpectatorFrame) => {
@@ -181,7 +194,7 @@ export const useArcadeStore = defineStore('arcade', () => {
       if (
         !current || current.viewer?.mode !== 'spectator'
         || current.roomCode !== next.roomCode || current.gameKey !== next.gameKey
-        || current.roundNumber !== next.roundNumber || current.self.id !== next.targetPlayerId
+        || current.gameId !== next.gameId || current.roundNumber !== next.roundNumber || current.self.id !== next.targetPlayerId
       ) return
       if (
         !spectatorFrame.value || spectatorFrame.value.roundNumber !== next.roundNumber
@@ -212,6 +225,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     payload: Record<string, unknown> = {},
   ): Promise<AckResponse | null> {
     const currentEpoch = epoch
+    const generation = viewGeneration
     if (initialized && !connected.value) {
       error.value = '网络尚未连接，请连接后重试'
       return null
@@ -220,7 +234,19 @@ export const useArcadeStore = defineStore('arcade', () => {
     busy.value = true
     error.value = null
     try {
-      const response = await emitWithAck(event, payload)
+      const canRetryCreate = () => event === 'arcade:create' && currentEpoch === epoch
+        && generation === viewGeneration && connected.value
+      let response: AckResponse
+      try {
+        response = await emitWithAck(event, payload)
+      } catch (failure) {
+        if (!canRetryCreate()) throw failure
+        // Reuse the exact request ID, including the original switch consent.
+        response = await emitWithAck(event, payload)
+      }
+      if (response.errorCode === 'ENTRY_COMMITTED' && canRetryCreate()) {
+        response = await emitWithAck(event, payload)
+      }
       if (currentEpoch !== epoch) return null
       if (!response.ok) {
         if (response.activeRoom || response.errorCode === 'ROOM_CHANGED') await syncActiveRoom()
@@ -306,7 +332,7 @@ export const useArcadeStore = defineStore('arcade', () => {
         return false
       }
       if (
-        response.membershipVersion !== undefined && response.membershipVersion < membershipVersion
+        response.membershipVersion !== undefined && response.membershipVersion < membershipVersion.value
         && (membership.value?.roomCode !== next.roomCode || membership.value.playerId !== response.playerId
           || membership.value.spectatorId !== response.spectatorId)
       ) {
@@ -338,6 +364,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     gameKey: ArcadeGameKey,
     options: Record<string, unknown> = {},
     roomName = '',
+    switchFrom?: ArcadeRoomSwitch,
   ) {
     const normalizedRoomName = roomName.trim()
     // getRandomValues also works when players open the hall over LAN HTTP.
@@ -350,12 +377,16 @@ export const useArcadeStore = defineStore('arcade', () => {
       options,
       request_id: requestId,
       ...(normalizedRoomName ? { room_name: normalizedRoomName } : {}),
+      ...(switchFrom ? { switch_from: switchFrom } : {}),
     }, gameKey)
   }
 
-  async function joinRoom(gameKey: ArcadeGameKey, roomCode: string) {
+  async function joinRoom(gameKey: ArcadeGameKey, roomCode: string, switchFrom?: ArcadeRoomSwitch) {
     const code = roomCode.trim().toUpperCase()
-    return enter('arcade:join', { game_key: gameKey, room_code: code }, gameKey, code)
+    return enter('arcade:join', {
+      game_key: gameKey, room_code: code,
+      ...(switchFrom ? { switch_from: switchFrom } : {}),
+    }, gameKey, code)
   }
 
   async function inspectWatchRoom(gameKey: ArcadeGameKey, roomCode: string): Promise<ArcadeLobbyRoom | null> {
@@ -363,22 +394,40 @@ export const useArcadeStore = defineStore('arcade', () => {
     return response?.room ?? null
   }
 
-  async function watchRoom(gameKey: ArcadeGameKey, roomCode: string, targetPlayerId: string): Promise<boolean> {
+  async function watchRoom(
+    gameKey: ArcadeGameKey, roomCode: string, targetPlayerId: string, switchFrom?: ArcadeRoomSwitch,
+  ): Promise<boolean> {
     const code = roomCode.trim().toUpperCase()
-    return enter('arcade:watch', { game_key: gameKey, room_code: code, target_id: targetPlayerId }, gameKey, code)
+    return enter('arcade:watch', {
+      game_key: gameKey, room_code: code, target_id: targetPlayerId,
+      ...(switchFrom ? { switch_from: switchFrom } : {}),
+    }, gameKey, code)
   }
 
   function exitTarget(): ArcadeMembershipTarget | null {
     const member = membership.value
-    const current = session.value
-    const code = member?.roomCode ?? current?.roomCode ?? snapshot.value?.roomCode
-    if (!code) return null
+    if (!member) return null
     return {
-      room_code: code,
-      player_id: member?.playerId ?? current?.playerId ?? (isSpectating.value ? undefined : snapshot.value?.self.id),
-      spectator_id: member?.spectatorId ?? current?.spectatorId,
-      round_number: member?.roundNumber ?? snapshot.value?.roundNumber,
+      room_code: member.roomCode, game_id: member.gameId,
+      player_id: member.playerId, spectator_id: member.spectatorId,
+      round_number: member.roundNumber,
     }
+  }
+
+  // Commands always belong to the board the player is seeing. A newer
+  // account-level membership notification must never retarget a board action.
+  function playerTarget() {
+    const current = snapshot.value
+    if (!current?.gameId || current.viewer?.mode === 'spectator') return null
+    return {
+      room_code: current.roomCode, game_id: current.gameId,
+      player_id: current.self.id, round_number: current.roundNumber,
+    }
+  }
+
+  function roomCommand(event: string, data: Record<string, unknown> = {}) {
+    const target = playerTarget()
+    return target ? perform(event, { ...target, ...data }) : null
   }
 
   async function leaveWatch(target = exitTarget()): Promise<boolean> {
@@ -388,10 +437,19 @@ export const useArcadeStore = defineStore('arcade', () => {
 
   async function detachRoom() {
     const currentEpoch = epoch
+    const pending = entryTask
     watchBookmark = null
     resetView()
+    const generation = viewGeneration
     if (!connected.value) return true
-    const response = await perform('arcade:detach')
+    if (pending) {
+      await pending
+      if (currentEpoch !== epoch || generation !== viewGeneration) return false
+      await syncActiveRoom()
+    }
+    const target = exitTarget()
+    if (!target || currentEpoch !== epoch || generation !== viewGeneration) return false
+    const response = await perform('arcade:detach', { ...target })
     if (currentEpoch === epoch && response) await syncActiveRoom()
     return Boolean(response)
   }
@@ -415,6 +473,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     if (current?.room_code === target.room_code
       && (!target.player_id || current.player_id === target.player_id)
       && (!target.spectator_id || current.spectator_id === target.spectator_id)
+      && current.game_id === target.game_id
       && (target.round_number === undefined || current.round_number === target.round_number)) {
       resetView()
       membership.value = null
@@ -434,15 +493,9 @@ export const useArcadeStore = defineStore('arcade', () => {
     return target?.spectator_id ? leaveWatch(target) : exitRoom('arcade:abandon', target)
   }
 
-  async function cleanupRoom(roomCode: string) {
-    const response = await perform('arcade:cleanup', { room_code: roomCode })
-    if (response) await syncActiveRoom()
-    return Boolean(response)
-  }
-
   async function startGame() {
     if (rejectSpectatorAction()) return
-    await perform('arcade:start')
+    await roomCommand('arcade:start')
   }
 
   async function action(
@@ -450,7 +503,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     payload: Record<string, unknown> = {},
   ) {
     if (rejectSpectatorAction()) return
-    await perform('arcade:action', { action: actionName, payload })
+    await roomCommand('arcade:action', { action: actionName, payload })
   }
 
   async function actionWithResult(
@@ -458,7 +511,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     payload: Record<string, unknown> = {},
   ) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:action', { action: actionName, payload }))
+    return Boolean(await roomCommand('arcade:action', { action: actionName, payload }))
   }
 
   async function rapidAction(
@@ -466,9 +519,12 @@ export const useArcadeStore = defineStore('arcade', () => {
     payload: Record<string, unknown> = {},
   ): Promise<boolean> {
     if (rejectSpectatorAction()) return false
+    const target = playerTarget()
+    if (!target) return false
     error.value = null
     try {
       const response = await emitWithAck('arcade:action', {
+        ...target,
         action: actionName,
         payload,
       })
@@ -488,8 +544,11 @@ export const useArcadeStore = defineStore('arcade', () => {
     inputMask: number,
   ): Promise<boolean> {
     if (rejectSpectatorAction()) return false
+    const target = playerTarget()
+    if (!target) return false
     try {
       const response = await emitWithAck('arcade:input', {
+        ...target,
         sequence,
         input_mask: inputMask,
       })
@@ -517,43 +576,45 @@ export const useArcadeStore = defineStore('arcade', () => {
         spectator => spectator.targetPlayerId === current.self.id,
       )
     ) return false
-    socket.emit('arcade:spectator:frame', { sequence, state })
+    const target = playerTarget()
+    if (!target) return false
+    socket.emit('arcade:spectator:frame', { ...target, sequence, state })
     return true
   }
 
   async function restartGame() {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:restart'))
+    return Boolean(await roomCommand('arcade:restart'))
   }
 
   async function kickPlayer(playerId: string) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:kick', { target_id: playerId }))
+    return Boolean(await roomCommand('arcade:kick', { target_id: playerId }))
   }
 
   async function dissolveRoom() {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:dissolve'))
+    return Boolean(await roomCommand('arcade:dissolve'))
   }
 
   async function sendChat(content: string) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:chat', { content }))
+    return Boolean(await roomCommand('arcade:chat', { content }))
   }
 
   async function requestGameAction(kind: ArcadeGameRequestKind) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:request', { kind }))
+    return Boolean(await roomCommand('arcade:request', { kind }))
   }
 
   async function resolveGameRequest(accept: boolean) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:request:resolve', { accept }))
+    return Boolean(await roomCommand('arcade:request:resolve', { accept }))
   }
 
   async function updateRules(options: Record<string, unknown>) {
     if (rejectSpectatorAction()) return false
-    return Boolean(await perform('arcade:rules:update', { options }))
+    return Boolean(await roomCommand('arcade:rules:update', { options }))
   }
 
   async function returnToRoom() {
@@ -621,8 +682,8 @@ export const useArcadeStore = defineStore('arcade', () => {
     ) return
     if (payload.playerId && session.value?.playerId && payload.playerId !== session.value.playerId) return
     if (payload.spectatorId && payload.spectatorId !== session.value?.spectatorId) return
-    if (payload.membershipVersion !== undefined && payload.membershipVersion < membershipVersion) return
-    membershipVersion = Math.max(membershipVersion, payload.membershipVersion ?? -1)
+    if (payload.membershipVersion !== undefined && payload.membershipVersion < membershipVersion.value) return
+    membershipVersion.value = Math.max(membershipVersion.value, payload.membershipVersion ?? -1)
     closedRoomCode.value = currentRoomCode
     resetView()
     watchBookmark = null
@@ -651,6 +712,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     closedRoomCode,
     clearEntryError,
     canEnter,
+    switchTarget,
     exitTarget,
     realtimeFrame,
     spectatorFrame,
@@ -671,7 +733,6 @@ export const useArcadeStore = defineStore('arcade', () => {
     detachRoom,
     leaveRoom,
     abandonRoom,
-    cleanupRoom,
     startGame,
     action,
     actionWithResult,

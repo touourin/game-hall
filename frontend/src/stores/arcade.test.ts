@@ -13,14 +13,14 @@ import { useArcadeStore } from './arcade'
 
 const key = 'game-hall:arcade-session'
 function member(code = 'MMJ4', playerId = 'p1', gameKey: ArcadeGameKey = 'gomoku'): ArcadeMembership {
-  return { roomCode: code, playerId, gameKey, gameName: '五子棋', roomName: '甲的房间', mode: 'player', phase: 'lobby', roundNumber: 0, isActive: false, isSolo: false }
+  return { gameId: `game-${code}`, roomCode: code, playerId, gameKey, gameName: '五子棋', roomName: '甲的房间', mode: 'player', phase: 'lobby', roundNumber: 0, isActive: false, isSolo: false }
 }
 function entry(current = member(), version = 1): AckResponse {
   return {
     ok: true, roomCode: current.roomCode, playerId: current.playerId, gameKey: current.gameKey,
     spectatorId: current.spectatorId, targetPlayerId: current.targetPlayerId,
     membership: current, membershipVersion: version,
-    snapshot: { roomCode: current.roomCode, gameKey: current.gameKey, phase: current.phase, revision: 1, roundNumber: current.roundNumber, self: { id: current.playerId ?? current.targetPlayerId }, viewer: { id: current.spectatorId ?? current.playerId, mode: current.mode } } as ArcadeSnapshot,
+    snapshot: { gameId: current.gameId, roomCode: current.roomCode, gameKey: current.gameKey, phase: current.phase, revision: 1, roundNumber: current.roundNumber, self: { id: current.playerId ?? current.targetPlayerId }, viewer: { id: current.spectatorId ?? current.playerId, mode: current.mode } } as ArcadeSnapshot,
   }
 }
 function handler<T = unknown>(event: string): (value?: T) => Promise<void> {
@@ -58,6 +58,23 @@ describe('account room lifecycle', () => {
     expect(store.activeRoomCode).toBe('MMJ4')
     expect(store.snapshot).toBeNull()
     expect(store.membershipStatus).toBe('ready')
+  })
+
+  it('clears an expired seat and ignores a delayed update from its recovery period', async () => {
+    const store = useArcadeStore()
+    store.init()
+    await handler('connect')()
+    const update = handler<AckResponse>('arcade:membership')
+    const saved = { ...member(), offlineExpiresAt: '2026-08-01T12:34:56Z' }
+    await update({ ok: true, membership: saved, membershipVersion: 2 })
+    expect(store.activeRoomCode).toBe(saved.roomCode)
+    expect(localStorage.getItem(key)).toContain(saved.roomCode)
+    await update({ ok: true, membership: null, membershipVersion: 3 })
+    await update({ ok: true, membership: saved, membershipVersion: 2 })
+    expect(store.activeRoomCode).toBeNull()
+    expect(store.switchTarget).toBeNull()
+    expect(localStorage.getItem(key)).toBeNull()
+    expect(store.canEnter).toBe(true)
   })
 
   it('also synchronizes when initialized on an already connected socket', async () => {
@@ -295,7 +312,7 @@ describe('account room lifecycle', () => {
     mocks.emitWithAck.mockResolvedValueOnce({ ok: true, seatPreserved: false })
       .mockResolvedValueOnce({ ok: true, membership: null, membershipVersion: 2 })
     expect(await store.leaveRoom()).toBe(true)
-    expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:leave', { room_code: 'MMJ4', player_id: 'p1', spectator_id: undefined, round_number: 0 })
+    expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:leave', { game_id: 'game-MMJ4', room_code: 'MMJ4', player_id: 'p1', spectator_id: undefined, round_number: 0 })
     expect(store.activeRoomCode).toBeNull()
   })
 
@@ -376,19 +393,47 @@ describe('account room lifecycle', () => {
     const current = entry({ ...member('PUSH'), phase: 'playing', isActive: true })
     mocks.emitWithAck.mockResolvedValue(current)
     await store.joinRoom('gomoku', 'PUSH')
-    handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'PUSH', revision: 2, tick: 12 })
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ gameId: 'game-PUSH', roomCode: 'PUSH', revision: 2, tick: 12 })
     handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'OTHER', revision: 3, tick: 20 })
-    handler<ArcadeRealtimeFrame>('arcade:frame')({ roomCode: 'PUSH', revision: 3, tick: 11 })
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ gameId: 'game-PUSH', roomCode: 'PUSH', revision: 3, tick: 11 })
+    handler<ArcadeRealtimeFrame>('arcade:frame')({ gameId: 'old', roomCode: 'PUSH', revision: 3, tick: 30 })
     expect(store.realtimeFrame?.tick).toBe(12)
     handler<ArcadeSnapshot>('arcade:snapshot')({ ...current.snapshot!, revision: 4, phase: 'finished' })
     expect(store.realtimeFrame).toBeNull()
   })
 
+  it('reuses a create request after a lost acknowledgement and loads the committed seat', async () => {
+    const store = useArcadeStore()
+    store.connected = true
+    mocks.emitWithAck.mockRejectedValueOnce(new Error('连接超时')).mockResolvedValueOnce(entry())
+    expect(await store.createRoom('gomoku')).toBe(true)
+    expect(mocks.emitWithAck.mock.calls).toHaveLength(2)
+    expect(mocks.emitWithAck.mock.calls[0]).toEqual(mocks.emitWithAck.mock.calls[1])
+    expect(store.snapshot?.roomCode).toBe('MMJ4')
+  })
+
+  it('scopes board commands to the visible snapshot during a membership change', async () => {
+    const store = useArcadeStore()
+    mocks.emitWithAck.mockResolvedValueOnce(entry())
+    await store.joinRoom('gomoku', 'MMJ4')
+    store.membership!.gameId = 'next-game'
+    await store.action('place', { row: 2 })
+    await store.sendChat('你好')
+    for (const [, payload] of mocks.emitWithAck.mock.calls.slice(1)) {
+      expect(payload).toMatchObject({ game_id: 'game-MMJ4', room_code: 'MMJ4', player_id: 'p1' })
+    }
+  })
+
   it('keeps rapid input independent of the global busy indicator', async () => {
     const pending = deferred<AckResponse>()
-    mocks.emitWithAck.mockReturnValue(pending.promise)
     const store = useArcadeStore()
+    mocks.emitWithAck.mockResolvedValueOnce(entry())
+    await store.joinRoom('gomoku', 'MMJ4')
+    mocks.emitWithAck.mockReturnValue(pending.promise)
     const input = store.realtimeInput(42, 24)
+    expect(mocks.emitWithAck).toHaveBeenCalledWith('arcade:input', {
+      room_code: 'MMJ4', game_id: 'game-MMJ4', player_id: 'p1', round_number: 0, sequence: 42, input_mask: 24,
+    })
     expect(store.busy).toBe(false)
     pending.resolve({ ok: true })
     expect(await input).toBe(true)
@@ -404,8 +449,8 @@ describe('account room lifecycle', () => {
     await store.joinRoom('gomoku', 'LOOK')
     expect(store.publishSpectatorFrame(1, { stage: 'ready' })).toBe(true)
     store.snapshot!.viewer!.mode = 'spectator'
-    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'p1', sequence: 1, state: { stage: 'ready' } })
-    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'wrong', sequence: 2, state: { stage: 'bad' } })
+    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ gameId: 'game-LOOK', roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'p1', sequence: 1, state: { stage: 'ready' } })
+    handler<ArcadeSpectatorFrame>('arcade:spectator:frame')({ gameId: 'game-LOOK', roomCode: 'LOOK', gameKey: 'gomoku', roundNumber: 0, targetPlayerId: 'wrong', sequence: 2, state: { stage: 'bad' } })
     expect(store.spectatorFrame?.state).toEqual({ stage: 'ready' })
     expect(store.publishSpectatorFrame(2, {})).toBe(false)
   })
