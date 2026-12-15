@@ -5,6 +5,7 @@ from sqlalchemy import inspect, select, update
 
 from backend.app.accounts import (
     AVATAR_PRESET_IDS,
+    RETIRED_AVATAR_PRESETS,
     AccountError,
     AccountStore,
 )
@@ -456,10 +457,45 @@ def test_account_avatar_can_switch_between_preset_and_custom(tmp_path):
         "image/webp",
     )
 
-    preset = store.set_avatar_preset(account.id, "jade-owl")
+    preset = store.set_avatar_preset(account.id, "crimson-kitsune")
     assert preset.avatar_type == "preset"
-    assert preset.avatar_url == "/avatars/jade-owl.webp"
+    assert preset.avatar_url == "/avatars/crimson-kitsune.webp"
     assert store.custom_avatar(custom.avatar_token or "") is None
+
+
+def test_account_persists_anime_avatar_presets(tmp_path):
+    store = AccountStore(tmp_path / "anime-avatars.sqlite3")
+    account, token = store.register("avatar_user", "secret123", "头像玩家")
+
+    for preset in AVATAR_PRESET_IDS:
+        store.set_avatar_preset(account.id, preset)
+        saved = store.account_for_token(token)
+        assert saved is not None
+        assert saved.avatar_preset == preset
+        assert saved.avatar_url == f"/avatars/{preset}.webp"
+
+
+def test_retired_preset_is_replaced_without_overwriting_uploaded_avatar(tmp_path):
+    store = AccountStore(tmp_path / "retired-avatars.sqlite3")
+    account, token = store.register("avatar_user", "secret123", "头像玩家")
+    for old, new in RETIRED_AVATAR_PRESETS.items():
+        with store.engine.begin() as connection:
+            connection.execute(
+                update(users).where(users.c.id == account.id).values(avatar_preset=old)
+            )
+        restored = store.account_for_token(token)
+        assert restored is not None
+        assert restored.avatar_preset == new
+        assert new in AVATAR_PRESET_IDS
+        assert restored.avatar_url == f"/avatars/{new}.webp"
+        with pytest.raises(AccountError):
+            store.set_avatar_preset(account.id, old)
+
+    custom = store.set_custom_avatar(account.id, b"avatar", "image/webp")
+    assert custom.avatar_url.startswith("/api/avatars/")
+    restored = store.account_for_token(token)
+    assert restored is not None
+    assert restored.avatar_url == custom.avatar_url
 
 
 def test_account_rejects_unknown_avatar_preset(tmp_path):

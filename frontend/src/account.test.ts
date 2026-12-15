@@ -292,8 +292,8 @@ describe('account service', () => {
             username: '',
             playerName: '临时骑士',
             avatarType: 'preset',
-            avatarPreset: 'moon-fox',
-            avatarUrl: '/avatars/moon-fox.webp',
+            avatarPreset: 'storm-wolf',
+            avatarUrl: '/avatars/storm-wolf.webp',
             createdAt: '2026-08-02T00:00:00+00:00',
             isGuest: true,
           },
@@ -365,8 +365,8 @@ describe('account service', () => {
             username: 'player',
             playerName: '玩家昵称',
             avatarType: 'preset',
-            avatarPreset: 'jade-owl',
-            avatarUrl: '/avatars/jade-owl.webp',
+            avatarPreset: 'crimson-kitsune',
+            avatarUrl: '/avatars/crimson-kitsune.webp',
             createdAt: '2026-08-01T00:00:00+00:00',
           },
         }),
@@ -375,7 +375,7 @@ describe('account service', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    await selectAvatarPreset('access-token', 'account-token', 'jade-owl')
+    await selectAvatarPreset('access-token', 'account-token', 'crimson-kitsune')
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/me/avatar',
@@ -385,7 +385,7 @@ describe('account service', () => {
           Authorization: 'Bearer account-token',
           'X-Game-Hall-Access': 'access-token',
         }),
-        body: JSON.stringify({ preset: 'jade-owl' }),
+        body: JSON.stringify({ preset: 'crimson-kitsune' }),
       }),
     )
   })
@@ -400,7 +400,7 @@ describe('account service', () => {
             username: 'player',
             playerName: '玩家昵称',
             avatarType: 'custom',
-            avatarPreset: 'moon-fox',
+            avatarPreset: 'storm-wolf',
             avatarUrl: '/api/avatars/random-token',
             createdAt: '2026-08-01T00:00:00+00:00',
           },

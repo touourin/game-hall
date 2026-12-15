@@ -54,15 +54,35 @@ EMAIL_LOCAL_PART_PATTERN = re.compile(
 )
 SCORED_GAME_KEYS = GAME_REGISTRY.scored_game_keys
 AVATAR_PRESET_IDS = (
-    "moon-fox",
-    "jade-owl",
-    "sun-lion",
-    "cloud-rabbit",
-    "ember-cat",
-    "frost-wolf",
-    "star-deer",
-    "ink-dragon",
+    "storm-wolf",
+    "crimson-kitsune",
+    "gilded-dragon",
+    "prism-butterfly",
+    "neon-beat",
+    "solar-racer",
+    "lunar-android",
+    "violet-glitch",
+    "jade-sylph",
+    "tide-prince",
+    "dawn-seraph",
+    "velvet-count",
 )
+# Previous account rows, signed guest sessions and saved rooms can still
+# refer to these presets. Only AVATAR_PRESET_IDS may be newly selected.
+RETIRED_AVATAR_PRESETS = {
+    "moon-fox": "crimson-kitsune",
+    "jade-owl": "jade-sylph",
+    "sun-lion": "dawn-seraph",
+    "cloud-rabbit": "neon-beat",
+    "ember-cat": "solar-racer",
+    "frost-wolf": "storm-wolf",
+    "star-deer": "prism-butterfly",
+    "ink-dragon": "gilded-dragon",
+}
+
+
+def resolve_avatar_preset(preset: str) -> str:
+    return RETIRED_AVATAR_PRESETS.get(preset, preset)
 
 
 def _is_valid_account_username(username: str) -> bool:
@@ -460,7 +480,7 @@ class AccountStore:
                     id=account_id,
                     username=row["username"],
                     player_name=normalized_name,
-                    avatar_preset=row["avatar_preset"],
+                    avatar_preset=resolve_avatar_preset(row["avatar_preset"]),
                     avatar_token=row["avatar_token"],
                     email=row["email"],
                     email_verified_at=(
@@ -515,7 +535,7 @@ class AccountStore:
                     id=account_id,
                     username=normalized_username,
                     player_name=row["player_name"],
-                    avatar_preset=row["avatar_preset"],
+                    avatar_preset=resolve_avatar_preset(row["avatar_preset"]),
                     avatar_token=row["avatar_token"],
                     email=row["email"],
                     email_verified_at=(
@@ -2061,7 +2081,7 @@ class AccountStore:
             id=row["id"],
             username=row["username"],
             player_name=row["player_name"],
-            avatar_preset=row["avatar_preset"],
+            avatar_preset=resolve_avatar_preset(row["avatar_preset"]),
             avatar_token=row["avatar_token"],
             email=row.get("email"),
             email_verified_at=(
@@ -2077,7 +2097,7 @@ class AccountStore:
         avatar_token = row.get("avatar_token")
         if avatar_token:
             return f"/api/avatars/{avatar_token}"
-        return f"/avatars/{row['avatar_preset']}.webp"
+        return f"/avatars/{resolve_avatar_preset(row['avatar_preset'])}.webp"
 
     @staticmethod
     def _normalize_username(

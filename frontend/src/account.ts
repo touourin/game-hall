@@ -24,14 +24,18 @@ export function isValidAccountUsername(username: string): boolean {
 }
 
 export const AVATAR_PRESETS = [
-  { id: 'moon-fox', name: '月影游侠', url: '/avatars/moon-fox.webp' },
-  { id: 'jade-owl', name: '翡翠先知', url: '/avatars/jade-owl.webp' },
-  { id: 'sun-lion', name: '曜日骑士', url: '/avatars/sun-lion.webp' },
-  { id: 'cloud-rabbit', name: '流云乐师', url: '/avatars/cloud-rabbit.webp' },
-  { id: 'ember-cat', name: '余烬剑士', url: '/avatars/ember-cat.webp' },
-  { id: 'frost-wolf', name: '霜原守望', url: '/avatars/frost-wolf.webp' },
-  { id: 'star-deer', name: '星林祭司', url: '/avatars/star-deer.webp' },
-  { id: 'ink-dragon', name: '玄墨术士', url: '/avatars/ink-dragon.webp' },
+  { id: 'storm-wolf', name: '苍雷白狼', url: '/avatars/storm-wolf.webp' },
+  { id: 'crimson-kitsune', name: '绯月狐姬', url: '/avatars/crimson-kitsune.webp' },
+  { id: 'gilded-dragon', name: '曜金龙君', url: '/avatars/gilded-dragon.webp' },
+  { id: 'prism-butterfly', name: '星蝶幻使', url: '/avatars/prism-butterfly.webp' },
+  { id: 'neon-beat', name: '霓虹音姬', url: '/avatars/neon-beat.webp' },
+  { id: 'solar-racer', name: '赤焰车手', url: '/avatars/solar-racer.webp' },
+  { id: 'lunar-android', name: '皎月机姬', url: '/avatars/lunar-android.webp' },
+  { id: 'violet-glitch', name: '紫电极客', url: '/avatars/violet-glitch.webp' },
+  { id: 'jade-sylph', name: '翡翠森灵', url: '/avatars/jade-sylph.webp' },
+  { id: 'tide-prince', name: '沧海鲛君', url: '/avatars/tide-prince.webp' },
+  { id: 'dawn-seraph', name: '曙光天使', url: '/avatars/dawn-seraph.webp' },
+  { id: 'velvet-count', name: '暗夜伯爵', url: '/avatars/velvet-count.webp' },
 ] as const
 
 export type AvatarPresetId = (typeof AVATAR_PRESETS)[number]['id']

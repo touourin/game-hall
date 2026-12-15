@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
-import type { AccountProfile } from '../account'
+import { AVATAR_PRESETS, type AccountProfile } from '../account'
 import SettingsModal from './SettingsModal.vue'
 
 const AvatarCropStub = defineComponent({
@@ -15,8 +15,8 @@ const defaultAccount: AccountProfile = {
   username: 'login_account',
   playerName: '当前昵称',
   avatarType: 'preset',
-  avatarPreset: 'moon-fox',
-  avatarUrl: '/avatars/moon-fox.webp',
+  avatarPreset: 'storm-wolf',
+  avatarUrl: '/avatars/storm-wolf.webp',
   createdAt: '2026-08-01T00:00:00Z',
   isGuest: false,
 }
@@ -134,18 +134,35 @@ describe('SettingsModal', () => {
     const wrapper = mountSettings()
     const presets = wrapper.findAll('.avatar-preset-grid button')
 
-    expect(presets).toHaveLength(8)
+    expect(presets).toHaveLength(AVATAR_PRESETS.length)
     await presets[1]!.trigger('click')
 
     expect(wrapper.emitted('avatarPreset')).toBeUndefined()
     expect(presets[1]!.classes()).toContain('selected')
     expect(wrapper.get('.current-avatar img').attributes('src')).toBe(
-      '/avatars/jade-owl.webp',
+      '/avatars/crimson-kitsune.webp',
     )
     expect(wrapper.text()).toContain('头像更换尚未保存')
 
     await wrapper.get('.avatar-confirm-button').trigger('click')
-    expect(wrapper.emitted('avatarPreset')).toEqual([['jade-owl']])
+    expect(wrapper.emitted('avatarPreset')).toEqual([['crimson-kitsune']])
+  })
+
+  it('previews each anime avatar and saves only the last choice', async () => {
+    const wrapper = mountSettings()
+    const presets = wrapper.findAll('.avatar-preset-grid button')
+    expect(presets).toHaveLength(12)
+    for (const { name, id } of AVATAR_PRESETS) {
+      const button = presets.find((item) => item.text() === name)!
+      await button.trigger('click')
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(wrapper.get('.current-avatar img').attributes('src')).toBe(
+        `/avatars/${id}.webp`,
+      )
+    }
+    expect(wrapper.emitted('avatarPreset')).toBeUndefined()
+    await wrapper.get('.avatar-confirm-button').trigger('click')
+    expect(wrapper.emitted('avatarPreset')).toEqual([['velvet-count']])
   })
 
   it('can discard a staged avatar without changing the account', async () => {
@@ -156,7 +173,7 @@ describe('SettingsModal', () => {
 
     expect(wrapper.emitted('avatarPreset')).toBeUndefined()
     expect(wrapper.get('.current-avatar img').attributes('src')).toBe(
-      '/avatars/moon-fox.webp',
+      '/avatars/storm-wolf.webp',
     )
     expect(wrapper.get('.avatar-confirm-button').attributes('disabled')).toBeDefined()
   })

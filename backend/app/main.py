@@ -10,7 +10,7 @@ from pathlib import Path
 
 import socketio
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from .access import access_signing_secret, access_token, verify_access_token
 from .accounts import (
     EMAIL_MAX_LENGTH,
+    RETIRED_AVATAR_PRESETS,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH,
     AccountError,
@@ -1012,6 +1013,10 @@ def match_detail(
 
 frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 assets_dir = frontend_dist / "assets"
+retired_avatar_paths = {
+    f"avatars/{old}.webp": f"/avatars/{new}.webp"
+    for old, new in RETIRED_AVATAR_PRESETS.items()
+}
 
 if assets_dir.exists():
     api.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
@@ -1019,6 +1024,8 @@ if assets_dir.exists():
 
 @api.get("/{path:path}", include_in_schema=False)
 async def serve_spa(path: str):
+    if path in retired_avatar_paths:
+        return RedirectResponse(retired_avatar_paths[path])
     requested_file = frontend_dist / path
     if path and requested_file.is_file():
         return FileResponse(requested_file)

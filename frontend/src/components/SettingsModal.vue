@@ -621,7 +621,7 @@ onBeforeUnmount(clearAvatarDraft)
 .avatar-preset-grid button { position: relative; min-width: 0; display: grid; justify-items: center; gap: 7px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 9px 5px 8px; color: var(--muted); background: var(--surface-inset); font-size: 11px; }
 .avatar-preset-grid button.selected { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
 .avatar-preset-grid button > svg { position: absolute; top: 6px; right: 6px; border-radius: 50%; padding: 2px; color: var(--accent-contrast); background: var(--accent); }
-.preset-avatar { width: 58px; height: 58px; border: 2px solid rgba(255, 255, 255, .09); border-radius: 50%; box-shadow: 0 7px 18px rgba(0, 0, 0, .25); }
+.preset-avatar { width: 68px; height: 68px; border: 2px solid rgba(255, 255, 255, .09); border-radius: 50%; box-shadow: 0 7px 18px rgba(0, 0, 0, .25); }
 .avatar-confirm-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 11px; background: var(--control-surface), var(--surface-inset); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel-highlight) 42%, transparent); }
 .avatar-confirm-panel.pending { grid-template-columns: minmax(0, 1fr) auto auto; border-color: color-mix(in srgb, var(--accent) 54%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--surface-inset)); }
 .avatar-confirm-panel > span { min-width: 0; display: grid; gap: 3px; }
@@ -637,14 +637,16 @@ onBeforeUnmount(clearAvatarDraft)
   :global(.modal-card.settings-modal) { width: 100%; }
   .current-avatar-row { grid-template-columns: auto minmax(0, 1fr); }
   .avatar-upload-button { grid-column: 1 / -1; justify-content: center; width: 100%; }
-  .avatar-preset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .preset-avatar { width: 48px; height: 48px; }
-  .avatar-preset-grid button { font-size: 10px; }
+  .avatar-settings-section { padding-inline: 12px; }
+  .avatar-preset-grid { gap: 6px; }
+  .preset-avatar { width: min(48px, 100%); height: auto; aspect-ratio: 1; }
+  .avatar-preset-grid button { grid-template-columns: minmax(0, 1fr); padding-inline: 2px; font-size: 10px; }
+  .avatar-preset-grid button > svg { top: 3px; right: 3px; }
   .avatar-confirm-panel,
   .avatar-confirm-panel.pending { grid-template-columns: 1fr 1fr; }
   .avatar-confirm-panel > span { grid-column: 1 / -1; }
   .avatar-confirm-panel:not(.pending) .avatar-confirm-button { grid-column: 1 / -1; }
   .avatar-discard-button,
-  .avatar-confirm-button { width: 100%; min-width: 0; }
+  .avatar-confirm-button { width: 100%; min-width: 0; padding-inline: 6px; white-space: nowrap; }
 }
 </style>

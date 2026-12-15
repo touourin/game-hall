@@ -33,6 +33,17 @@ def test_guest_token_is_signed_and_expires(monkeypatch) -> None:
     assert guest_for_token("x" * 1025, now=now) is None
 
 
+def test_guest_session_with_retired_avatar_is_still_valid(monkeypatch) -> None:
+    with monkeypatch.context() as legacy:
+        legacy.setattr("backend.app.guests.AVATAR_PRESET_IDS", ("moon-fox",))
+        guest, token = issue_guest_session("临时玩家")
+    restored = guest_for_token(token)
+    assert restored is not None
+    assert restored.id == guest.id
+    assert restored.avatar_preset == "crimson-kitsune"
+    assert restored.avatar_url == "/avatars/crimson-kitsune.webp"
+
+
 def test_guest_http_session_can_restore_and_view_leaderboard(
     monkeypatch, tmp_path
 ) -> None:

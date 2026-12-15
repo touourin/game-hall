@@ -287,7 +287,7 @@ def test_account_avatar_endpoints_normalize_serve_and_log_safely(
         selected = client.patch(
             "/api/auth/me/avatar",
             headers=authenticated,
-            json={"preset": "jade-owl"},
+            json={"preset": "crimson-kitsune"},
         )
         uploaded = client.put(
             "/api/auth/me/avatar",
@@ -303,7 +303,7 @@ def test_account_avatar_endpoints_normalize_serve_and_log_safely(
         )
 
     assert selected.status_code == 200
-    assert selected.json()["account"]["avatarUrl"] == "/avatars/jade-owl.webp"
+    assert selected.json()["account"]["avatarUrl"] == "/avatars/crimson-kitsune.webp"
     assert uploaded.status_code == 200
     assert uploaded.json()["account"]["avatarType"] == "custom"
     assert served.status_code == 200

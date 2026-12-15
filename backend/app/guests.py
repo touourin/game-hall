@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .access import access_signing_secret
-from .accounts import AVATAR_PRESET_IDS
+from .accounts import AVATAR_PRESET_IDS, resolve_avatar_preset
 
 
 GUEST_SESSION_LIFETIME = timedelta(days=7)
@@ -104,7 +104,7 @@ def guest_for_token(
         guest_id = str(payload["id"])
         if not guest_id.startswith("guest:") or len(guest_id) > 32:
             return None
-        avatar_preset = str(payload["avatar"])
+        avatar_preset = resolve_avatar_preset(str(payload["avatar"]))
         if avatar_preset not in AVATAR_PRESET_IDS:
             return None
         created_at = datetime.fromtimestamp(
