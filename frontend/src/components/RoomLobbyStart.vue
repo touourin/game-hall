@@ -70,4 +70,9 @@ p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 5px 0 0; }
   h2 { font-size: 16px; }
   .room-start p { font-size: 12px; }
 }
+
+.room-start h2 { font-family: var(--display-font); letter-spacing: var(--title-spacing); }
+.room-start .ui-button { border-radius: var(--radius-control); }
+:root[data-theme="console"] .room-start .ui-button:not(:disabled) { box-shadow: 0 3px #242567; }
+
 </style>

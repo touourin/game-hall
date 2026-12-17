@@ -35,6 +35,26 @@ describe('RoomPlayerRoster', () => {
     expect(wrapper.findAllComponents(RoomPlayerSeat)).toHaveLength(7)
   })
 
+  it('seats the viewer at the bottom without changing seat numbers, and keeps an invitation until full', async () => {
+    const wrapper = mount(RoomPlayerRoster, {
+      props: { players: players(3), selfId: 'p2', waiting: true, missingPlayers: 2, availableSeats: 7 },
+    })
+    expect(wrapper.get('.felt').text()).toContain('还差 2 人开局')
+    expect(wrapper.get('.room-player-seat--self').attributes('style')).toContain('--y: 1')
+    expect(wrapper.get('.room-player-seat--self .lobby-number').text()).toBe('2')
+    expect(wrapper.findAll('.open-seat')).toHaveLength(2)
+    await wrapper.get('.open-seat').trigger('click')
+    expect(wrapper.emitted('invite')).toHaveLength(1)
+    await wrapper.setProps({ players: players(5), missingPlayers: 0, availableSeats: 5 })
+    expect(wrapper.findAll('.open-seat')).toHaveLength(1)
+    await wrapper.setProps({ players: players(10), availableSeats: 0 })
+    expect(wrapper.findAll('.lobby-seat')).toHaveLength(10)
+    expect(wrapper.find('.open-seat').exists()).toBe(false)
+    await wrapper.setProps({ waiting: false })
+    expect(wrapper.find('.round-table').exists()).toBe(false)
+    expect(wrapper.findAllComponents(RoomPlayerSeat)).toHaveLength(10)
+  })
+
   it('keeps the shared disconnect state visible', () => {
     const wrapper = mount(RoomPlayerRoster, {
       props: {

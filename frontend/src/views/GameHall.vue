@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  BarChart3, ChevronDown, Gamepad2, LogOut, RefreshCw, Search, Settings,
+  BarChart3, ChevronDown, MoonStar, LogOut, RefreshCw, Search, Settings,
 } from '@lucide/vue'
 import type { AccountProfile } from '../account'
+import { appearance } from '../theme'
 import { GAME_CATALOG } from '../gameCatalog'
 import type { GameCategoryId } from '../gameCategories'
 import type { ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
@@ -25,7 +26,7 @@ defineProps<{ account: AccountProfile }>()
 const emit = defineEmits<{
   logout: []
   settings: []
-  select: [game: GameCatalogItem]
+  select: [game: GameCatalogItem, action?: 'create' | 'join']
   openRoom: [payload: { gameKey: ArcadeLobbyRoom['gameKey']; roomCode: string }]
   resumeRoom: []
 }>()
@@ -74,15 +75,16 @@ function selectGame(game: GameCatalogItem) {
 </script>
 
 <template>
-  <main class="game-hall" :class="{ 'motion-off': !playing }">
+  <main class="game-hall" :class="[appearance.id, { 'motion-off': !playing }]">
     <header class="hall-topbar">
       <button type="button" class="brand" aria-label="查看游戏分类" @click="home">
-        <Gamepad2 :size="30" :stroke-width="2.2" />竞技大厅
+        <template v-if="appearance.id === 'lunar'"><MoonStar :size="31" :stroke-width="1.65" />竞技大厅</template>
+        <template v-else><i aria-hidden="true" />PLAYROOM</template>
       </button>
       <nav aria-label="大厅导航">
-        <button type="button" :aria-current="!categoryId ? 'page' : undefined" @click="home">首页</button>
+        <button type="button" :aria-current="!categoryId ? 'page' : undefined" @click="home">大厅</button>
         <button type="button" :aria-current="categoryId ? 'page' : undefined" @click="dialog = 'finder'">游戏库</button>
-        <button type="button" @click="showRooms">房间</button>
+        <button type="button" @click="showRooms">公开房间</button>
         <button v-if="!account.isGuest" type="button" @click="dialog = 'stats'">战绩</button>
       </nav>
       <div class="hall-tools">
@@ -99,7 +101,11 @@ function selectGame(game: GameCatalogItem) {
     </header>
     <div class="hall-content">
       <CurrentRoomCard @resume="emit('resumeRoom')" />
-      <HallSpotlight v-if="!categoryId" :playing="playing && !dialog" @toggle="toggle" @select="selectGame" />
+      <HallSpotlight
+        v-if="!categoryId" :playing="playing && !dialog" @toggle="toggle"
+        @select="(game, action) => emit('select', game, action)"
+        @library="dialog = 'finder'" @rooms="showRooms"
+      />
       <section id="game-categories" aria-label="游戏分类">
         <GameCategoryBrowser
           v-model:category-id="categoryId" :games="GAME_CATALOG"
@@ -162,12 +168,13 @@ function selectGame(game: GameCatalogItem) {
 <style scoped>
 .game-hall {
   --hall-gutter: clamp(24px, 4.4vw, 68px);
+  --nav-height: clamp(74px, 6vw, 88px);
   width: min(100%, 1440px);
   margin: 0 auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(40px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
 .hall-topbar, .hall-tools, nav, button { display: flex; align-items: center; }
-.hall-topbar { position: relative; height: clamp(76px, 6.25vw, 94px); padding-inline: var(--hall-gutter); }
+.hall-topbar { position: relative; z-index: 3; height: var(--nav-height); padding-inline: var(--hall-gutter); }
 button {
   gap: 8px;
   min-height: 44px;
@@ -183,7 +190,30 @@ button:hover { color: var(--text); }
 .brand { color: var(--text); font-size: 23px; font-weight: 680; letter-spacing: -.025em; white-space: nowrap; }
 nav { position: absolute; left: 50%; transform: translateX(-50%); gap: 5px; }
 nav button { color: var(--muted); font-weight: 500; padding-inline: 21px; border-radius: 44px; }
-nav button[aria-current] { color: var(--text); background: var(--nav-active); }
+nav button[aria-current] { color: var(--accent); }
+nav button[aria-current]::after {
+  content: ''; position:absolute; bottom: 0; width: 6px; height: 6px; background: currentColor;
+}
+.lunar nav button[aria-current]::after { transform: rotate(45deg); }
+.lunar .brand, .lunar nav button { font-family: var(--display-font); font-weight: 800; letter-spacing: .08em; }
+.lunar .brand { color: var(--accent); }
+.lunar .hall-topbar { text-shadow: 0 1px 5px #050b1a; }
+.lunar .hall-topbar button { text-shadow: inherit; }
+.lunar .hall-topbar nav button:not([aria-current]) { color: var(--text); }
+.console .brand { font: italic 950 25px/1 Impact, "Arial Black", sans-serif; color: var(--accent); letter-spacing: -.04em; }
+.console .brand i {
+  transform: skewX(-16deg); width: 7px; height: 20px; background: #fb5336;
+  box-shadow: 9px 0 #ffb232, 18px 0 #3a40bd; margin-right: 20px;
+}
+.console nav button { font-weight: 700; }
+.hall-content > .hall-hub {
+  margin-inline: calc(-1 * var(--hall-gutter));
+}
+.hall-content > .hall-hub:first-child { margin-top: calc(-1 * var(--nav-height)); }
+.hall-content :deep(.hall-section-header h2) { font-family: var(--display-font); }
+.lunar .hall-content :deep(.hall-section-header h2)::before {
+  content: ''; width: 8px; height: 8px; border: 1px solid var(--accent); transform: rotate(45deg);
+}
 .hall-tools { margin-left: auto; gap: 5px; }
 .hall-tools button { min-width: 44px; }
 .profile { margin-left: 8px; }
@@ -252,15 +282,23 @@ nav button[aria-current] { color: var(--text); background: var(--nav-active); }
   nav button { padding-inline: 15px; }
 }
 @media (max-width: 770px) {
-  .game-hall { --hall-gutter: clamp(16px, 4.65vw, 24px); }
-  .hall-topbar { height: 66px; padding-right: calc(var(--hall-gutter) - 5px); }
+  .game-hall { --nav-height: 62px; --hall-gutter: clamp(16px, 4.65vw, 24px); }
+  .hall-topbar { height: var(--nav-height); padding-right: calc(var(--hall-gutter) - 5px); }
   nav { display: none; }
-  .brand { font-size: 21px; gap: 7px; }
+  .brand { font-size: 19px; gap: 7px; }
+  .console .brand { font-size: 20px; }
   .brand svg { width: 27px; }
   .hall-tools { gap: 3px; }
   .player-avatar { width: 32px; height: 32px; }
   .hall-content :deep(.hall-section-header) { padding-top: 14px; margin-bottom: 5px; }
   .hall-content :deep(.hall-section-header h2) { font-size: 20px; }
   .hall-content :deep(.hall-section-header button) { font-size: 13px; }
+}
+@media (max-width: 385px) {
+  .game-hall { --hall-gutter: 12px; }
+  .hall-tools { gap: 0; }
+  .brand, .console .brand { font-size: 16px; gap: 4px; }
+  .brand svg { width: 22px; }
+  .console .brand i { height: 15px; width: 5px; }
 }
 </style>

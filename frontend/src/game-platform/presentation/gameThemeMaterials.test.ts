@@ -1,7 +1,7 @@
 import { GAME_THEME_MATERIALS, gameThemeMaterials } from './gameThemeMaterials'
 
 describe('game theme materials', () => {
-  it('只提供石墨黑与雾白两套材质', () => {
+  it('只提供月蚀牌局与像素掌机两套材质', () => {
     expect(Object.keys(GAME_THEME_MATERIALS)).toEqual(['graphite', 'pearl'])
   })
   it.each([

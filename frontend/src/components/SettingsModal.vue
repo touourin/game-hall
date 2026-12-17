@@ -20,6 +20,7 @@ import {
 import AvatarCropModal from './AvatarCropModal.vue'
 import AvatarImage from './AvatarImage.vue'
 import BaseModal from './ui/BaseModal.vue'
+import ThemeSwitch from './ThemeSwitch.vue'
 import UiButton from './ui/UiButton.vue'
 
 const props = withDefaults(defineProps<{
@@ -336,6 +337,8 @@ onBeforeUnmount(clearAvatarDraft)
       <span class="modal-icon"><Settings :size="25" /></span>
       <h2>设置</h2>
       <p>{{ account.isGuest ? '本次游客身份有效期内，昵称和头像保持不变。' : '账号名用于登录；游戏昵称用于大厅、对局、聊天和排行榜。' }}</p>
+
+      <ThemeSwitch />
 
       <section v-if="!account.isGuest" class="settings-section avatar-settings-section">
         <header><UserRound :size="18" /><strong>个人头像</strong></header>

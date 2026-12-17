@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import MultiplayerMatchLauncher from './MultiplayerMatchLauncher.vue'
 
 const game = {
@@ -41,6 +41,24 @@ describe('MultiplayerMatchLauncher', () => {
     expect(wrapper.get('form').classes()).toContain('adaptive-action-stack')
     expect(wrapper.get('.match-primary-action').classes()).toContain('adaptive-action-push')
     expect(wrapper.find('.room-browser').exists()).toBe(false)
+  })
+
+  it('opens the editor from the hall and only submits after explicit confirmation', async () => {
+    const wrapper = mount(MultiplayerMatchLauncher, {
+      props: {
+        game, gameKey: 'xiangqi', rooms: [], mode: 'create', modelValue: {}, roomCode: '',
+        initialAction: 'create', disabled: true,
+      },
+      global: { stubs: { teleport: true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('.match-rule-modal footer button').attributes('disabled')).toBeDefined()
+    await wrapper.get('.match-name-field input').setValue('  周末棋社  ')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    await wrapper.setProps({ disabled: false })
+    await wrapper.get('.match-rule-modal footer button').trigger('click')
+    expect(wrapper.emitted('update:roomName')).toEqual([['周末棋社']])
+    expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 
   it('keeps the exclusive Avalon scene separate and hides unsupported spectator controls', async () => {

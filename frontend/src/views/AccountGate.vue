@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ArrowLeft, Gamepad2, KeyRound, LogIn, Mail, UserPlus, UserRound } from '@lucide/vue'
+import { ArrowLeft, MoonStar, KeyRound, LogIn, Mail, UserPlus, UserRound } from '@lucide/vue'
 import { currentScheme } from '../theme'
 import { ACCOUNT_USERNAME_PATTERN, isValidAccountUsername } from '../account'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
@@ -206,7 +206,10 @@ function submit() {
   >
     <section class="account-stage">
       <aside class="account-intro" aria-label="游戏大厅介绍">
-        <div class="account-brand"><Gamepad2 :size="30" :stroke-width="2.2" />竞技大厅</div>
+        <div class="account-brand">
+          <template v-if="currentScheme === 'light'"><i aria-hidden="true" />PLAYROOM</template>
+          <template v-else><MoonStar :size="30" />竞技大厅</template>
+        </div>
         <ThemeSwitch compact />
         <div class="account-intro-copy">
           <h2>好友到齐，<br />开局见分晓。</h2>
@@ -595,13 +598,13 @@ function submit() {
     padding: 24px;
     background:
       linear-gradient(90deg, #050a10a3, transparent 68%),
-      var(--hero-image) 62% 28% / cover no-repeat;
+      var(--hero-image) 74% 32% / cover no-repeat;
   }
   .account-intro .theme-toggle { top: 10px; right: 10px; }
   .daylight .account-intro {
     background:
       linear-gradient(90deg, #ffffff99, transparent 65%),
-      var(--hero-image) 62% 28% / cover no-repeat;
+      var(--hero-image) 74% 32% / cover no-repeat;
   }
   .account-intro-copy { display: none; }
   .account-card { padding: 24px clamp(16px, 5.5cqi, 36px) 28px; }
@@ -641,4 +644,22 @@ function submit() {
 @media (min-width: 620px) and (max-height: 420px) {
   .account-card h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+.account-brand, .account-intro-copy h2, .account-card h1 {
+  font-family: var(--display-font);
+  letter-spacing: var(--title-spacing);
+  font-weight: 800;
+}
+.account-brand { color: var(--accent); }
+.daylight .account-brand { font: 900 23px Impact, "Arial Black", sans-serif; }
+.daylight .account-brand i {
+  width: 7px;
+  height: 20px;
+  margin-right: 20px;
+  transform: skewX(-16deg);
+  background: #fb5336;
+  box-shadow: 9px 0 #ffb232, 18px 0 #3a40bd;
+}
+.daylight .account-intro-copy h2 { text-shadow: 3px 3px #252149; }
+
 </style>

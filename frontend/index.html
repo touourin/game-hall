@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="graphite" data-color-scheme="dark">
+<html lang="zh-CN" data-theme="lunar" data-color-scheme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0b0d" />
+    <meta name="theme-color" content="#060c1c" />
     <script>
       // Restore the light background before the app bundle and its styles load.
       try {
-        if (localStorage.getItem('game-hall:theme') === 'pearl') {
-          document.documentElement.dataset.theme = 'pearl'
+        const theme = localStorage.getItem('game-hall:theme')
+        if (theme === 'console' || theme === 'pearl') {
+          document.documentElement.dataset.theme = 'console'
           document.documentElement.dataset.colorScheme = 'light'
-          document.querySelector('meta[name="theme-color"]').content = '#f5f5f7'
+          document.querySelector('meta[name="theme-color"]').content = '#ececf3'
         }
       } catch {}
     </script>
-    <style>html { background: #0b0b0d } html[data-theme="pearl"] { background: #f5f5f7 }</style>
+    <style>html { background: #060c1c } html[data-theme="console"] { background: #ececf3 }</style>
     <meta name="description" content="竞技大厅 · 棋类、推理、扑克与多人派对" />
     <link rel="icon" type="image/png" href="/orange-play-icon.png" />
     <link rel="apple-touch-icon" href="/orange-play-icon.png" />

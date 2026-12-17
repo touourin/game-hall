@@ -220,10 +220,20 @@ describe('SettingsModal', () => {
     expect(wrapper.emitted('avatarUpload')).toEqual([[cropped]])
   })
 
-  it('keeps account settings independent of the lobby appearance controls', () => {
-    const wrapper = mountSettings()
-    expect(wrapper.find('.settings-theme-list').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('界面主题')
-    expect(wrapper.find('.avatar-settings-section').exists()).toBe(true)
-  })
+  it.each([false, true])(
+    'saves a theme independently of the avatar (guest: %s)',
+    async isGuest => {
+      const wrapper = mountSettings({ isGuest })
+      const choices = wrapper.findAll('[aria-label="选择主题"] button')
+      expect(choices.map(button => button.text())).toEqual(['月蚀牌局', '像素掌机'])
+
+      await choices[1]!.trigger('click')
+      expect(choices[1]!.attributes('aria-pressed')).toBe('true')
+      expect(localStorage.getItem('game-hall:theme')).toBe('console')
+      await choices[0]!.trigger('click')
+      expect(localStorage.getItem('game-hall:theme')).toBe('lunar')
+      expect(wrapper.find('.avatar-settings-section').exists()).toBe(!isGuest)
+      expect(wrapper.emitted('avatarPreset')).toBeUndefined()
+    },
+  )
 })

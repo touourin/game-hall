@@ -511,13 +511,21 @@ function openSharedChat() {
 }
 
 .arcade-room.arcade-room--lobby {
+  --lobby-inset: clamp(16px, 3vw, 36px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+  grid-template-areas: "nav nav" "identity players" "start players" "rules players";
   align-content: start;
   gap: 16px;
-  width: min(100%, 1120px);
+  width: min(100%, 1160px);
 }
-.arcade-room--lobby > * { min-width: 0; grid-column: 1 / -1; }
+.arcade-room--lobby > * { min-width: 0; }
+.arcade-room--lobby > :not(.lobby-header, .room-start, .lobby-roster, .lobby-rules) { grid-column: 1 / -1; }
+.arcade-room--lobby > .room-start { grid-area: start; }
+.arcade-room--lobby > .room-rule-bar { grid-area: rules; }
+.arcade-room--lobby > .room-start, .arcade-room--lobby > .room-rule-bar, .arcade-room--lobby > .lobby-roster {
+  position: relative;
+}
 .room-code-share {
   display: inline-flex;
   align-items: center;
@@ -535,15 +543,24 @@ function openSharedChat() {
   letter-spacing: .08em;
 }
 @media (min-width: 850px) {
-  .arcade-room.arcade-room--lobby {
-    grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr);
-    grid-auto-flow: row dense;
+  .arcade-room--lobby > .room-start, .arcade-room--lobby > .room-rule-bar {
+    margin-left: var(--lobby-inset);
+    align-self: center;
+    background: transparent;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 0;
+    padding: 18px 0 0;
   }
-  .arcade-room--lobby > .arcade-player-strip { grid-column: 1; grid-row: span 2; }
-  .arcade-room--lobby > .room-start, .arcade-room--lobby > .room-rule-bar { grid-column: 2; }
+  .arcade-room--lobby > .room-rule-bar { align-self: start; padding-bottom: 24px; }
+  .arcade-room--lobby > .room-start { align-self: end; }
 }
 @media (max-width: 849px) {
-  .arcade-room.arcade-room--lobby { gap: 12px; }
+  .arcade-room.arcade-room--lobby {
+    --lobby-inset: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "nav" "identity" "players" "start" "rules";
+    gap: 10px;
+  }
   .room-code-share { font-size: 14px; padding: 0 10px; }
 }
 @media (max-width: 430px) {

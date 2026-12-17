@@ -54,7 +54,7 @@ const labels = computed(() => [
   .room-rule-actions button { width: 100%; }
 }
 
-h2 { margin: 0; font-size: 17px; font-weight: 650; }
+h2 { margin: 0; font: 750 17px var(--display-font); letter-spacing: var(--title-spacing); }
 .room-rule-bar.lobby-rules {
   display: grid;
   align-content: start;

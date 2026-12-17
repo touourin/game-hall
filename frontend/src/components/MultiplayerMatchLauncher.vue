@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   ArrowRight, ChevronRight, Eye, LogIn, Plus, Settings2, UsersRound, X,
 } from '@lucide/vue'
@@ -9,6 +9,9 @@ import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
 import { categoryForGame } from '../navigation'
 import { roomArtwork } from '../roomArtwork'
+import { appearance } from '../theme'
+import { pixelHue } from './hall/featuredGames'
+import PixelTitle from './hall/PixelTitle.vue'
 import GameRuleSettings from './GameRuleSettings.vue'
 import BaseModal from './ui/BaseModal.vue'
 
@@ -20,6 +23,7 @@ const props = defineProps<{
   mode: 'create' | 'join'
   roomCode: string
   roomName?: string
+  initialAction?: 'create' | 'join'
   disabled?: boolean
   watchCount?: number
   activeRoom?: boolean
@@ -41,7 +45,7 @@ const showWatch = defineModel<boolean>('showWatch', { default: false })
 const nameDraft = ref('')
 const createButton = ref<HTMLButtonElement>()
 const joinInput = ref<HTMLInputElement | null>(null)
-const showRules = ref(false)
+const ruleEditor = ref<'create' | 'edit' | null>(null)
 const ruleDraft = ref<Record<string, unknown>>({})
 
 const tagline = computed(() => gameRegistration(props.gameKey)?.presentation.launcher?.kicker || props.game.description)
@@ -63,7 +67,12 @@ const ready = computed(() => !props.statusLabel || props.statusLabel === '可用
 const summary = computed(() => [props.roomName, ...ruleLabels.value].filter(Boolean))
 const settingsSummary = computed(() => summary.value.join(' · '))
 
-watch(() => props.gameKey, () => { showRules.value = false })
+watch(() => props.gameKey, () => { ruleEditor.value = null })
+
+onMounted(() => {
+  if (props.initialAction === 'create') openRuleEditor('create')
+  if (props.initialAction === 'join') joinInput.value?.focus({ preventScroll: true })
+})
 
 function changeMode(mode: 'create' | 'join') {
   emit('update:mode', mode)
@@ -87,29 +96,39 @@ function updateRoomCode(event: Event) {
   emit('update:roomCode', (event.target as HTMLInputElement).value.trim().toUpperCase())
 }
 
-function openRuleEditor() {
+function openRuleEditor(action: 'create' | 'edit') {
   nameDraft.value = props.roomName ?? ''
   ruleDraft.value = { ...props.modelValue }
-  showRules.value = true
+  ruleEditor.value = action
 }
 
-function saveRules() {
+async function saveRules() {
+  const creating = ruleEditor.value === 'create'
+  if (creating && props.disabled) return
   emit('update:roomName', nameDraft.value.trim())
   emit('update:modelValue', { ...ruleDraft.value })
-  showRules.value = false
+  ruleEditor.value = null
+  if (creating) {
+    await nextTick()
+    if (!props.disabled) emit('submit')
+  }
 }
 </script>
 
 <template>
-  <section class="multiplayer-match-launcher">
+  <section class="multiplayer-match-launcher" :class="appearance.id">
     <div class="match-hero">
-      <img :key="banner" class="match-banner" :src="banner" alt="" fetchpriority="high" />
+      <img :key="banner" class="match-banner" :src="banner" alt=""
+        :style="{ '--hue': pixelHue(gameKey) + 'deg' }" fetchpriority="high" />
       <div class="match-hero-copy">
         <div class="match-meta">
           <span>{{ category?.name ?? '社区游戏' }}</span>
           <UsersRound :size="16" /> {{ game.players }}
         </div>
-        <h1>{{ game.name }}</h1>
+        <h1>
+          <PixelTitle v-if="appearance.id === 'console' && game.name.length <= 6" :name="game.name" />
+          <template v-else>{{ game.name }}</template>
+        </h1>
         <p>{{ tagline }}</p>
         <form class="adaptive-action-stack" @submit.prevent="emit('submit')">
           <template v-if="mode === 'create'">
@@ -123,7 +142,7 @@ function saveRules() {
               </button>
             </div>
             <div class="match-rule-summary">
-              <button type="button" aria-haspopup="dialog" :title="settingsSummary" @click="openRuleEditor">
+              <button type="button" aria-haspopup="dialog" :title="settingsSummary" @click="openRuleEditor('edit')">
                 <Settings2 :size="16" /> 房间设置
                 <span>{{ summary.slice(0, 2).join(' · ') }}<span v-if="summary.length > 2" class="summary-extra"> · {{ summary.slice(2).join(' · ') }}</span></span>
                 <ChevronRight :size="15" />
@@ -187,18 +206,20 @@ function saveRules() {
       </template>
     </section>
 
-    <BaseModal v-if="showRules" :title="game.name + '房间规则'" close-label="关闭房间设置"
-      panel-class="match-rule-modal adaptive-dialog" mobile-sheet @close="showRules = false">
+    <BaseModal v-if="ruleEditor" :title="ruleEditor === 'create' ? '创建' + game.name + '房间' : game.name + '房间规则'" close-label="关闭房间设置"
+      panel-class="match-rule-modal adaptive-dialog" mobile-sheet @close="ruleEditor = null">
       <div class="match-rule-body adaptive-scroll-region">
         <label class="match-name-field">房间名称
           <input v-model="nameDraft" maxlength="20" placeholder="选填，默认使用你的昵称" autocomplete="off"
-            @keydown.enter.prevent="!$event.isComposing && saveRules()" />
+            @keydown.enter.prevent="!$event.isComposing && ruleEditor === 'edit' && saveRules()" />
         </label>
         <GameRuleSettings v-model="ruleDraft" :game-key="gameKey" :guest-mode="guest" />
       </div>
       <template #footer>
         <span>全员离线后保留 3 分钟 · 开局后掉线保护 10 分钟</span>
-        <button type="button" data-ui-interaction="lift" @click="saveRules">保存设置</button>
+        <button type="button" data-ui-interaction="lift" :disabled="ruleEditor === 'create' && disabled" @click="saveRules">
+          {{ ruleEditor === 'create' ? '创建房间' : '保存设置' }}
+        </button>
       </template>
     </BaseModal>
   </section>
@@ -212,7 +233,7 @@ function saveRules() {
   overflow: hidden;
   align-items: center;
   min-height: clamp(392px, 43cqw, 522px);
-  border-radius: 30px;
+  border-radius: var(--radius-panel);
   background: #111d30;
   color: #fff;
   box-shadow: 0 12px 44px #0001;
@@ -246,11 +267,11 @@ function saveRules() {
 .match-hero form { margin-top: clamp(28px, 3.5cqw, 46px); gap: 8px; }
 .match-mode-control { gap: 12px; }
 .match-mode-control button, .match-join-strip button {
-  justify-content: center; border: 0; border-radius: 28px; min-height: 52px; padding: 0 26px;
+  justify-content: center; border: 0; border-radius: var(--radius-control); min-height: 52px; padding: 0 26px;
   font-size: 16px; font-weight: 630; cursor: pointer; white-space: nowrap;
 }
 .match-mode-control .match-primary-action, .match-join-strip button.active {
-  color: #121317; background: #fff; box-shadow: 0 2px 14px #0002;
+  color: #30210d; background: linear-gradient(115deg, #e4b773, #ffebbf, #ebbf81); box-shadow: inset 0 0 0 4px #b8895255;
 }
 .match-mode-control .match-join-action, .match-join-strip {
   color: #fff; background: #332f3c55; backdrop-filter: blur(18px) saturate(1.25);
@@ -268,7 +289,7 @@ function saveRules() {
 }
 .match-rule-summary button > span { border-left: 1px solid #ffffff59; padding-left: 10px; margin-left: 2px; }
 .match-rule-summary svg { flex-shrink: 0; }
-.match-hero .match-join-strip { width: min(100%, 375px); gap: 6px; border-radius: 32px; padding: 4px; margin: 0; }
+.match-hero .match-join-strip { width: min(100%, 375px); gap: 6px; border-radius: var(--radius-card); padding: 4px; margin: 0; }
 .match-join-strip button:first-child { color: #fff; padding: 0; flex: 0 0 42px; }
 .match-join-strip button { min-height: 44px; padding-inline: 16px; font-size: 15px; }
 .match-join-strip input {
@@ -319,14 +340,14 @@ function saveRules() {
   background: var(--surface-primary); color: var(--muted); font-size: 13px;
 }
 :global(.modal-card.match-rule-modal > footer button) {
-  min-width: 132px; min-height: 44px; border: 0; border-radius: 24px; font-size: 15px;
+  min-width: 132px; min-height: 44px; border: 0; border-radius: var(--radius-control); font-size: 15px;
   color: var(--primary-text); background: var(--primary-start); font-weight: 640; cursor: pointer;
 }
 @media (hover:hover) {
   .match-room-item:hover:not(:disabled) { background: var(--surface-raised); }
   .match-rule-summary button:hover { color: #fff; text-decoration: underline; }
   .match-mode-control .match-join-action:hover { background: #ffffff33; }
-  .match-mode-control .match-primary-action:hover { background: #ebecf2; }
+  .match-mode-control .match-primary-action:hover { filter: brightness(1.08); }
 }
 @media (prefers-reduced-motion:no-preference) {
   .match-banner { animation: arrive 1s ease-out; }
@@ -335,7 +356,7 @@ function saveRules() {
   @keyframes reveal { from { opacity: .45; transform: translateY(4px); } }
 }
 @container (max-width: 720px) {
-  .match-hero { align-items: end; min-height: clamp(372px, 106cqw, 460px); border-radius: 24px; }
+  .match-hero { align-items: end; min-height: clamp(372px, 106cqw, 460px); border-radius: var(--radius-panel); }
   .match-banner { object-position: 77% 34%; }
   .match-hero::after { background: linear-gradient(0deg, #030712f5 0%, #050a168c 43%, transparent 78%), linear-gradient(62deg, #0507138a, transparent 73%); }
   .match-hero-copy { width: 100%; padding: 38px 6% 16px; }
@@ -371,4 +392,38 @@ function saveRules() {
   :global(.modal-card.match-rule-modal > footer button) { width: 100%; }
   .match-rule-body { padding: 14px; }
 }
+
+.lunar .match-hero-copy h1,
+.lunar .match-mode-control button {
+  font-family: var(--display-font);
+  font-weight: 800;
+  letter-spacing: var(--title-spacing);
+}
+.lunar .match-mode-control button { border-radius: 2px; }
+.lunar .match-hero::after { box-shadow: inset 0 0 0 1px #ddc39255; }
+.console .match-hero {
+  border: 11px solid #25263d;
+  border-bottom-width: 22px;
+  box-shadow: inset 0 0 0 2px #10111e, 0 3px #a4a7b9;
+}
+.console .match-banner { image-rendering: pixelated; filter: hue-rotate(var(--hue)); }
+.console .match-hero::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: repeating-linear-gradient(#17153433 0 1px, transparent 1px 3px);
+}
+.console .match-hero-copy h1 { font-size: clamp(35px, 6cqw, 68px); }
+.console .match-mode-control button { border-radius: 4px; }
+.console .match-primary-action {
+  color: #22223b;
+  background: #ffe36f;
+  box-shadow: 0 3px #be742d, 0 5px #19132c;
+}
+@container (max-width: 430px) {
+  .console .match-hero { border-width: 6px; border-bottom-width: 14px; }
+  .console .match-hero-copy { padding-inline: 4%; }
+}
+
 </style>

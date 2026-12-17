@@ -76,6 +76,7 @@ const passwordResetMessage = ref<string | null>(null)
 const {
   selectedGame,
   selectedCategory,
+  initialAction,
   invitedRoomCode,
   routedRoomSnapshot,
   backLabel,
@@ -581,6 +582,7 @@ onMounted(async () => {
       <component
         :is="Component"
         v-else-if="route.name === 'game' && selectedGame"
+        :initial-action="initialAction"
         :account="account"
         :game="selectedGame"
         :back-label="backLabel"

@@ -39,22 +39,33 @@ const symbols = {
   min-height: clamp(82px, 7vw, 94px);
   padding: 12px;
   border: none;
-  border-radius: 18px;
+  border-radius: var(--radius-card);
   background: var(--surface-primary);
   box-shadow: var(--hall-card-shadow);
   text-align: left;
   cursor: pointer;
 }
-svg { width: 30px; height: 30px; color: var(--text-soft); }
+svg { width: 30px; height: 30px; color: var(--accent); }
+:root[data-theme="lunar"] .game-category-card {
+  border: 1px solid #d2b8823d;
+  border-radius: 4px;
+  background: linear-gradient(140deg, #172944, #091325);
+}
+:root[data-theme="lunar"] .game-category-card:hover { border-color: var(--accent); }
+:root[data-theme="console"] .game-category-card {
+  border: 1px solid #c2c4d3;
+  background: linear-gradient(#fefeff, #e3e4ef);
+}
+:root[data-theme="console"] .game-category-card:active { transform: translateY(2px); box-shadow: none; }
 span { display: grid; gap: 4px; }
-strong { font-size: 16px; font-weight: 600; }
+strong { font: 750 16px var(--display-font); letter-spacing: var(--title-spacing); }
 small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (hover: hover) {
   .game-category-card:hover { background: var(--surface-strong); }
 }
 .game-category-card:active { background: var(--surface-elevated); }
 @media (max-width: 679px) {
-  .game-category-card { min-height: 73px; border-radius: 16px; gap: clamp(10px, 4vw, 19px); }
+  .game-category-card { min-height: 73px; gap: clamp(10px, 4vw, 19px); }
   svg { width: 26px; height: 26px; }
   strong { font-size: 15px; }
   small { font-size: 12px; }

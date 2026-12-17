@@ -21,6 +21,7 @@ import ConfirmModal from '../components/ui/ConfirmModal.vue'
 const props = withDefaults(defineProps<{
   game: GameCatalogItem
   account: AccountProfile
+  initialAction?: 'create' | 'join'
   invitedRoom?: string
   backLabel?: string
 }>(), { invitedRoom: '', backLabel: '返回游戏分类' })
@@ -31,7 +32,7 @@ const emit = defineEmits<{
   resumeRoom: []
 }>()
 const arcade = useArcadeStore()
-const mode = ref<'create' | 'join'>(props.invitedRoom ? 'join' : 'create')
+const mode = ref<'create' | 'join'>(props.invitedRoom || props.initialAction === 'join' ? 'join' : 'create')
 const roomCode = ref(props.invitedRoom.toUpperCase())
 const roomName = ref('')
 const showWatch = ref(false)
@@ -195,6 +196,7 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 
     <MultiplayerMatchLauncher
       v-if="!isSolo"
+      :initial-action="initialAction"
       v-model:show-watch="showWatch"
       :watch-count="canSpectate ? watchRooms.length : undefined"
       v-model="rules"

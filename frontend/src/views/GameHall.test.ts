@@ -34,7 +34,7 @@ describe('GameHall', () => {
     expect(wrapper.findAll('.game-library-card')).toHaveLength(0)
     expect(wrapper.find('.hall-hub').exists()).toBe(true)
     expect(wrapper.get('.hall-hub h1').text()).toBe('阿瓦隆')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-lake')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/avalon')
     expect(wrapper.find('.lobby-room-panel').exists()).toBe(true)
     expect(wrapper.find('[aria-label="查看游戏分类"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="查找游戏"]').exists()).toBe(true)
@@ -178,17 +178,37 @@ describe('GameHall', () => {
       props: { account: { id: '1', username: '', playerName: '玩家', isGuest: true, createdAt: '' } },
       global: { plugins: [readyPinia()], stubs: { teleport: true } },
     })
-    await wrapper.get('[aria-label="切换到雾白"]').trigger('click')
-    expect(localStorage.getItem('game-hall:theme')).toBe('pearl')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-dawn')
+    await wrapper.get('[aria-label="切换到像素掌机"]').trigger('click')
+    expect(localStorage.getItem('game-hall:theme')).toBe('console')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('pixel-castle')
     expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-light')
     await wrapper.get('[aria-label="个人中心"]').trigger('click')
-    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('雾白')
+    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('像素掌机')
     await wrapper.get('.appearance [aria-pressed=false]').trigger('click')
-    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('石墨黑')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('avalon-lake')
+    expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('月蚀牌局')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/avalon')
     expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-dark')
     expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('shares the current game across the deck and console, with distinct create and join actions', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()] },
+    })
+    expect(wrapper.findAll('.tarot')).toHaveLength(5)
+    await wrapper.get('[aria-label="切换推荐到五子棋"]').trigger('click')
+    await wrapper.get('.theme-toggle').trigger('click')
+    expect(wrapper.findAll('.cart')).toHaveLength(5)
+    expect(wrapper.get('.cart.selected').text()).toBe('五子棋')
+    await wrapper.get('.east').trigger('click')
+    expect(wrapper.get('.hall-hub h1').text()).toBe('斗地主')
+    expect(wrapper.emitted('select')).toBeUndefined()
+    await wrapper.get('[aria-label="B 凭码加入"]').trigger('click')
+    await wrapper.get('[aria-label="A 创建房间"]').trigger('click')
+    expect(wrapper.emitted('select')).toMatchObject([[{ key: 'doudizhu' }, 'join'], [{ key: 'doudizhu' }, 'create']])
+    await wrapper.get('.theme-toggle').trigger('click')
+    expect(wrapper.get('.tarot.active').text()).toContain('斗地主')
   })
 
   it('changes the spotlight without entering a game and remembers paused motion', async () => {
@@ -218,7 +238,7 @@ describe('GameHall', () => {
     await swipe(-80, 110)
     expect(hero.get('h1').text()).toBe('阿瓦隆')
     await swipe(-80, 5)
-    expect(hero.get('h1').text()).toBe('像素推推王')
+    expect(hero.get('h1').text()).toBe('五子棋')
     await swipe(110, 10)
     expect(hero.get('h1').text()).toBe('阿瓦隆')
     expect(wrapper.emitted('select')).toBeUndefined()

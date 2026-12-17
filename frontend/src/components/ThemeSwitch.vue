@@ -1,30 +1,33 @@
 <script setup lang="ts">
-import { Moon, Sun } from '@lucide/vue'
-import { applyTheme, currentTheme } from '../theme'
+import { computed } from 'vue'
+import { Check, MoonStar, Gamepad2 } from '@lucide/vue'
+import { applyTheme, currentTheme, themes } from '../theme'
 
 defineProps<{ compact?: boolean }>()
 const options = [
-  { id: 'graphite', label: '石墨黑', icon: Moon },
-  { id: 'pearl', label: '雾白', icon: Sun },
+  { id: 'graphite', icon: MoonStar },
+  { id: 'pearl', icon: Gamepad2 },
 ] as const
+const target = computed(() => currentTheme.value === 'pearl' ? options[0] : options[1])
+const action = computed(() => `切换到${themes[target.value.id].label}`)
 </script>
 
 <template>
   <button
     v-if="compact" class="theme-toggle" type="button"
-    :title="currentTheme === 'pearl' ? '切换到石墨黑' : '切换到雾白'"
-    :aria-label="currentTheme === 'pearl' ? '切换到石墨黑' : '切换到雾白'"
-    @click="applyTheme(currentTheme === 'pearl' ? 'graphite' : 'pearl')"
+    :title="action" :aria-label="action"
+    @click="applyTheme(target.id)"
   >
-    <Moon v-if="currentTheme === 'pearl'" :size="20" />
-    <Sun v-else :size="21" />
+    <component :is="target.icon" :size="21" />
   </button>
-  <div v-else class="appearance" role="group" aria-label="界面外观">
+  <div v-else class="appearance" role="group" aria-label="选择主题">
     <button
       v-for="option in options" :key="option.id" type="button"
       :aria-pressed="currentTheme === option.id" @click="applyTheme(option.id)"
     >
-      <component :is="option.icon" :size="17" />{{ option.label }}
+      <img :src="themes[option.id].cover" alt="" />
+      <span><component :is="option.icon" :size="16" />{{ themes[option.id].label }}</span>
+      <Check v-if="currentTheme === option.id" class="chosen" :size="20" :stroke-width="3" />
     </button>
   </div>
 </template>
@@ -44,19 +47,33 @@ button {
 }
 .theme-toggle { width: 44px; border-radius: 50%; }
 .theme-toggle:hover { background: var(--surface-soft); color: var(--text); }
-.appearance {
-  margin-top: 22px;
+.appearance { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.appearance button {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 14px;
-  background: var(--surface-soft);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-inset);
+  font-size: 14px;
+  font-weight: 600;
 }
-.appearance button { border-radius: 11px; font-size: 14px; font-weight: 500; }
+.appearance img { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; object-position: 76% center; }
+.appearance span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; }
 .appearance button[aria-pressed=true] {
-  color: var(--text);
-  background: var(--selected-control);
-  box-shadow: var(--shadow-contact);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.chosen {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 </style>

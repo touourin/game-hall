@@ -70,19 +70,20 @@ const statusLabel = computed(() => {
 
     <span class="room-player-seat-copy">
       <strong :title="name">{{ name }}</strong>
-      <small v-if="!waiting || host || bot || guest">
+      <small v-if="!waiting || host || bot">
         <Crown v-if="host" :size="12" />
         <Eye v-else-if="perspective" :size="12" />
         <WifiOff v-else-if="!connected" :size="12" />
         {{ bot ? `AI · ${botDifficulty || '普通'}` : host ? '房主' : '玩家' }}
-        <template v-if="guest"> · 游客</template>
+        <template v-if="guest">{{ waiting ? '·游客' : ' · 游客' }}</template>
         <template v-if="perspective"> · 观战视角</template>
       </small>
     </span>
 
     <span v-if="!waiting || !connected || (!host && !bot)"
       class="room-player-seat-status" :class="{ offline: !connected }">
-      {{ statusLabel }}
+      <span v-if="waiting && guest && !host && !bot" class="guest-tag">游客</span>
+      <span>{{ statusLabel }}</span>
     </span>
 
     <span v-if="$slots.actions" class="room-player-seat-actions">
@@ -265,28 +266,43 @@ const statusLabel = computed(() => {
   min-width: 20px;
   padding: 0 4px;
   border-radius: 12px;
-  color: white;
-  background: #303746;
+  color: var(--accent-contrast);
+  background: var(--accent);
   font-size: 11px;
   font-weight: 600;
   line-height: 20px;
 }
-.lobby-seat .room-player-seat-copy { max-width: 100%; text-align: center; }
+.lobby-seat .room-player-seat-copy {
+  max-width: 100%;
+  text-align: center;
+  padding: 1px 3px;
+  border-radius: 5px;
+  background: var(--name-plate);
+}
+.lobby-seat .room-player-seat-copy strong { font-size: 12px; }
+.lobby-seat.room-player-seat--self strong { color: var(--accent); }
+:root[data-theme="console"] .lobby-seat .room-player-seat-avatar { border-radius: 12px; }
+.lobby-seat .room-player-seat-avatar { border-color: var(--line-strong); }
 .lobby-seat .room-player-seat-copy small { font-size: 11px; }
 .lobby-seat .room-player-seat-status {
   max-width: 100%;
   white-space: normal;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   font-size: 11px;
   font-weight: 500;
   text-align: center;
   border: none;
-  background: none;
-  padding: 0;
+  background: var(--name-plate);
+  padding: 1px 2px;
 }
+.lobby-seat .guest-tag { margin-right: 3px; color: var(--muted); }
 .lobby-seat .room-player-seat-actions {
   position: absolute;
   top: -10px;
-  right: max(-4px, calc(50% - var(--seat-size) / 2 - 12px));
+  left: calc(50% + var(--action-side, 1) * (var(--seat-size) / 2 - 2px));
+  transform: translateX(-50%);
 }
 .lobby-seat :deep(.kick-player-button) {
   width: 30px;
@@ -297,7 +313,7 @@ const statusLabel = computed(() => {
 }
 .lobby-seat :deep(.kick-player-button:hover) { color: var(--red); }
 @container (max-width: 410px) {
-  .lobby-seat .room-player-seat-copy strong { font-size: 12px; }
-  .lobby-seat :deep(.kick-player-button) { width: 26px; }
+  .lobby-seat .room-player-seat-copy small svg { display: none; }
+  .lobby-seat :deep(.kick-player-button) { width: 28px; }
 }
 </style>

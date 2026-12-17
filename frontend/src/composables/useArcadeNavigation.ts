@@ -12,7 +12,13 @@ export function useArcadeNavigation() {
   const arcade = useArcadeStore()
   const selectedGame = computed(() => gameCatalogItem(route.params.gameKey))
   const selectedCategory = computed(() => navigationCategory(route.params.categoryId))
-  const parent = computed(() => parentPage(route))
+  const initialAction = computed(() => {
+    const { action } = route.query
+    if (route.name === 'game' && (action === 'create' || action === 'join')) return action
+  })
+  const parent = computed(() => initialAction.value
+    ? { to: { name: 'hall' }, label: '返回大厅' }
+    : parentPage(route))
   const backLabel = computed(() => parent.value.label)
   const invitedRoomCode = computed(() => (
     route.name === 'room' && typeof route.params.roomCode === 'string'
@@ -32,7 +38,7 @@ export function useArcadeNavigation() {
     const previous = router.options.history.state.back
     // Reuse the existing parent entry when possible; direct links still have
     // a deterministic parent without sending the visitor outside the hall.
-    if (typeof previous === 'string' && router.resolve(previous).path === router.resolve(destination).path) {
+    if (typeof previous === 'string' && router.resolve(previous).fullPath === router.resolve(destination).fullPath) {
       router.back()
     } else {
       void router.replace(destination)
@@ -44,8 +50,8 @@ export function useArcadeNavigation() {
     else goToParent()
   }
 
-  function openGame(game: GameCatalogItem) {
-    void router.push({ name: 'game', params: { gameKey: game.key } })
+  function openGame(game: GameCatalogItem, action?: 'create' | 'join') {
+    void router.push({ name: 'game', params: { gameKey: game.key }, query: action ? { action } : {} })
   }
 
   function openRoom(payload: { gameKey: ArcadeGameKey; roomCode: string }) {
@@ -90,6 +96,7 @@ export function useArcadeNavigation() {
   return {
     selectedGame,
     selectedCategory,
+    initialAction,
     invitedRoomCode,
     routedRoomSnapshot,
     backLabel,

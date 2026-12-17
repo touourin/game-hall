@@ -125,6 +125,17 @@ it.each(categoryCases)('returns from $game.name to its category and restores the
   expect(wrapper.findAll('.game-category-card')).toHaveLength(6)
 })
 
+it('opens code entry from the featured game and returns directly to the hall', async () => {
+  const { router, wrapper } = await openApp('/')
+  await wrapper.get('.hall-hub .ghost').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.action).toBe('join')
+  expect(wrapper.find('.room-code-input').exists()).toBe(true)
+  await wrapper.get('[aria-label="返回大厅"]').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.fullPath).toBe('/')
+})
+
 it('provides each parent even when an invitation is opened without browsing history', async () => {
   const { router, wrapper } = await openApp('/games/gomoku/rooms/TEST')
   await wrapper.get('[aria-label="返回游戏入口"]').trigger('click')

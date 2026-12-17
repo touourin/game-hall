@@ -16,8 +16,8 @@ const baseVariables = parseHexVariables(
 )
 
 const lightVariables = parseHexVariables(
-  css.match(/:root\[data-theme="pearl"\]\s*\{([^}]+)\}/)?.[1],
-  '雾白',
+  css.match(/:root\[data-theme="console"\]\s*\{([^}]+)\}/)?.[1],
+  '像素掌机',
 )
 
 function luminance(hex) {
@@ -61,6 +61,6 @@ function checkTheme(name, variables) {
   })
 }
 
-const failures = [...checkTheme('石墨黑', baseVariables), ...checkTheme('雾白', lightVariables)]
+const failures = [...checkTheme('月蚀牌局', baseVariables), ...checkTheme('像素掌机', lightVariables)]
 if (failures.length) throw new Error(failures.join('，'))
-console.log('石墨黑与雾白主题对比度检查通过')
+console.log('月蚀牌局与像素掌机主题对比度检查通过')

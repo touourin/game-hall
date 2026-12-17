@@ -8,30 +8,41 @@ describe('界面主题', () => {
   })
 
   it.each(['amber', 'emerald', 'royal', 'midnight', 'unknown', null])(
-    '没有有效选择时使用石墨黑并清理旧偏好 %s',
+    '没有有效选择时使用月蚀牌局并清理旧偏好 %s',
     (previous) => {
       if (previous) localStorage.setItem('game-hall:theme', previous)
       initializeTheme()
-      expect(document.documentElement.dataset.theme).toBe('graphite')
+      expect(document.documentElement.dataset.theme).toBe('lunar')
       expect(document.documentElement.dataset.colorScheme).toBe('dark')
-      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#0b0b0d')
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#060c1c')
       expect(currentTheme.value).toBe('graphite')
       expect(localStorage.getItem('game-hall:theme')).toBeNull()
       expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
     },
   )
 
-  it('恢复雾白并同步浏览器配色，切回石墨黑时保留会话', () => {
+  it.each([['graphite', 'lunar'], ['pearl', 'console'], ['lunar', 'lunar'], ['console', 'console']])(
+    '将偏好 %s 恢复为 %s，不改变会话',
+    (saved, expected) => {
+      localStorage.setItem('game-hall:theme', saved)
+      initializeTheme()
+      expect(document.documentElement.dataset.theme).toBe(expected)
+      expect(localStorage.getItem('game-hall:theme')).toBe(expected)
+      expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
+    },
+  )
+
+  it('恢复像素掌机并同步浏览器配色，切回月蚀牌局时保留会话', () => {
     localStorage.setItem('game-hall:theme', 'pearl')
     initializeTheme()
     expect(currentTheme.value).toBe('pearl')
     expect(currentScheme.value).toBe('light')
-    expect(document.documentElement.dataset.theme).toBe('pearl')
+    expect(document.documentElement.dataset.theme).toBe('console')
     expect(document.documentElement.dataset.colorScheme).toBe('light')
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#f5f5f7')
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#ececf3')
     applyTheme('graphite')
     expect(currentScheme.value).toBe('dark')
-    expect(localStorage.getItem('game-hall:theme')).toBe('graphite')
+    expect(localStorage.getItem('game-hall:theme')).toBe('lunar')
     expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
   })
 })
