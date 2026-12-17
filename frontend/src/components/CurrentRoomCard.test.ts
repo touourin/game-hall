@@ -66,3 +66,16 @@ it('keeps the room visible but prevents destructive actions while offline', () =
     wrapper.unmount()
   })
 })
+
+it('distinguishes a retained seat in another game without changing where resume goes', async () => {
+  const { store, wrapper } = setup()
+  await wrapper.setProps({ entryGame: 'hanoi' })
+  expect(wrapper.text()).toContain('其他游戏的房间 · 等待玩家')
+  expect(wrapper.text()).toContain('五子棋')
+  await wrapper.get('.ui-button--primary').trigger('click')
+  expect(wrapper.emitted('resume')).toHaveLength(1)
+  expect(store.activeRoomCode).toBe('MMJ4')
+  await wrapper.setProps({ entryGame: 'gomoku' })
+  expect(wrapper.text()).not.toContain('其他游戏')
+  wrapper.unmount()
+})

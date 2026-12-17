@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RotateCcw } from '@lucide/vue'
+import type { ArcadeGameKey } from '../types/arcade'
 import { useArcadeStore } from '../stores/arcade'
 import { gameCatalogItem } from '../gameCatalog'
 import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 import UiButton from './ui/UiButton.vue'
 import RoomExitButton from './RoomExitButton.vue'
 
+const props = defineProps<{ entryGame?: ArcadeGameKey }>()
 const emit = defineEmits<{ resume: [] }>()
 const arcade = useArcadeStore()
+const otherGame = computed(() => props.entryGame && arcade.activeGame && props.entryGame !== arcade.activeGame)
 const gameName = computed(() => (
   arcade.membership?.gameName ?? gameCatalogItem(arcade.activeGame)?.name ?? '当前游戏'
 ))
@@ -16,7 +19,7 @@ const status = computed(() => {
   if (arcade.membershipStatus !== 'ready') return '房间状态待确认'
   const member = arcade.membership
   if (member?.mode === 'spectator') return '观战中'
-  if (member?.phase === 'lobby') return '等待玩家'
+  if (member?.phase === 'lobby') return member.isSolo ? '待开始' : '等待玩家'
   if (member?.phase === 'finished') return '已结束'
   return member ? '对局中' : '房间状态待确认'
 })
@@ -40,7 +43,7 @@ const syncNotice = computed(() => {
     <div class="current-room-copy">
       <RotateCcw :size="22" aria-hidden="true" />
       <div>
-        <small>{{ status }}</small>
+        <small>{{ otherGame ? '其他游戏的房间 · ' : '' }}{{ status }}</small>
         <strong>{{ gameName }}</strong>
         <span>房间 {{ arcade.activeRoomCode }}</span>
         <span v-if="returnDeadline">全员离线 · {{ returnDeadline }} 前可返回</span>

@@ -11,6 +11,17 @@ function readyPinia() {
   return pinia
 }
 
+async function setChallengeRule(label: string) {
+  const dialog = document.querySelector<HTMLElement>('.match-rule-modal')!
+  const option = [...dialog.querySelectorAll<HTMLButtonElement>('.game-rule-settings button')]
+    .find(button => button.textContent?.includes(label))
+  expect(option).toBeDefined()
+  option!.click()
+  await flushPromises()
+  dialog.querySelector<HTMLButtonElement>('footer button')!.click()
+  await flushPromises()
+}
+
 describe('ArcadeHome', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -215,11 +226,8 @@ describe('ArcadeHome', () => {
       },
       global: { plugins: [pinia] },
     })
-    const sixDiscs = wrapper
-      .findAll('.game-rule-settings button')
-      .find((button) => button.text().includes('6 层'))
-
-    await sixDiscs?.trigger('click')
+    await wrapper.get('.solo-launcher [aria-haspopup="dialog"]').trigger('click')
+    await setChallengeRule('6 层')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -252,11 +260,8 @@ describe('ArcadeHome', () => {
       },
       global: { plugins: [pinia] },
     })
-    const expert = wrapper
-      .findAll('.game-rule-settings button')
-      .find((button) => button.text().includes('16×30'))
-
-    await expert?.trigger('click')
+    await wrapper.get('.solo-launcher [aria-haspopup="dialog"]').trigger('click')
+    await setChallengeRule('16×30')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -267,7 +272,7 @@ describe('ArcadeHome', () => {
     expect(wrapper.find('.solo-game-mark').exists()).toBe(false)
   })
 
-  it('renders the reaction challenge with a vector identity and complete console', () => {
+  it('shows reaction rules and the dedicated cover in the shared game entry', () => {
     const wrapper = mount(ArcadeHome, {
       props: {
         game: {

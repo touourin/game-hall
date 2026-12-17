@@ -157,13 +157,8 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 </script>
 
 <template>
-  <main class="arcade-home page-container adaptive-layout-root" :class="[`game-home-${game.key}`, { 'solo-arcade-home': isSolo }]">
+  <main class="arcade-home page-container adaptive-layout-root" :class="`game-home-${game.key}`">
     <GameHomeHeader
-      :compact="!isSolo"
-      :game-key="game.key"
-      :eyebrow="game.players"
-      :title="game.name"
-      :description="game.description"
       :back-label="backLabel"
       @back="$emit('back')"
     >
@@ -175,7 +170,7 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       </template>
     </GameHomeHeader>
 
-    <CurrentRoomCard @resume="emit('resumeRoom')" />
+    <CurrentRoomCard :entry-game="gameKey" @resume="emit('resumeRoom')" />
     <ConfirmModal
       v-if="switchConfirmation"
       panel-class="room-switch-modal"
@@ -216,8 +211,10 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 
     <SoloChallengeLauncher
       v-if="isSolo"
+      :key="gameKey"
       v-model="rules"
-      :game-key="gameKey"
+      :game="game"
+      :guest="account.isGuest"
       :disabled="!canSubmit"
       :room-hint="roomHint"
       @start="requestEntry()"
@@ -256,12 +253,8 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 <style scoped>
 .room-entry-status { padding: 16px; margin-bottom: 18px; }
 .arcade-home { width: min(100%, 1240px); padding-bottom: 80px; }
-.arcade-home.solo-arcade-home { width: min(100%, 1120px); }
-.solo-arcade-home :deep(.game-home-header) { min-height: 178px; padding-bottom: 35px; }
-.solo-arcade-home :deep(.game-home-header::after) { bottom: 14px; }
-.arcade-home:not(.solo-arcade-home) :deep(.spectator-browser) { width: 100%; }
+.arcade-home :deep(.spectator-browser) { width: 100%; }
 @media (max-width: 600px) {
   .arcade-home { padding-right: 12px; padding-left: 12px; }
-  .solo-arcade-home :deep(.game-home-header) { padding-bottom: 27px; }
 }
 </style>
