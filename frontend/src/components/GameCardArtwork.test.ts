@@ -1,60 +1,41 @@
 import { mount } from '@vue/test-utils'
-import type { BuiltinArcadeGameKey } from '../types/arcade'
+import { nextTick } from 'vue'
+import { BUILTIN_GAME_REGISTRATIONS } from '../game-platform/registry'
+import { applyTheme, DEFAULT_THEME } from '../theme'
 import GameCardArtwork from './GameCardArtwork.vue'
 
-const artworkSlugs: Record<BuiltinArcadeGameKey, string> = {
-  avalon: 'avalon',
-  chess: 'chess',
-  departed_suspicion: 'departed-suspicion',
-  one_night_werewolf: 'one-night-werewolf',
-  gomoku: 'gomoku',
-  xiangqi: 'xiangqi',
-  go: 'go',
-  poker: 'poker',
-  doudizhu: 'doudizhu',
-  junqi: 'junqi',
-  pixel_push: 'pixel-push',
-  reaction: 'reaction',
-  deep_shaft: 'deep-shaft',
-  schulte: 'schulte',
-  critical_crossing: 'critical-crossing',
-  minesweeper: 'minesweeper',
-  hanoi: 'hanoi',
-  tetris: 'tetris',
-  monopoly: 'monopoly',
-}
-
 describe('GameCardArtwork', () => {
-  it.each(Object.entries(artworkSlugs))('maps %s to its dark premium icon asset', (gameKey, slug) => {
-    const wrapper = mount(GameCardArtwork, {
-      props: { gameKey: gameKey as BuiltinArcadeGameKey },
-    })
-
-    expect(wrapper.classes()).toContain(`art-${gameKey}`)
-    expect(wrapper.get('img').attributes('src')).toContain(`${slug}-dark`)
-    expect(wrapper.find('.game-card-art-fallback').exists()).toBe(false)
+  afterEach(() => {
+    applyTheme(DEFAULT_THEME)
+    localStorage.clear()
   })
 
-  it('loads a single cover in the lobby', () => {
-    const wrapper = mount(GameCardArtwork, { props: { gameKey: 'go' } })
+  it.each(BUILTIN_GAME_REGISTRATIONS)('switches the $key illustration in place', async ({ key }) => {
+    const wrapper = mount(GameCardArtwork, { props: { gameKey: key } })
+    expect(wrapper.classes()).toContain(`art-${key}`)
+    expect(wrapper.get('img').attributes('src')).toContain(`/editions/lunar/${key}.webp`)
+    applyTheme('pearl')
+    await nextTick()
+    expect(wrapper.get('img').attributes('src')).toContain(`/editions/console/${key}.webp`)
     expect(wrapper.findAll('img')).toHaveLength(1)
-    expect(wrapper.get('img').attributes('src')).toContain('go-dark')
+    expect(wrapper.get('img').attributes('loading')).toBe('lazy')
+    wrapper.unmount()
   })
 
-  it('keeps a visual fallback for a plugin key', () => {
-    const wrapper = mount(GameCardArtwork, {
-      props: { gameKey: 'plugin-example' },
-    })
-
-    expect(wrapper.find('img').exists()).toBe(false)
-    expect(wrapper.find('.game-card-art-fallback').exists()).toBe(true)
+  it('pairs both illustrations for every themed community title', () => {
+    const covers = Object.keys(import.meta.glob('../assets/game-hall/editions/*/plugin-*.webp'))
+    const keys = (theme: string) => covers.filter(path => path.includes('/' + theme + '/'))
+      .map(path => path.split('/').at(-1)).sort()
+    expect(keys('lunar').length).toBeGreaterThan(0)
+    expect(keys('console')).toEqual(keys('lunar'))
   })
 
-  it('provides a compact artwork size for plugin lists', () => {
+  it('provides a compact visual fallback when a plugin has no artwork', () => {
     const wrapper = mount(GameCardArtwork, {
       props: { gameKey: 'plugin-example', compact: true },
     })
-
     expect(wrapper.classes()).toContain('game-card-art--compact')
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find('.game-card-art-fallback').exists()).toBe(true)
   })
 })

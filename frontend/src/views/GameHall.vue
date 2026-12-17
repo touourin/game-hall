@@ -13,7 +13,7 @@ import { useHallMotion } from '../composables/useHallMotion'
 import AvatarImage from '../components/AvatarImage.vue'
 import FriendButton from '../components/friends/FriendButton.vue'
 import GameCategoryBrowser from '../components/GameCategoryBrowser.vue'
-import GameCardArtwork from '../components/GameCardArtwork.vue'
+import GameLibraryCard from '../components/GameLibraryCard.vue'
 import CurrentRoomCard from '../components/CurrentRoomCard.vue'
 import LobbyRoomPanel from '../components/LobbyRoomPanel.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
@@ -127,13 +127,10 @@ function selectGame(game: GameCatalogItem) {
           </button>
         </header>
         <div class="shortcuts" aria-live="polite">
-          <button
-            v-for="game in quickGames" :key="game.key" type="button" data-ui-interaction="lift"
-            @click="selectGame(game)"
-          >
-            <GameCardArtwork compact :game-key="game.key" />
-            <span>{{ game.name }}<small>{{ game.players }}</small></span>
-          </button>
+          <GameLibraryCard
+            v-for="game in quickGames" :key="game.key" :game="game" quick
+            @select="selectGame(game)"
+          />
         </div>
       </section>
     </div>
@@ -242,31 +239,27 @@ nav button[aria-current]::after {
   font-size: 14px; padding: 0; cursor: pointer;
 }
 .hall-content :deep(.hall-section-header button:hover) { color: var(--text); }
-.shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-.shortcuts button {
-  justify-content: flex-start;
-  text-align: left;
-  gap: 15px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.35vw, 20px);
 }
-.shortcuts button:hover { filter: brightness(1.2); }
-.shortcuts small { display: block; color: var(--muted); margin-top: 4px; font-weight: 400; }
-@media (max-width: 840px) {
-  .shortcuts { gap: 8px; }
-  .shortcuts button {
-    background: none;
-    border: 0;
-    flex-direction: column;
-    text-align: center;
-    padding: 0;
-    font-size: 13px;
-    overflow-wrap: anywhere;
-    gap: 7px;
+@media (prefers-reduced-motion: no-preference) {
+  .game-hall:not(.motion-off) .shortcuts > button {
+    animation: reveal-game .32s ease-out var(--deal-delay, 0ms) backwards;
   }
-  .shortcuts small { display: none; }
-  .shortcuts :deep(.game-card-art) { width: min(16vw, 76px); min-height: min(16vw, 76px); flex-basis: auto; aspect-ratio: 1; }
+  .shortcuts > button:nth-child(2) { --deal-delay: 40ms; }
+  .shortcuts > button:nth-child(3) { --deal-delay: 80ms; }
+  .shortcuts > button:nth-child(4) { --deal-delay: 120ms; }
+}
+@keyframes reveal-game {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@media (max-width: 900px) {
+  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .shortcuts { gap: 12px 9px; }
 }
 .account-identity, .account-bar-actions { display: grid; gap: 10px; margin-top: 22px; }
 .account-identity { justify-items: center; overflow-wrap: anywhere; }

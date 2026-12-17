@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronRight, PackageOpen } from '@lucide/vue'
+import { ChevronRight, Layers, PackageOpen } from '@lucide/vue'
 import type { GameCatalogEntry } from '../gameCatalog'
 import {
   buildGameCategories,
@@ -66,16 +66,15 @@ function showOverview() {
     <div v-else key="detail" class="category-detail-view">
       <header class="category-detail-header">
         <BackNavigationButton label="返回游戏分类" @click="showOverview" />
-        <span>
-          <strong>{{ activeCategory.name }}</strong>
+        <div class="category-heading">
+          <h1>{{ activeCategory.name }}</h1>
           <em>{{ activeCategory.description }}</em>
-        </span>
+        </div>
         <aside>
-          <b>{{ activeCategory.games.length }} 款游戏</b>
+          <b><Layers :size="16" aria-hidden="true" />{{ activeCategory.games.length }} 款游戏</b>
           <em v-if="categoryRoomCount(activeCategory)">
             {{ categoryRoomCount(activeCategory) }} 个实时房间
           </em>
-          <em v-else>选择一款开始</em>
         </aside>
       </header>
 
@@ -110,12 +109,12 @@ function showOverview() {
 .category-detail-header {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 1fr auto 1fr;
+  justify-items: start;
   align-items: center;
   gap: 15px;
   min-height: 108px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
   padding-block: 16px;
 }
 
@@ -123,41 +122,69 @@ function showOverview() {
   .category-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.category-detail-header > span {
-  min-width: 0;
+.category-heading {
   display: grid;
-  gap: 4px;
+  gap: 9px;
+  text-align: center;
 }
 
-.category-detail-header strong {
-  font-size: clamp(24px, 3vw, 35px);
-  font-weight: 680;
-  letter-spacing: -.035em;
+.category-detail-header h1 {
+  margin: 0;
+  font: 800 clamp(25px, 2.6vw, 36px)/1.3 var(--display-font);
+  letter-spacing: var(--title-spacing);
 }
+
+:root[data-theme="lunar"] .category-detail-header h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  letter-spacing: .08em;
+}
+:root[data-theme="lunar"] .category-detail-header h1::before,
+:root[data-theme="lunar"] .category-detail-header h1::after {
+  content: '';
+  width: clamp(46px, 6vw, 92px);
+  height: 8px;
+  background: linear-gradient(90deg, transparent, var(--accent));
+  clip-path: polygon(0 44%, 91% 44%, 95% 0, 100% 50%, 95% 100%, 91% 56%, 0 56%);
+}
+:root[data-theme="lunar"] .category-detail-header h1::after { transform: rotate(180deg); }
+:root[data-theme="console"] .category-detail-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+:root[data-theme="console"] .category-heading { text-align: left; }
 
 .category-detail-header aside {
+  justify-self: end;
   display: grid;
   gap: 4px;
-  border-left: 1px solid var(--line);
-  padding-left: 18px;
   text-align: right;
-}
-
-.category-detail-header aside b {
   color: var(--text-soft);
-  font-size: 12px;
 }
-
-.category-detail-header aside em {
-  font-size: 12px;
+.category-detail-header aside b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  font-size: 14px;
 }
+.category-detail-header aside svg { color: var(--accent); }
 
 .category-game-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  --columns: 5;
+  --gap: clamp(14px, 1.5vw, 22px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
 }
-
+.category-game-grid > button {
+  width: calc((100% + var(--gap)) / var(--columns) - var(--gap));
+}
+@media (max-width: 960px) {
+  .category-game-grid { --columns: 3; }
+}
 .category-empty-state {
   min-height: 250px;
   display: grid;
@@ -175,21 +202,23 @@ function showOverview() {
 .category-empty-state > strong { color: var(--text); font-size: 15px; }
 .category-empty-state > span { font-size: 10px; }
 
-@media (max-width: 1100px) {
-  .category-game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  .category-game-grid { --columns: 2; --gap: 12px; row-gap: 17px; }
 }
 
 @media (max-width: 679px) {
   .category-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-  .category-game-grid { grid-template-columns: 1fr; }
   .category-detail-header {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 11px;
-    min-height: 72px;
-    padding: 8px 0 16px;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    min-height: 68px;
+    padding: 6px 0;
+    margin-bottom: 10px;
   }
-  .category-detail-header strong { font-size: 25px; }
-  .category-detail-header > span > em,
-  .category-detail-header aside { display: none; }
+  .category-heading > em,
+  .category-detail-header aside em,
+  :root[data-theme="lunar"] .category-detail-header h1::before,
+  :root[data-theme="lunar"] .category-detail-header h1::after { display: none; }
+  .category-detail-header aside b { font-size: 12px; }
 }
 </style>

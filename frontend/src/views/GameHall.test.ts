@@ -181,14 +181,37 @@ describe('GameHall', () => {
     await wrapper.get('[aria-label="切换到像素掌机"]').trigger('click')
     expect(localStorage.getItem('game-hall:theme')).toBe('console')
     expect(wrapper.get('.hall-hub img').attributes('src')).toContain('pixel-castle')
-    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-light')
+    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('/editions/console/gomoku.webp')
     await wrapper.get('[aria-label="个人中心"]').trigger('click')
     expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('像素掌机')
     await wrapper.get('.appearance [aria-pressed=false]').trigger('click')
     expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('月蚀牌局')
     expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/avalon')
-    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('-dark')
+    expect(wrapper.get('.shortcuts img').attributes('src')).toContain('/editions/lunar/gomoku.webp')
     expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('keeps the current batch, game covers and actions consistent across the hall and library', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: '', playerName: '玩家', isGuest: true, createdAt: '' } },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
+    })
+    const titles = () => wrapper.findAll('.game-shortcut strong').map(node => node.text())
+    const cover = wrapper.get('.game-shortcut .art-gomoku img').attributes('src')
+    await wrapper.get('.game-shortcut[aria-label="打开五子棋"]').trigger('click')
+    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ key: 'gomoku' })
+    await wrapper.get('[aria-label="查看棋类竞技分类"]').trigger('click')
+    expect(wrapper.get('.art-gomoku img').attributes('src')).toBe(cover)
+    await wrapper.get('[aria-label="返回游戏分类"]').trigger('click')
+    await wrapper.get('.quick header button').trigger('click')
+    const batch = titles()
+    expect(batch).toHaveLength(4)
+    await wrapper.get('.theme-toggle').trigger('click')
+    expect(titles()).toEqual(batch)
+    expect(wrapper.findAll('.game-shortcut .play')).toHaveLength(4)
+    await wrapper.get('.theme-toggle').trigger('click')
+    expect(titles()).toEqual(batch)
+    expect(wrapper.emitted('select')).toHaveLength(1)
   })
 
   it('shares the current game across the deck and console, with distinct create and join actions', async () => {
