@@ -136,6 +136,17 @@ it('opens code entry from the featured game and returns directly to the hall', a
   expect(router.currentRoute.value.fullPath).toBe('/')
 })
 
+it('starts a fresh form when switching games or reopening a different entry action', async () => {
+  const { router, wrapper } = await openApp('/games/gomoku?action=join')
+  await wrapper.get('.room-code-input').setValue('TEST')
+  await router.push('/games/avalon')
+  await flushPromises()
+  expect(wrapper.find('.room-code-input').exists()).toBe(false)
+  await router.push('/games/avalon?action=join')
+  await flushPromises()
+  expect(wrapper.get<HTMLInputElement>('.room-code-input').element.value).toBe('')
+})
+
 it('provides each parent even when an invitation is opened without browsing history', async () => {
   const { router, wrapper } = await openApp('/games/gomoku/rooms/TEST')
   await wrapper.get('[aria-label="返回游戏入口"]').trigger('click')

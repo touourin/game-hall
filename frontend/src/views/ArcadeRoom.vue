@@ -277,8 +277,10 @@ function openSharedChat() {
       :snapshot="snapshot"
       :message="moduleWaitingMessage"
       :missing-players="missingPlayers"
+      :ready="perspectivePlayer?.ready"
       :disabled="arcade.busy || !arcade.connected"
       @start="arcade.startGame"
+      @ready="arcade.setReady"
     />
 
     <RoomPlayerRoster

@@ -4,6 +4,7 @@ from typing import Any
 
 from backend.app.games.base import GameEngine, LobbyViewProvider
 
+from .admission import visible_in_lobby, watch_restriction
 from .bots import ArcadeBotService
 from .models import ArcadePlayer, ArcadeRoom, ArcadeSpectator
 from .rooms import (
@@ -31,10 +32,7 @@ def build_lobby_view(
             spectator_count=(spectator_counts or {}).get(room.code, 0),
         )
         for room in rooms
-        if room.listed and room.has_online_humans and (
-            room.phase == "lobby"
-            or (room.phase != "finished" and room.options.get("allowSpectators", True))
-        )
+        if visible_in_lobby(room)
     ]
 
 
@@ -44,11 +42,6 @@ def build_lobby_room_view(
     *,
     spectator_count: int = 0,
 ) -> dict[str, Any]:
-    watchable = (
-        room.has_online_humans
-        and room.phase not in {"lobby", "finished"}
-        and room.options.get("allowSpectators", True)
-    )
     return {
         "roomCode": room.code,
         "roomName": room.name,
@@ -74,7 +67,7 @@ def build_lobby_room_view(
         "allowsGuests": room.options.get("allowGuests", True),
         "statsEligible": room.stats_eligible,
         "phase": room.phase,
-        "watchable": watchable,
+        "watchable": watch_restriction(room) is None,
         "spectatorCount": spectator_count,
     }
 
@@ -112,6 +105,7 @@ def build_room_view(
     can_start = (
         room.phase == "lobby"
         and viewer.id == room.host_id
+        and room.players_ready
         and engine.min_players <= len(room.players) <= engine.max_players
         and (
             bool(start_checker(room, viewer))
@@ -184,6 +178,7 @@ def build_room_view(
                 "isGuest": player.is_guest,
                 "seat": player.seat,
                 "connected": player.connected,
+                "ready": player.ready,
                 "disconnectForfeitAt": (
                     (
                         player.disconnected_at + DISCONNECT_FORFEIT_GRACE

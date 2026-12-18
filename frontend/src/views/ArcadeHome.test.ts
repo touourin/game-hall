@@ -116,6 +116,42 @@ describe('ArcadeHome', () => {
     expect((wrapper.get('.room-code-input').element as HTMLInputElement).value).toBe('A1B2')
   })
 
+  it('opens a live public room on its spectator targets and drops them when it disappears', async () => {
+    const pinia = readyPinia()
+    const arcade = useArcadeStore(pinia)
+    const wrapper = mount(ArcadeHome, {
+      props: {
+        game: { key: 'gomoku', name: '五子棋', players: '2 人', description: '测试' },
+        account: { id: 'a', username: 'tester', playerName: '玩家', createdAt: '' },
+        invitedRoom: 'LIVE',
+      },
+      global: { plugins: [pinia] },
+    })
+    arcade.availableRooms = [{
+      roomCode: 'LIVE', gameKey: 'gomoku', gameName: '五子棋', hostName: '棋手',
+      playerCount: 2, maxPlayers: 2, options: {}, phase: 'playing', watchable: true,
+      players: [{ id: 'p', seat: 0, name: '棋手', connected: true, leftRoom: false }],
+    }]
+    await flushPromises()
+    expect(wrapper.get('.spectator-browser').isVisible()).toBe(true)
+    expect(wrapper.find('.match-join-strip').exists()).toBe(false)
+    expect(wrapper.get('.spectator-targets').text()).toContain('棋手')
+    const liveRooms = arcade.availableRooms
+    arcade.availableRooms = []
+    await flushPromises()
+    expect(wrapper.find('.spectator-targets').exists()).toBe(false)
+
+    arcade.membership = {
+      mode: 'player', roomCode: 'LIVE', gameKey: 'gomoku', gameName: '五子棋',
+      roomName: '棋局', phase: 'playing', playerId: 'p', gameId: 'round',
+      roundNumber: 1, isActive: true, isSolo: false,
+    }
+    arcade.availableRooms = liveRooms
+    await flushPromises()
+    expect(wrapper.find('.spectator-room-list button').exists()).toBe(false)
+    expect(wrapper.get('.match-join-strip').text()).toContain('返回房间')
+  })
+
   it('submits the selected room rules when creating a game', async () => {
     const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)

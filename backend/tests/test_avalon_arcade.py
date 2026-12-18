@@ -33,6 +33,12 @@ def unified_avalon(player_count: int = 5):
     return manager, engine, room, host
 
 
+def ready_after_rule_change(manager, room):
+    for player in room.players:
+        if player.id != room.host_id:
+            manager.set_ready(room, player.id, True)
+
+
 def test_arcade_adapter_preserves_standard_avalon_rule_transitions() -> None:
     direct_room = make_room(5)
     direct_rules = AvalonRulesEngine(random.Random(42))
@@ -106,6 +112,7 @@ def test_court_undercurrent_keeps_its_original_fixed_rule_constraints() -> None:
         "earlyAssassinationEnabled": False,
     }
     assert room.listed is False
+    ready_after_rule_change(manager, room)
     manager.start(room, host.id)
     domain = room.state
     assert domain.settings.lady_enabled is False
@@ -128,8 +135,16 @@ def test_shadow_merlin_is_a_six_player_court_only_extension() -> None:
 
     assert room.options["shadowMerlinEnabled"] is True
     assert adapter.view(room, host)["actions"]["canStart"] is False
+    ready_after_rule_change(manager, room)
+    original_id = room.operation_id
+    original_seats = [(player.id, player.seat) for player in room.players]
     with pytest.raises(GameRuleError, match="至少需要 6"):
         manager.start(room, host.id)
+
+    assert room.operation_id == original_id
+    assert room.phase == "lobby" and room.round_number == 0
+    assert room.players_ready
+    assert [(player.id, player.seat) for player in room.players] == original_seats
 
     manager.update_options(
         room,
@@ -175,6 +190,7 @@ def test_restored_legacy_council_target_finishes_without_human_decoys() -> None:
             "shadowMerlinEnabled": True,
         },
     )
+    ready_after_rule_change(manager, room)
     manager.start(room, host.id)
     domain = room.state
     assassin = next(
@@ -457,6 +473,7 @@ def test_ten_player_shadow_role_outcomes_match_the_rule_table(
             "shadowMerlinEnabled": True,
         },
     )
+    ready_after_rule_change(manager, room)
     manager.start(room, host.id)
 
     finish_ten_player_shadow_scenario(adapter, room, scenario)

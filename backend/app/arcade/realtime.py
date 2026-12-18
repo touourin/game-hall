@@ -20,6 +20,7 @@ from backend.app.accounts import account_store
 from backend.app.games.registry import build_engine_registry, game_registration
 from backend.app.logging_config import bind_game_context, reset_game_context
 
+from .admission import can_invite_friends, watch_restriction
 from .models import ArcadeGameRequestKind, ArcadePlayer, ArcadeRoom, ArcadeSpectator
 from .rooms import (
     ACTION_ERRORS,
@@ -80,6 +81,10 @@ class RoomSwitch(MembershipTarget):
     round_number: int = Field(ge=0)
     membership_version: int = Field(ge=0)
     abandon: bool = Field(strict=True)
+
+
+class ReadyPayload(BaseModel):
+    ready: bool = Field(strict=True)
 
 
 class CreatePayload(BaseModel):
@@ -231,6 +236,7 @@ class ArcadeRealtime:
         self._bind_event(sio, "arcade:detach", self.detach_room)
         self._bind_event(sio, "arcade:leave", self.leave_room)
         self._bind_event(sio, "arcade:abandon", self.abandon_room)
+        self._bind_event(sio, "arcade:ready", self.set_ready)
         self._bind_event(sio, "arcade:start", self.start_game)
         self._bind_event(sio, "arcade:action", self.game_action)
         self._bind_event(sio, "arcade:input", self.realtime_input)
@@ -433,6 +439,9 @@ class ArcadeRealtime:
                 "mode": "player",
                 "playerId": player.id,
                 "offlineExpiresAt": expires_at.isoformat() if expires_at else None,
+                "canInviteFriends": can_invite_friends(
+                    room, player, self.engines[room.game_key].max_players
+                ),
             }
         else:
             watched = self._spectator_for_account(account_id)
@@ -739,6 +748,7 @@ class ArcadeRealtime:
                     identity["id"],
                     identity["avatar_url"],
                     is_guest=identity["is_guest"],
+                    ready=False,
                     switch_from=previous_seat,
                 )
             return await self._complete_entry(sid, room, player, token)
@@ -930,6 +940,16 @@ class ArcadeRealtime:
             await self.broadcast_room(room)
         else:
             await self._close_room(room, "房间已经关闭，观战已经结束")
+
+    async def set_ready(self, sid: str, raw_data: Any) -> dict[str, Any]:
+        try:
+            payload = ReadyPayload.model_validate(raw_data or {})
+            async with self._locked_player(sid, raw_data) as (room, player):
+                self.rooms.set_ready(room, player.id, payload.ready)
+            await self.broadcast_room(room)
+            return {"ok": True}
+        except (ValidationError, *ACTION_ERRORS) as error:
+            return error_response(error)
 
     async def start_game(
         self, sid: str, raw_data: Any = None
@@ -1698,18 +1718,9 @@ class ArcadeRealtime:
         room = self.rooms.get_room(payload.room_code)
         if room.game_key != payload.game_key:
             raise ArcadeRoomError("房间所属游戏不正确")
-        if not room.has_online_humans:
-            raise ArcadeRoomError("房间成员暂时都不在线，无法观战")
-        if room.phase == "lobby":
-            raise ArcadeRoomError("游戏尚未开始，请直接加入房间")
-        if room.phase == "finished":
-            raise ArcadeRoomError("本局已经结束，暂时不能加入观战")
-        if not room.options.get("allowSpectators", True):
-            raise ArcadeRoomError("房主没有开启观战")
-        if identity["is_guest"] and not room.options.get(
-            "allowGuests", True
-        ):
-            raise ArcadeRoomError("这个房间不允许游客观战")
+        reason = watch_restriction(room, is_guest=identity["is_guest"])
+        if reason:
+            raise ArcadeRoomError(reason)
         if any(
             not player.is_bot and player.account_id == identity["id"]
             for player in room.players

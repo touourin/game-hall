@@ -9,13 +9,18 @@ const props = defineProps<{
   missingPlayers: number
   message?: string | null
   disabled: boolean
+  ready?: boolean
 }>()
-const emit = defineEmits<{ start: [] }>()
+const emit = defineEmits<{ start: []; ready: [value: boolean] }>()
 
+const waitingForReady = computed(() => props.snapshot.players.filter(
+  player => !player.isBot && (!player.connected || (!player.isHost && !player.ready)),
+))
 const isHost = computed(() => props.snapshot.self.id === props.snapshot.hostId)
 const lobbyStatus = computed(() => {
   if (props.message) return props.message
   if (props.missingPlayers) return `还需要 ${props.missingPlayers} 名玩家`
+  if (waitingForReady.value.length) return `还有 ${waitingForReady.value.length} 名玩家未准备或离线`
   if (!isHost.value) return '等待房主开始'
   return props.snapshot.actions.canStart ? '玩家已到齐，可以开始' : '等待满足开局条件'
 })
@@ -24,7 +29,7 @@ const lobbyStatus = computed(() => {
 <template>
   <section class="room-start" aria-label="开局准备">
     <div role="status">
-      <h2>{{ isHost ? '开局准备' : '开局状态' }}</h2>
+      <h2>{{ isHost ? '开局准备' : '我的准备状态' }}</h2>
       <p>{{ lobbyStatus }}</p>
     </div>
     <UiButton
@@ -35,6 +40,15 @@ const lobbyStatus = computed(() => {
       @click="emit('start')"
     >
       <Play :size="16" fill="currentColor" /> 开始{{ snapshot.gameName }}
+    </UiButton>
+    <UiButton
+      v-else
+      class="room-ready-button"
+      :variant="ready ? 'secondary' : 'primary'"
+      :disabled="disabled"
+      @click="emit('ready', !ready)"
+    >
+      {{ ready ? '取消准备' : '准备' }}
     </UiButton>
   </section>
 </template>

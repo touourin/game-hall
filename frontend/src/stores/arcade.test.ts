@@ -417,6 +417,7 @@ describe('account room lifecycle', () => {
     mocks.emitWithAck.mockResolvedValueOnce(entry())
     await store.joinRoom('gomoku', 'MMJ4')
     store.membership!.gameId = 'next-game'
+    await store.setReady(true)
     await store.action('place', { row: 2 })
     await store.sendChat('你好')
     for (const [, payload] of mocks.emitWithAck.mock.calls.slice(1)) {

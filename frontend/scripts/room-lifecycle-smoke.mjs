@@ -52,9 +52,13 @@ async function exercise(gameKey, index) {
       assert.equal(joined.snapshot.roomCode, roomCode)
     }
     if (clients.length > 1) {
+      await assert.rejects(emitAck(host, 'arcade:start'), /准备/)
+      for (const player of clients.slice(1)) await emitAck(player, 'arcade:ready', { ready: true })
       await emitAck(clients[1], 'arcade:detach')
+      await assert.rejects(emitAck(host, 'arcade:start'), /准备/)
       const restored = await emitAck(clients[1], 'arcade:active')
-      assert.equal(restored.roomCode, roomCode)
+      assert.equal(restored.snapshot.players.find(p => p.id === restored.playerId).ready, false)
+      await emitAck(clients[1], 'arcade:ready', { ready: true })
     }
 
     await emitAck(host, 'arcade:start')

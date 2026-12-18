@@ -55,7 +55,7 @@ async function registerAccounts() {
         body: JSON.stringify({
           username: `${accountPrefix}_${index + 1}`,
           password: 'SmokePass123!',
-          player_name: `测试玩家${index + 1}`,
+          player_name: `测试玩家${index + 1}${accountPrefix.slice(-6)}`,
         }),
       }),
     )
@@ -125,6 +125,7 @@ try {
       ),
     '聊天消息同步',
   )
+  for (const player of clients.slice(1)) await emitAck(player, 'arcade:ready', { ready: true })
   await emitAck(host, 'arcade:start')
   await waitUntil(
     () => snapshots.every((snapshot) => snapshot.phase === 'role_reveal'),

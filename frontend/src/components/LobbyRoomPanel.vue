@@ -2,18 +2,21 @@
 import { computed, ref } from 'vue'
 import { ChevronRight, Plus } from '@lucide/vue'
 import type { ArcadeLobbyRoom } from '../types/arcade'
+import { roomEntry } from '../game-platform/presentation/roomEntry'
 import AvatarImage from './AvatarImage.vue'
 
-const props = defineProps<{ rooms: ArcadeLobbyRoom[]; connected: boolean }>()
+const props = defineProps<{
+  rooms: ArcadeLobbyRoom[]
+  connected: boolean
+  guest?: boolean
+  playerRoomCode?: string | null
+}>()
 defineEmits<{ open: [room: ArcadeLobbyRoom]; browse: [] }>()
 const expanded = ref(false)
-const visibleRooms = computed(() => expanded.value ? props.rooms : props.rooms.slice(0, 3))
-
-function status(room: ArcadeLobbyRoom) {
-  if (room.phase === 'finished') return '已结束'
-  if (room.phase && room.phase !== 'lobby') return '进行中'
-  return room.playerCount >= room.maxPlayers ? '已满员' : '待加入'
-}
+const visibleRooms = computed(() => {
+  const rooms = expanded.value ? props.rooms : props.rooms.slice(0, 3)
+  return rooms.map(room => ({ room, entry: roomEntry(room, props) }))
+})
 </script>
 
 <template>
@@ -30,13 +33,13 @@ function status(room: ArcadeLobbyRoom) {
     </header>
     <div v-if="rooms.length" class="lobby-room-list">
       <button
-        v-for="room in visibleRooms" :key="room.roomCode" type="button"
+        v-for="{ room, entry } in visibleRooms" :disabled="!connected || entry.disabled" :key="room.roomCode" type="button"
         class="lobby-room-row" data-ui-interaction="lift" @click="$emit('open', room)"
       >
         <AvatarImage class="host" :src="room.hostAvatarUrl" :name="room.hostName" />
         <span class="room-name">
           <strong>{{ room.gameName }}</strong>
-          <span>{{ room.roomName || `${room.hostName}的房间` }} · {{ status(room) }}</span>
+          <span>{{ room.roomName || `${room.hostName}的房间` }} · {{ entry.status }}</span>
         </span>
         <span class="room-count"><b>{{ room.playerCount }}</b>/{{ room.maxPlayers }}</span>
         <ChevronRight :size="16" />

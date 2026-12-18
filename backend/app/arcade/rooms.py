@@ -6,10 +6,12 @@ import logging
 import random
 import secrets
 import string
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.app.games.base import GameEngine, GameRuleError
+from .admission import join_restriction
 from .bots import ArcadeBotService, BotAction
 from .models import (
     ArcadeChatMessage,
@@ -191,20 +193,18 @@ class ArcadeRoomManager:
         avatar_url: str | None = None,
         *,
         is_guest: bool = False,
+        # In-process engine integrations join prearranged games. Interactive
+        # clients enter unready and must consent via set_ready.
+        ready: bool = True,
         switch_from: ArcadePlayer | None = None,
     ) -> tuple[ArcadeRoom, ArcadePlayer, str]:
         room = self.get_room(code)
         engine = self.engine(room.game_key)
         if room.game_key != game_key:
             raise ArcadeRoomError("房间所属游戏不正确")
-        if room.phase != "lobby":
-            raise ArcadeRoomError("游戏已经开始，不能加入新玩家")
-        if is_guest and not room.options.get("allowGuests", True):
-            raise ArcadeRoomError("这个房间仅允许登录玩家加入")
-        if not room.has_online_humans:
-            raise ArcadeRoomError("房间成员暂时都不在线，请等待原成员恢复房间")
-        if len(room.players) >= engine.max_players:
-            raise ArcadeRoomError("房间已经满员")
+        reason = join_restriction(room, engine.max_players, is_guest=is_guest)
+        if reason:
+            raise ArcadeRoomError(reason)
         if any(
             not player.is_bot and player.account_id == account_id
             for player in room.players
@@ -222,6 +222,7 @@ class ArcadeRoomManager:
             seat=len(room.players),
             avatar_url=avatar_url,
             is_guest=is_guest,
+            ready=ready,
         )
         self.release_for_switch(account_id, switch_from)
         room.players.append(player)
@@ -390,23 +391,32 @@ class ArcadeRoomManager:
             player.is_guest and not player.left_room for player in room.players
         ):
             raise ArcadeRoomError("房间中已有游客，不能关闭游客准入")
-        if room.phase == "finished":
-            self._prepare_lobby(room)
         if any(player.is_bot for player in room.players):
-            candidate = copy.copy(room)
-            candidate.options = normalized
+            candidate = replace(room, options=normalized)
             availability = self.bots.availability(candidate, engine)
             if not availability.available:
                 raise ArcadeRoomError(
                     availability.reason or "当前规则不支持 AI 玩家"
                 )
-        if room.options != normalized:
+        if room.phase == "finished":
+            self._prepare_lobby(room)
+        elif room.options != normalized:
             room.reset_lobby_consent()
         room.options = normalized
         room.listed = normalized.get(
             "listed", getattr(engine, "public_rooms", True)
         )
         room.revision += 1
+
+    def set_ready(self, room: ArcadeRoom, actor_id: str, ready: bool) -> None:
+        player = room.player(actor_id)
+        if room.phase != "lobby" or not player.connected or player.left_room:
+            raise ArcadeRoomError("请在等待房间内准备")
+        if actor_id == room.host_id or player.is_bot:
+            raise ArcadeRoomError("房主和 AI 无需准备")
+        if player.ready != ready:
+            player.ready = ready
+            room.revision += 1
 
     def start(self, room: ArcadeRoom, actor_id: str) -> None:
         engine = self.engine(room.game_key)
@@ -426,6 +436,8 @@ class ArcadeRoomManager:
             raise ArcadeRoomError(
                 f"该游戏需要 {engine.min_players}–{engine.max_players} 名玩家"
             )
+        if not room.players_ready:
+            raise ArcadeRoomError("请等待所有玩家在线并准备后再开始")
         self._start_round(room, engine, first_round=room.round_number == 0)
         room.revision += 1
 
@@ -573,18 +585,11 @@ class ArcadeRoomManager:
             room.revision += 1
             self._advance_ai_players(room, engine)
             return
-        room.rematch_ready_ids.add(actor_id)
-        required_ids = {
-            member.id for member in room.players if not member.is_bot
-        }
-        if required_ids <= room.rematch_ready_ids and all(
-            member.connected or member.is_bot for member in room.players
-        ):
-            self._start_round(
-                room,
-                engine,
-                first_round=False,
-            )
+        votes = room.rematch_ready_ids | {actor_id}
+        if all(member.connected and member.id in votes for member in room.human_players):
+            self._start_round(room, engine, first_round=False)
+        else:
+            room.rematch_ready_ids = votes
         room.revision += 1
 
     def send_chat(
@@ -768,6 +773,7 @@ class ArcadeRoomManager:
         was_all_offline = room.all_humans_offline_since is not None
         for player in room.players:
             if not player.connected:
+                player.ready = False
                 room.rematch_ready_ids.discard(player.id)
             if not hasattr(player, "disconnected_at"):
                 player.disconnected_at = None
@@ -923,38 +929,50 @@ class ArcadeRoomManager:
         *,
         first_round: bool,
     ) -> None:
-        if len(room.players) > 1 and not getattr(engine, "manages_seating", False):
-            if first_round:
-                if room.options.get("firstPlayer", "random") == "host":
-                    room.players.sort(
-                        key=lambda player: player.id != room.host_id
-                    )
-                else:
-                    self.rng.shuffle(room.players)
+        # Engines can reject a lineup after inspecting their own rules. Stage
+        # the entire transition so a failure preserves seats, consent and IDs.
+        players = [
+            replace(
+                player,
+                ready=False,
+                disconnected_at=None,
+                disconnect_timeout_handled=False,
+                disconnect_forfeited=False,
+            )
+            for player in room.players
+        ]
+        if len(players) > 1 and not getattr(engine, "manages_seating", False):
+            if not first_round:
+                players = players[1:] + players[:1]
+            elif room.options.get("firstPlayer", "random") == "host":
+                players.sort(key=lambda player: player.id != room.host_id)
             else:
-                room.players = room.players[1:] + room.players[:1]
-            for seat, player in enumerate(room.players):
+                self.rng.shuffle(players)
+            for seat, player in enumerate(players):
                 player.seat = seat
-        room.game_id = secrets.token_urlsafe(16)
-        room.started_at = utc_now_iso()
-        room.ended_at = None
-        room.winner = None
-        room.winner_player_ids = []
-        room.win_reason = None
-        room.recorded = False
-        room.stats_eligible = not any(
-            player.is_guest for player in room.players
+
+        candidate = replace(
+            room,
+            players=players,
+            options=copy.deepcopy(room.options),
+            state=copy.deepcopy(room.state),
+            game_id=secrets.token_urlsafe(16),
+            started_at=utc_now_iso(),
+            ended_at=None,
+            winner=None,
+            winner_player_ids=[],
+            win_reason=None,
+            recorded=False,
+            stats_eligible=not any(player.is_guest for player in players),
+            round_number=room.round_number + 1,
+            rematch_ready_ids=set(),
+            pending_request=None,
+            undo_history=[],
+            chat_messages=list(room.chat_messages),
         )
-        room.round_number += 1
-        room.rematch_ready_ids.clear()
-        room.pending_request = None
-        room.undo_history.clear()
-        for player in room.players:
-            player.disconnected_at = None
-            player.disconnect_timeout_handled = False
-            player.disconnect_forfeited = False
-        engine.start(room)
-        self._advance_ai_players(room, engine)
+        engine.start(candidate)
+        self._advance_ai_players(candidate, engine)
+        room.commit_round(candidate)
 
     def _prepare_lobby(self, room: ArcadeRoom) -> None:
         # Departed players belong to the previous match's results only.
@@ -1034,6 +1052,7 @@ class ArcadeRoomManager:
 
     def _remove_player(self, room: ArcadeRoom, player_id: str) -> None:
         leaving = room.player(player_id)
+        leaving.ready = False
         self._forget_seat(room, leaving)
         room.players.remove(leaving)
         room.rematch_ready_ids.discard(player_id)

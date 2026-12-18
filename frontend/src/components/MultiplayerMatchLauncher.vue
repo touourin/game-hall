@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import {
   ArrowRight, ChevronRight, Eye, LogIn, Plus, Settings2, UsersRound, X,
 } from '@lucide/vue'
 import type { ArcadeGameKey, ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
+import { roomEntry } from '../game-platform/presentation/roomEntry'
 import { gameRegistration } from '../game-platform/registry'
 import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
@@ -13,6 +14,7 @@ import GameEntryHero from './GameEntryHero.vue'
 import GameEntryActions from './GameEntryActions.vue'
 import GameRuleDialog from './GameRuleDialog.vue'
 
+const pendingLabels = { connecting: '连接中', syncing: '待确认', busy: '处理中' }
 const props = defineProps<{
   game: GameCatalogItem
   gameKey: ArcadeGameKey
@@ -24,10 +26,10 @@ const props = defineProps<{
   initialAction?: 'create' | 'join'
   disabled?: boolean
   watchCount?: number
-  activeRoom?: boolean
+  hasRoom?: boolean
+  playerRoomCode?: string | null
   roomHint?: string
-  returning?: boolean
-  statusLabel?: string
+  unavailable?: keyof typeof pendingLabels
   guest?: boolean
 }>()
 
@@ -48,23 +50,29 @@ const ruleDraft = ref<Record<string, unknown>>({})
 
 const tagline = computed(() => gameRegistration(props.gameKey)?.presentation.launcher?.kicker || props.game.description)
 const ruleLabels = computed(() => gameRuleLabels(props.gameKey, props.modelValue))
-const selectedPublicRoom = computed(() => props.rooms.find(
-  (room) => room.roomCode === props.roomCode.trim().toUpperCase(),
-))
+const roomChoices = computed(() => props.rooms.map(room => ({ room, entry: roomEntry(room, props) })))
+const code = computed(() => props.roomCode.trim().toUpperCase())
+const choice = computed(() => roomChoices.value.find(({ room }) => room.roomCode === code.value))
+const selectedPublicRoom = computed(() => choice.value?.room)
+const joinBlocked = computed(() => props.mode === 'join' && !!choice.value?.entry.disabled)
+const submitDisabled = computed(() => !!props.disabled || !!props.unavailable || joinBlocked.value)
+const joinLabel = computed(() => {
+  if (props.playerRoomCode === code.value) return '返回房间'
+  return joinBlocked.value ? choice.value?.entry.label : '加入房间'
+})
 const totalWaitingPlayers = computed(() => props.rooms.reduce(
   (total, room) => total + room.playerCount,
   0,
 ))
 const category = computed(() => categoryForGame(props.gameKey))
 
-const hint = computed(() => props.roomHint || (props.activeRoom
-  ? props.returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。'
-  : ''))
-const ready = computed(() => !props.statusLabel || props.statusLabel === '可用')
+const statusLabel = computed(() => {
+  if (props.unavailable) return pendingLabels[props.unavailable]
+  if (props.hasRoom) return '已有房间'
+  return totalWaitingPlayers.value ? totalWaitingPlayers.value + ' 人等待中' : '服务在线'
+})
 const summary = computed(() => [props.roomName, ...ruleLabels.value].filter(Boolean))
 const settingsSummary = computed(() => summary.value.join(' · '))
-
-watch(() => props.gameKey, () => { ruleEditor.value = null })
 
 onMounted(() => {
   if (props.initialAction === 'create') openRuleEditor('create')
@@ -77,12 +85,11 @@ function changeMode(mode: 'create' | 'join') {
 }
 
 async function chooseRoom(room: ArcadeLobbyRoom) {
-  if (props.guest && room.allowsGuests === false) return
   emit('update:mode', 'join')
   emit('update:roomCode', room.roomCode)
   // Let the parent apply seat, guest and room-switch checks to this exact code.
   await nextTick()
-  if (props.mode === 'join' && props.roomCode === room.roomCode && !props.disabled) {
+  if (props.mode === 'join' && props.roomCode === room.roomCode && !submitDisabled.value) {
     emit('submit')
   } else {
     joinInput.value?.focus()
@@ -101,13 +108,13 @@ function openRuleEditor(action: 'create' | 'edit') {
 
 async function saveRules() {
   const creating = ruleEditor.value === 'create'
-  if (creating && props.disabled) return
+  if (creating && submitDisabled.value) return
   emit('update:roomName', nameDraft.value.trim())
   emit('update:modelValue', { ...ruleDraft.value })
   ruleEditor.value = null
   if (creating) {
     await nextTick()
-    if (!props.disabled) emit('submit')
+    if (!submitDisabled.value) emit('submit')
   }
 }
 </script>
@@ -116,11 +123,11 @@ async function saveRules() {
   <section class="multiplayer-match-launcher" :class="appearance.id">
     <GameEntryHero :game="game" :description="tagline">
       <template #category>{{ category?.name ?? '社区游戏' }}</template>
-      <form class="adaptive-action-stack" @submit.prevent="emit('submit')">
+      <form v-if="!showWatch" class="adaptive-action-stack" @submit.prevent="!submitDisabled && emit('submit')">
         <template v-if="mode === 'create'">
           <GameEntryActions>
             <button ref="createButton" type="submit" class="match-primary-action adaptive-action-push"
-              :disabled="disabled" data-ui-interaction="lift">
+              :disabled="submitDisabled" data-ui-interaction="lift">
               <Plus :size="20" /> 创建房间
             </button>
             <button type="button" class="match-join-action" @click="changeMode('join')">
@@ -141,8 +148,8 @@ async function saveRules() {
             <input ref="joinInput" :value="roomCode" class="room-code-input" maxlength="8"
               placeholder="输入房间码" aria-label="房间码" autocomplete="off" autocapitalize="characters"
               spellcheck="false" @input="updateRoomCode" />
-            <button type="submit" class="active match-primary-action adaptive-action-push" :disabled="disabled">
-              {{ returning ? '返回房间' : '加入房间' }} <ArrowRight :size="18" />
+            <button type="submit" class="active match-primary-action adaptive-action-push" :disabled="submitDisabled">
+              {{ joinLabel }} <ArrowRight :size="18" />
             </button>
           </div>
           <div class="join-caption">
@@ -154,7 +161,7 @@ async function saveRules() {
             <template v-else>4–8 位房间码，不区分大小写</template>
           </div>
         </template>
-        <p v-if="hint" class="match-active-room-hint">{{ hint }}</p>
+        <p v-if="roomHint" class="match-active-room-hint">{{ roomHint }}</p>
       </form>
     </GameEntryHero>
 
@@ -166,21 +173,21 @@ async function saveRules() {
         <button v-if="watchCount != null" type="button" :aria-pressed="showWatch" @click="showWatch = true">
           <Eye :size="17" /> 观战 <small>{{ watchCount }}</small>
         </button>
-        <span class="match-status" :class="{ ready }" role="status">
-          <i />{{ ready ? (totalWaitingPlayers ? totalWaitingPlayers + ' 人等待中' : '服务在线') : statusLabel }}
+        <span class="match-status" :class="{ ready: !unavailable && !hasRoom }" role="status">
+          <i />{{ statusLabel }}
         </span>
       </header>
       <template v-if="!showWatch">
         <div v-if="rooms.length" class="match-room-list">
-          <button v-for="room in rooms" :key="room.roomCode" type="button" class="match-room-item"
-            :disabled="(guest && room.allowsGuests === false) || (!ready && statusLabel !== '已有房间')"
+          <button v-for="{ room, entry } in roomChoices" :key="room.roomCode" type="button" class="match-room-item"
+            :disabled="!!unavailable || entry.disabled"
             @click="chooseRoom(room)">
             <AvatarImage class="match-room-avatar" :src="room.hostAvatarUrl" :name="room.hostName" />
             <span>
               <strong>{{ room.roomName || room.hostName + '的房间' }}</strong>
               <small>{{ room.roomCode }} · {{ room.playerCount }}/{{ room.maxPlayers }} 人{{ room.statsEligible === false ? ' · 休闲局' : '' }}</small>
             </span>
-            <b>{{ guest && room.allowsGuests === false ? '需登录' : '加入' }}<ChevronRight :size="16" /></b>
+            <b>{{ entry.label }}<ChevronRight :size="16" /></b>
           </button>
         </div>
         <div v-else class="match-room-empty">
@@ -198,7 +205,7 @@ async function saveRules() {
       :guest="guest"
       :title="ruleEditor === 'create' ? '创建' + game.name + '房间' : game.name + '房间规则'"
       :confirm-label="ruleEditor === 'create' ? '创建房间' : '保存设置'"
-      :disabled="ruleEditor === 'create' && disabled"
+      :disabled="ruleEditor === 'create' && submitDisabled"
       close-label="关闭房间设置"
       @close="ruleEditor = null"
       @confirm="saveRules"

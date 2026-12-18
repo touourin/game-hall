@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
   guest?: boolean
   connected?: boolean
   waiting?: boolean
+  ready?: boolean
   leftRoom?: boolean
   disconnectForfeited?: boolean
   disconnectForfeitAt?: string | null
@@ -34,6 +35,7 @@ const props = withDefaults(defineProps<{
 
 const statusLabel = computed(() => {
   if (props.leftRoom) return '已退出'
+  if (props.connected && props.waiting && !props.bot && !props.host) return props.ready ? '已准备' : '未准备'
   if (props.connected) return '在线'
   if (props.disconnectForfeited) return '掉线弃权'
   if (props.disconnectForfeitAt) return '离线，10 分钟后弃权'
@@ -81,7 +83,7 @@ const statusLabel = computed(() => {
     </span>
 
     <span v-if="!waiting || !connected || (!host && !bot)"
-      class="room-player-seat-status" :class="{ offline: !connected }">
+      class="room-player-seat-status" :class="{ offline: !connected, pending: waiting && !ready }">
       <span v-if="waiting && guest && !host && !bot" class="guest-tag">游客</span>
       <span>{{ statusLabel }}</span>
     </span>
@@ -297,6 +299,7 @@ const statusLabel = computed(() => {
   background: var(--name-plate);
   padding: 1px 2px;
 }
+.lobby-seat .pending { color: var(--muted); }
 .lobby-seat .guest-tag { margin-right: 3px; color: var(--muted); }
 .lobby-seat .room-player-seat-actions {
   position: absolute;

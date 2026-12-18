@@ -272,6 +272,37 @@ async def test_unexpected_handler_failure_acknowledges_error_instead_of_hanging(
     assert "broken game view" not in result["error"]
 
 
+async def test_lobby_requires_explicit_readiness_and_last_tab_away_cancels_it(runtime):
+    room, host, _ = runtime.rooms.create_room("gomoku", "乙", "account-2")
+    runtime.sio.sessions["host"] = {"account_id": host.account_id, "player_name": host.name}
+    await runtime._bind_session("host", room, host.id)
+    guest = await runtime.join_room("a", {
+        "game_key": room.game_key, "room_code": room.code, "ready": True,
+    })
+    member = room.player(guest["playerId"])
+    assert not guest["snapshot"]["players"][1]["ready"]
+    assert not (await runtime.start_game("host", target(room, host)))["ok"]
+    ready = {**target(room, member), "ready": True}
+    assert not (await runtime.set_ready("host", {**target(room, host), "ready": True}))["ok"]
+    assert not (await runtime.set_ready("a", {**ready, "ready": "false"}))["ok"]
+    assert not member.ready
+    assert (await runtime.set_ready("a", ready))["ok"]
+    await runtime.active_room("b")
+    await runtime.detach_room("a", target(room, member))
+    assert member.ready and member.connected
+    await runtime.detach_room("b", target(room, member))
+    assert not member.ready and not member.connected
+    assert not (await runtime.start_game("host", target(room, host)))["ok"]
+    await runtime.active_room("a")
+    assert not (await runtime.start_game("host", target(room, host)))["ok"]
+    assert (await runtime.set_ready("a", ready))["ok"]
+    runtime.rooms.update_options(room, host.id, {"firstPlayer": "host"})
+    assert not member.ready
+    assert not (await runtime.set_ready("a", ready))["ok"]
+    assert (await runtime.set_ready("a", {**target(room, member), "ready": True}))["ok"]
+    assert (await runtime.start_game("host", target(room, host)))["ok"]
+
+
 async def test_end_table_reuses_round_number_but_not_previous_commands(runtime):
     room, host, _ = runtime.rooms.create_room("gomoku", "甲", "account-1")
     _, other, _ = runtime.rooms.join_room(room.code, "gomoku", "乙", "account-2")
@@ -282,6 +313,7 @@ async def test_end_table_reuses_round_number_but_not_previous_commands(runtime):
     runtime.rooms.request_game_action(room, host.id, "end_table")
     runtime.rooms.resolve_game_request(room, other.id, True)
     assert not (await runtime.dissolve_room("a", lobby))["ok"]
+    runtime.rooms.set_ready(room, other.id, True)
     runtime.rooms.start(room, host.id)
     assert room.round_number == old["round_number"] == 1
     assert old["game_id"] != room.game_id
@@ -390,7 +422,7 @@ async def test_failed_socket_binding_returns_committed_seat_and_can_retry(runtim
     assert len(runtime.rooms.rooms) == 1
 
 
-async def test_persisted_seats_restore_with_lobby_id_reset_and_active_game_id_intact(runtime, monkeypatch):
+async def test_persisted_seats_restore_with_consent_reset_and_active_game_id_intact(runtime, monkeypatch):
     import pickle
     from unittest.mock import AsyncMock
     from backend.app import realtime
@@ -401,6 +433,7 @@ async def test_persisted_seats_restore_with_lobby_id_reset_and_active_game_id_in
     runtime.rooms.abandon(old, host.id)
     waiting, owner, _ = runtime.rooms.create_room("go", "丙", "account-3")
     _, guest, _ = runtime.rooms.join_room(waiting.code, "go", "甲", "account-1")
+    assert guest.ready
     active, solo, _ = runtime.rooms.create_room("hanoi", "丁", "account-4")
     runtime.rooms.start(active, solo.id)
     original_lobby = waiting.operation_id
@@ -413,7 +446,7 @@ async def test_persisted_seats_restore_with_lobby_id_reset_and_active_game_id_in
     await realtime.restore_room_state()
     room, member = restored.rooms.active_room_for_account("account-1")
     assert room.code == waiting.code and room.operation_id != original_lobby
-    assert not member.connected
+    assert not member.connected and not member.ready
     assert restored.rooms.active_room_for_account("account-4")[0].operation_id == active.game_id
     restored.rooms.kick(room, owner.id, member.id)
     assert restored.rooms.active_room_for_account("account-1") is None

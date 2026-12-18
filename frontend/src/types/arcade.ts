@@ -44,6 +44,7 @@ export interface ArcadeMembership {
   isActive: boolean
   isSolo: boolean
   offlineExpiresAt?: string | null
+  canInviteFriends?: boolean
 }
 
 export interface ArcadeMembershipTarget {
@@ -97,6 +98,7 @@ export interface ArcadePlayer {
   isGuest?: boolean
   seat: number
   connected: boolean
+  ready?: boolean
   disconnectForfeitAt?: string | null
   disconnectForfeited?: boolean
   leftRoom?: boolean

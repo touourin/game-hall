@@ -30,6 +30,7 @@ class ArcadePlayer:
     disconnect_timeout_handled: bool = False
     disconnect_forfeited: bool = False
     left_room: bool = False
+    ready: bool = False
 
     @property
     def is_seated_human(self) -> bool:
@@ -118,6 +119,25 @@ class ArcadeRoom:
 
     def reset_lobby_consent(self) -> None:
         self.lobby_id = secrets.token_urlsafe(16)
+        for player in self.players:
+            player.ready = False
+
+    @property
+    def players_ready(self) -> bool:
+        return all(
+            player.is_bot or (
+                player.connected and not player.left_room
+                and (player.id == self.host_id or player.ready)
+            )
+            for player in self.players
+        )
+
+    def commit_round(self, candidate: ArcadeRoom) -> None:
+        """Preserve the room and player identities held by sessions and the seat index."""
+        seats = [self.player(player.id) for player in candidate.players]
+        for seat, player in zip(seats, candidate.players, strict=True):
+            vars(seat).update(vars(player))
+        vars(self).update(vars(candidate), players=seats)
 
     def player(self, player_id: str) -> ArcadePlayer:
         for player in self.players:

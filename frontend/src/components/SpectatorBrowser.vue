@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Eye, Radio, Search, UsersRound } from '@lucide/vue'
 import type { ArcadeGameKey, ArcadeLobbyRoom } from '../types/arcade'
+import { roomEntry } from '../game-platform/presentation/roomEntry'
 import { useArcadeStore } from '../stores/arcade'
 import AvatarImage from './AvatarImage.vue'
 
@@ -24,27 +25,24 @@ const emit = defineEmits<{
 
 const arcade = useArcadeStore()
 const roomCode = ref(props.initialRoomCode.toUpperCase())
-const selectedRoom = ref<ArcadeLobbyRoom | null>(null)
+const code = computed(() => roomCode.value.trim().toUpperCase())
+const listed = computed(() => props.rooms.find(room => room.roomCode === code.value))
+const inspected = ref<ArcadeLobbyRoom | null>(null)
+const selectedRoom = computed(() => {
+  const room = listed.value ?? inspected.value
+  return room?.watchable && !roomEntry(room, props).disabled ? room : null
+})
 const targets = computed(() => selectedRoom.value?.players ?? [])
 
-watch(
-  () => props.initialRoomCode,
-  (value) => {
-    if (value) roomCode.value = value.toUpperCase()
-  },
-)
-
-function selectRoom(room: ArcadeLobbyRoom) {
-  selectedRoom.value = room
-  roomCode.value = room.roomCode
-}
+watch(() => props.initialRoomCode, value => { roomCode.value = value.toUpperCase() })
+watch([code, listed], () => { inspected.value = null }, { flush: 'sync' })
 
 async function inspectRoom() {
-  const normalized = roomCode.value.trim().toUpperCase()
-  if (normalized.length < 4 || props.disabled) return
-  const listed = props.rooms.find((room) => room.roomCode === normalized)
-  selectedRoom.value = listed
-    ?? await arcade.inspectWatchRoom(props.gameKey, normalized)
+  const requested = code.value
+  if (requested.length < 4 || props.disabled || arcade.busy || listed.value) return
+  inspected.value = null
+  const room = await arcade.inspectWatchRoom(props.gameKey, requested)
+  if (code.value === requested && !listed.value) inspected.value = room
 }
 
 function watchPlayer(playerId: string) {
@@ -69,8 +67,8 @@ function watchPlayer(playerId: string) {
         type="button"
         data-ui-interaction="choice"
         :class="{ selected: selectedRoom?.roomCode === room.roomCode }"
-        :disabled="disabled || (guest && room.allowsGuests === false)"
-        @click="selectRoom(room)"
+        :disabled="disabled || roomEntry(room, props).disabled"
+        @click="roomCode = room.roomCode"
       >
         <AvatarImage class="spectator-room-avatar" :src="room.hostAvatarUrl" :name="room.hostName" />
         <span><strong>{{ room.roomName || `${room.hostName}的房间` }}</strong><small>{{ room.roomCode }} · {{ room.playerCount }} 名玩家 · {{ room.spectatorCount ?? 0 }} 人观战</small></span>

@@ -33,9 +33,10 @@ const emit = defineEmits<{
 }>()
 const arcade = useArcadeStore()
 const mode = ref<'create' | 'join'>(props.invitedRoom || props.initialAction === 'join' ? 'join' : 'create')
-const roomCode = ref(props.invitedRoom.toUpperCase())
+const invitedCode = props.invitedRoom.toUpperCase()
+const roomCode = ref(invitedCode)
 const roomName = ref('')
-const showWatch = ref(false)
+const watchTab = ref<boolean>()
 const showStats = ref(false)
 const showLeaderboard = ref(false)
 const gameKey = computed(() => props.game.key as ArcadeGameKey)
@@ -54,11 +55,24 @@ const gameRooms = computed(() =>
 const rooms = computed(() => gameRooms.value.filter(
   (room) => (room.phase ?? 'lobby') === 'lobby',
 ))
+const playerRoomCode = computed(() =>
+  !arcade.isSpectating && arcade.activeGame === gameKey.value ? arcade.activeRoomCode : null,
+)
 const watchRooms = computed(() => gameRooms.value.filter(
-  (room) => room.watchable,
+  (room) => room.watchable && room.roomCode !== playerRoomCode.value,
 ))
-const joiningOwnRoom = computed(() => !isSolo.value && mode.value === 'join' && !arcade.isSpectating
-  && arcade.activeGame === gameKey.value && arcade.activeRoomCode === roomCode.value.trim().toUpperCase())
+const showWatch = computed({
+  get: () => watchTab.value ?? watchRooms.value.some(room => room.roomCode === invitedCode),
+  set: (value: boolean) => { watchTab.value = value },
+})
+const joiningOwnRoom = computed(() => !isSolo.value && mode.value === 'join'
+  && playerRoomCode.value === roomCode.value.trim().toUpperCase())
+const unavailable = computed(() => {
+  if (!arcade.connected) return 'connecting'
+  if (arcade.membershipStatus !== 'ready') return 'syncing'
+  if (!arcade.canEnter) return 'busy'
+  return undefined
+})
 const canSubmit = computed(
   () => arcade.canEnter && (!arcade.activeRoomCode || joiningOwnRoom.value || !!arcade.switchTarget) && (
     isSolo.value || mode.value === 'create' || roomCode.value.trim().length >= 4
@@ -82,22 +96,8 @@ const switchConfirmation = ref<{
 } | null>(null)
 
 watch(
-  [gameKey, mode, roomCode, () => props.invitedRoom, () => arcade.connected, () => arcade.switchTarget?.membership_version],
+  [mode, roomCode, () => arcade.connected, () => arcade.switchTarget?.membership_version],
   () => { switchConfirmation.value = null },
-)
-
-watch(gameKey, (key) => {
-  showWatch.value = false
-  rules.value = defaultGameRules(key)
-})
-
-watch(
-  () => props.invitedRoom,
-  (invitedRoom) => {
-    if (!invitedRoom) return
-    mode.value = 'join'
-    roomCode.value = invitedRoom.toUpperCase()
-  },
 )
 
 function requestEntry(watchTarget?: WatchTarget) {
@@ -204,8 +204,9 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       :guest="account.isGuest"
       :disabled="!canSubmit"
       :room-hint="roomHint"
-      :returning="joiningOwnRoom"
-      :status-label="!arcade.connected ? '连接中' : arcade.membershipStatus !== 'ready' ? '待确认' : arcade.busy ? '处理中' : arcade.activeRoomCode ? '已有房间' : '可用'"
+      :player-room-code="playerRoomCode"
+      :has-room="!!arcade.activeRoomCode"
+      :unavailable="unavailable"
       @submit="requestEntry()"
     />
 
@@ -226,7 +227,7 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       :game-key="gameKey"
       :game-name="game.name"
       :rooms="watchRooms"
-      :initial-room-code="invitedRoom"
+      :initial-room-code="invitedCode"
       :disabled="!arcade.canEnter"
       :guest="account.isGuest"
       @watch-player="requestEntry"

@@ -582,6 +582,7 @@ onMounted(async () => {
       <component
         :is="Component"
         v-else-if="route.name === 'game' && selectedGame"
+        :key="route.fullPath"
         :initial-action="initialAction"
         :account="account"
         :game="selectedGame"
@@ -594,6 +595,7 @@ onMounted(async () => {
       <component
         :is="Component"
         v-else-if="routedRoomSnapshot"
+        :key="routedRoomSnapshot.roomCode"
         :snapshot="routedRoomSnapshot"
         :back-label="backLabel"
         @settings="openSettings"
@@ -601,6 +603,7 @@ onMounted(async () => {
       />
       <ArcadeHome
         v-else-if="route.name === 'room' && selectedGame"
+        :key="route.fullPath"
         :account="account"
         :game="selectedGame"
         :invited-room="invitedRoomCode"

@@ -493,6 +493,10 @@ export const useArcadeStore = defineStore('arcade', () => {
     return target?.spectator_id ? leaveWatch(target) : exitRoom('arcade:abandon', target)
   }
 
+  async function setReady(ready: boolean) {
+    return Boolean(await roomCommand('arcade:ready', { ready }))
+  }
+
   async function startGame() {
     if (rejectSpectatorAction()) return
     await roomCommand('arcade:start')
@@ -733,6 +737,7 @@ export const useArcadeStore = defineStore('arcade', () => {
     detachRoom,
     leaveRoom,
     abandonRoom,
+    setReady,
     startGame,
     action,
     actionWithResult,

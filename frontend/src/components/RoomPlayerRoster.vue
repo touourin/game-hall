@@ -107,6 +107,7 @@ function aiDifficultyLabel(difficulty?: string | null): string {
         :guest="player.isGuest"
         :connected="player.connected"
         :waiting="waiting"
+        :ready="player.ready"
         :left-room="player.leftRoom"
         :disconnect-forfeited="player.disconnectForfeited"
         :disconnect-forfeit-at="player.disconnectForfeitAt"

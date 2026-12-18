@@ -115,7 +115,8 @@ function selectGame(game: GameCatalogItem) {
       </section>
       <div ref="roomsSection">
         <LobbyRoomPanel
-          :rooms="publicRooms" :connected="arcade.connected" @open="openRoom"
+          :rooms="publicRooms" :connected="arcade.connected" :guest="account.isGuest"
+          :player-room-code="arcade.isSpectating ? null : arcade.activeRoomCode" @open="openRoom"
           @browse="dialog = 'multiplayer'"
         />
       </div>

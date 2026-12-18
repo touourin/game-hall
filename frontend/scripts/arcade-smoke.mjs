@@ -86,6 +86,7 @@ async function playToResignation(gameKey, clients, options = {}) {
       game_key: gameKey,
       room_code: created.roomCode,
     })
+    await emitAck(clients[index], 'arcade:ready', { ready: true })
   }
   await emitAck(clients[0], 'arcade:start')
   if (gameKey === 'doudizhu') {
@@ -140,6 +141,7 @@ async function playPixelPush(clients) {
     game_key: 'pixel_push',
     room_code: created.roomCode,
   })
+  await emitAck(clients[1], 'arcade:ready', { ready: true })
   const frame = waitForSocketEvent(
     clients[0],
     'arcade:frame',

@@ -113,6 +113,27 @@ describe('MultiplayerMatchLauncher', () => {
     expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 
+  it('distinguishes an occupied seat from a full room and blocks actions while syncing', async () => {
+    const room = {
+      roomCode: 'FULL', gameKey: game.key, gameName: game.name, hostName: '棋手',
+      playerCount: 2, maxPlayers: 2, options: {},
+    }
+    const wrapper = mount(MultiplayerMatchLauncher, {
+      props: { game, gameKey: game.key, rooms: [room], modelValue: {}, mode: 'join', roomCode: 'FULL' },
+    })
+    const row = wrapper.get('.match-room-item')
+    expect(row.text()).toContain('已满员')
+    expect(row.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ playerRoomCode: 'FULL' })
+    expect(row.text()).toContain('返回')
+    expect(row.attributes('disabled')).toBeUndefined()
+    await wrapper.setProps({ unavailable: 'syncing' })
+    expect(row.attributes('disabled')).toBeDefined()
+    await row.trigger('click')
+    expect(wrapper.emitted('update:roomCode')).toBeUndefined()
+  })
+
   it('accepts a custom room name while creating', async () => {
     const wrapper = mount(MultiplayerMatchLauncher, {
       props: {

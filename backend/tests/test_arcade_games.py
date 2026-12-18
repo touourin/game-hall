@@ -2256,6 +2256,37 @@ def test_rematch_waits_for_every_player_and_rotates_sides() -> None:
     assert room.rematch_ready_ids == set()
 
 
+def test_rejected_rematch_preserves_result_and_allows_the_last_player_to_retry(monkeypatch):
+    manager = ArcadeRoomManager(build_engine_registry())
+    room, host, _ = manager.create_room("gomoku", "甲", "account-1")
+    _, peer, _ = manager.join_room(room.code, room.game_key, "乙", "account-2")
+    manager.start(room, host.id)
+    manager.act(room, room.players[0].id, "resign", {})
+    manager.restart(room, host.id)
+    finished_id, result = room.operation_id, room.winner
+    previous_seats = [(p.id, p.seat) for p in room.players]
+
+    def reject(candidate):
+        candidate.state.board[0][0] = 1
+        candidate.options.clear()
+        raise GameRuleError("不能开局")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(manager.engine(room.game_key), "start", reject)
+        with pytest.raises(GameRuleError, match="不能开局"):
+            manager.restart(room, peer.id)
+    assert room.phase == "finished" and room.operation_id == finished_id
+    assert room.winner == result and room.state.board[0][0] == 0
+    assert room.options and room.rematch_ready_ids == {host.id}
+    assert [(p.id, p.seat) for p in room.players] == previous_seats
+
+    manager.restart(room, peer.id)
+    assert room.round_number == 2 and room.operation_id != finished_id
+    for player in (host, peer):
+        assert room.player(player.id) is player
+        assert manager.active_room_for_account(player.account_id)[1] is player
+
+
 @pytest.mark.parametrize(
     (
         "game_key",
