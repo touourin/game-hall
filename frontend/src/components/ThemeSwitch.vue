@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Check, MoonStar, Gamepad2 } from '@lucide/vue'
-import { applyTheme, currentTheme, themes } from '../theme'
+import { applyTheme, currentTheme, themeNames, themes } from '../theme'
 
 defineProps<{ compact?: boolean }>()
-const options = [
-  { id: 'graphite', icon: MoonStar },
-  { id: 'pearl', icon: Gamepad2 },
-] as const
-const target = computed(() => currentTheme.value === 'pearl' ? options[0] : options[1])
+const icons = { graphite: MoonStar, pearl: Gamepad2 }
+const options = themeNames.map(id => ({ id, icon: icons[id] }))
+const target = computed(() => options[(themeNames.indexOf(currentTheme.value) + 1) % options.length])
 const action = computed(() => `切换到${themes[target.value.id].label}`)
 </script>
 

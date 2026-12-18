@@ -39,11 +39,13 @@ export function initializeTheme(): void {
   let theme: ThemeName = DEFAULT_THEME
   try {
     const saved = localStorage.getItem(themeKey)
-    if (saved === 'pearl' || saved === 'graphite') {
-      theme = saved
-      localStorage.setItem(themeKey, themes[theme].id)
-    } else if (saved === themes.pearl.id) theme = 'pearl'
-    else if (saved !== null && saved !== themes.graphite.id) localStorage.removeItem(themeKey)
+    const match = themeNames.find(key => saved === key || saved === themes[key].id)
+    if (match) {
+      theme = match
+      if (saved !== themes[match].id) localStorage.setItem(themeKey, themes[match].id)
+    } else if (saved !== null) {
+      localStorage.removeItem(themeKey)
+    }
   } catch {
     // Private browsing may deny storage access.
   }
