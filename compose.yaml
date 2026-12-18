@@ -80,6 +80,7 @@ services:
     build:
       context: .
       args:
+        COMMUNITY_APT_MIRROR: ${COMMUNITY_APT_MIRROR:-}
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
         PYTORCH_CPU_INDEX_URL: ${PYTORCH_CPU_INDEX_URL:-https://download.pytorch.org/whl/cpu}
         ENABLE_PIKAFISH_AI: ${ENABLE_PIKAFISH_AI:-1}

@@ -15,9 +15,9 @@ def plugin_test_directories() -> list[Path]:
     if not PLUGIN_ROOT.is_dir():
         return []
     return [
-        tests_directory
-        for tests_directory in sorted(PLUGIN_ROOT.glob("plugin-*/tests"))
-        if any(tests_directory.rglob("test_*.py"))
+        manifest.parent / "tests"
+        for manifest in sorted(PLUGIN_ROOT.glob("*/manifest.json"))
+        if any((manifest.parent / "tests").rglob("test_*.py"))
     ]
 
 

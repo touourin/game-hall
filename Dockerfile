@@ -176,6 +176,25 @@ RUN install -D -m 0755 /src/KataGo/build/katago \
 FROM katago-bundle-${ENABLE_KATAGO_AI} AS katago-bundle
 
 
+FROM runtime-base AS community-bot-builder
+
+ARG LOW_MEMORY_BUILD
+ARG COMMUNITY_APT_MIRROR
+RUN if [ -n "$COMMUNITY_APT_MIRROR" ]; then \
+      sed -i -E "s|^URIs: https?://[^/]+/|URIs: ${COMMUNITY_APT_MIRROR%/}/|" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends g++ \
+    && rm -rf /var/lib/apt/lists/*
+# Only the submodule knows which opponents and referees belong to its roster.
+RUN --network=none --mount=type=bind,source=game-hall-community-games,target=/community \
+    mkdir /bundle \
+    && if [ -f /community/build_bots.py ]; then \
+      jobs=2; if [ "$LOW_MEMORY_BUILD" = "1" ]; then jobs=1; fi; \
+      python3 /community/build_bots.py --jobs "$jobs" --output /bundle; \
+    fi
+
+
 FROM runtime-base AS python-dependency-context
 
 COPY backend/pyproject.toml backend/__init__.py \
@@ -264,6 +283,7 @@ RUN if [ "$ENABLE_DOUZERO_AI" = "1" ]; then \
         --model-dir /opt/game-hall/ai/douzero --threads 1 --check; \
     fi
 COPY game-hall-community-games/ ./game-hall-community-games/
+COPY --from=community-bot-builder /bundle/ ./game-hall-community-games/
 COPY --from=web-builder /build/frontend/dist ./frontend/dist
 COPY --from=pikafish-bundle /bundle/ /
 COPY --from=katago-bundle /bundle/ /

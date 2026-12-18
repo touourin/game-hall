@@ -12,4 +12,8 @@ logs
 node_modules
 frontend/node_modules
 frontend/dist
+game-hall-community-games/*/backend/bin
+tmp
+output
+.data
 *.pyc

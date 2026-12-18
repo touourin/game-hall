@@ -201,6 +201,10 @@ npm run dev
 
 以上命令可以直接运行仅含官方游戏的主项目。需要社区游戏时，在启动前额外执行 `git submodule update --init --recursive`。
 
+社区实时 AI 对战还需要本机的对手程序。直接运行开发服务时，使用支持 C++20 的 GCC 执行 `python3 game-hall-community-games/build_bots.py`，更新对手源码或更换系统后重新编译。
+
+Docker 会在独立构建阶段按社区仓库的名单编译对手和裁判，运行镜像只接收对应平台的编译产物。编译阶段默认沿用 Debian 软件源，可通过 `COMMUNITY_APT_MIRROR` 指定同时提供 `/debian` 和 `/debian-security` 的镜像站根地址。
+
 开发地址：
 
 - 手机和其他电脑：`http://服务器内网IP:5173`
@@ -215,7 +219,10 @@ npm test
 npm run build
 npm run smoke
 npm --prefix frontend run smoke:arcade
+npm --prefix frontend run smoke:rooms
 ```
+
+`npm --prefix frontend run smoke:rooms` 在隔离服务上遍历已启用游戏，检查准备、开局、重连、换房和旧操作拒绝。通过 `ARCADE_SMOKE_URL` 指定测试服务地址，详见[房间生命周期](docs/ROOM_LIFECYCLE.md)。
 
 `npm run smoke` 需要开发服务正在运行，它会自动建立内部传输会话并注册五个测试账号，通过真实 Socket.IO 连接模拟五名玩家发送聊天消息并完成第一轮任务。可用 `AVALON_SMOKE_PREFIX` 指定测试账号前缀。
 
