@@ -9,7 +9,7 @@ from backend.app.access import access_token
 from backend.app.accounts import AccountStore
 from backend.app.arcade.realtime import arcade_realtime
 from backend.app.arcade.rooms import ArcadeRoomManager
-from backend.app.friends import FriendError, FriendStore, now_utc, stamp
+from backend.app.friends import SEARCH_LIMIT, FriendError, FriendStore, now_utc, stamp
 from backend.app.guests import issue_guest_session
 from backend.app.main import api
 
@@ -32,6 +32,57 @@ def connect(store, a, b):
     store.change(a, b, "request")
     store.change(b, a, "accept", person(store, b, a)["version"])
     return person(store, a, b)["version"]
+
+
+def test_search_ranks_literal_nickname_matches_without_exposing_login_data(tmp_path):
+    accounts = AccountStore(tmp_path / "search.sqlite3")
+    store = FriendStore(accounts)
+    names = ["云中人", "小白云", "白云山", "白云", "Xß队", "小%号", "小_号", "Hi Moon"]
+    actor = accounts.register("searcher", "secret123", names[0])[0].id
+    for i, name in enumerate(names[1:]):
+        accounts.register(f"login{i}", "secret123", name)
+
+    def matches(query):
+        people = store.search(actor, query)["people"]
+        assert all(set(p) == {"id", "name", "avatarUrl", "state"} for p in people)
+        return [p["name"] for p in people]
+
+    assert matches(" 白云 ") == ["白云", "白云山", "小白云"]
+    assert matches("云") == ["白云", "小白云", "白云山"]
+    assert matches("SS") == ["Xß队"]
+    assert matches("i   mO") == ["Hi Moon"]
+    assert matches("%") == ["小%号"]
+    assert matches("_") == ["小_号"]
+    assert matches("login") == []
+    assert matches("云中人") == []
+    with pytest.raises(FriendError) as empty:
+        store.search(actor, "  ")
+    assert empty.value.status == 400
+
+
+def test_search_excludes_private_and_blocked_players_before_limiting(tmp_path):
+    accounts = AccountStore(tmp_path / "search.sqlite3")
+    store = FriendStore(accounts)
+    actor, private, blocked, blocker, friend, *others = [
+        accounts.register(f"player{i}", "secret123", f"云{i:02}")[0].id
+        for i in range(SEARCH_LIMIT + 6)
+    ]
+    store.preferences(private, {"allow_requests": False})
+    store.change(actor, blocked, "block")
+    store.change(blocker, actor, "block")
+    connect(store, actor, friend)
+    store.change(others[0], actor, "request")
+    store.change(actor, others[1], "request")
+
+    result = store.search(actor, "云")
+    assert result["hasMore"] is True
+    assert [p["id"] for p in result["people"]] == others[:SEARCH_LIMIT]
+    assert [p["state"] for p in result["people"][:3]] == ["incoming", "outgoing", "none"]
+    assert store.lookup(actor, "云02") is None
+    assert store.lookup(actor, "云03") is None
+    assert store.lookup(actor, "云04")["state"] == "friend"
+    store.preferences(others[-1], {"allow_requests": False})
+    assert store.search(actor, "云")["hasMore"] is False
 
 
 def test_relationship_approval_permissions_removal_and_replay(group):
@@ -190,10 +241,11 @@ def test_expired_invites_and_limits(group):
     )
     with pytest.raises(FriendError):
         store.invitation(b, a, version, 1)
-    for _ in range(24):
+    assert store.search(a, "无") == {"people": [], "hasMore": False}
+    for _ in range(23):
         assert store.lookup(a, "无此人") is None
     with pytest.raises(FriendError) as caught:
-        store.lookup(a, "白云")
+        store.search(a, "白")
     assert caught.value.status == 429
 
 
@@ -223,6 +275,7 @@ def test_http_auth_and_room_invitations(tmp_path, monkeypatch):
         _, guest_token = issue_guest_session("游客")
         for h in ({}, entry, header(guest_token)):
             assert client.get("/api/friends", headers=h).status_code == 401
+            assert client.post("/api/friends/search", headers=h, json={"name": "p"}).status_code == 401
 
         def post(h, path, **data):
             return client.post("/api/friends/" + path, headers=h, json=data)
@@ -233,6 +286,11 @@ def test_http_auth_and_room_invitations(tmp_path, monkeypatch):
             return res.json()["people"]
 
         assert post(ha, "lookup", name="playerB").json()["person"]["id"] == b
+        res = post(ha, "search", name="LAY")
+        assert res.is_success and "no-store" in res.headers["cache-control"]
+        assert [p["id"] for p in res.json()["people"]] == [b]
+        assert post(ha, "search", name="x" * 13).status_code == 422
+        assert post(ha, "search", name=" ").status_code == 400
         assert post(ha, "relationship", action="request", peer=b).is_success
         request = contacts(hb)[0]
         assert post(
@@ -249,13 +307,42 @@ def test_http_auth_and_room_invitations(tmp_path, monkeypatch):
             post(ha, "send", peer=b, version=ver, invite=True, clientId=uuid4().hex).status_code
             == 409
         )
-        room, _, _ = arcade_realtime.rooms.create_room("avalon", "playerA", a)
-        assert post(ha, "send", peer=b, version=ver, invite=True, clientId=uuid4().hex).is_success
+        room, host, _ = arcade_realtime.rooms.create_room("gomoku", "playerA", a)
+        payload = dict(peer=b, version=ver, invite=True, clientId=uuid4().hex)
+        assert arcade_realtime._membership_summary(a)["canInviteFriends"]
+        assert post(ha, "send", **payload).is_success
         invite = {"peer": a, "version": ver, "seq": 1}
         assert post(hb, "invitation", **invite).json()["roomCode"] == room.code
         assert post(ha, "invitation", peer=b, version=ver, seq=1).status_code == 409
+        host.connected = False
+        assert not arcade_realtime._membership_summary(a)["canInviteFriends"]
+        assert post(ha, "send", **payload).status_code == 409
+        host.connected = True
+        old_lobby = room.lobby_id
+        room.lobby_id = uuid4().hex
+        assert post(hb, "invitation", **invite).status_code == 409
+        assert post(ha, "send", **payload).status_code == 409
+        payload["clientId"] = uuid4().hex
+        assert post(ha, "send", **payload, lobbyId=old_lobby).status_code == 409
+        assert post(ha, "send", **payload, lobbyId=room.lobby_id).is_success
+        arcade_realtime.rooms.join_room(room.code, "gomoku", "playerC", uuid4().hex)
+        assert not arcade_realtime._membership_summary(a)["canInviteFriends"]
+        assert post(ha, "send", **payload).status_code == 409
         room.phase = "started"
         assert post(hb, "invitation", **invite).status_code == 409
+
+
+def test_invitation_retry_keeps_original_expiry_and_rejects_a_different_target(group):
+    store, a, b, _ = group
+    version = connect(store, a, b)
+    args = (a, b, version, uuid4().hex, "邀请")
+    invite = dict(version=version, lobby="first", expiresAt=stamp(now_utc() + timedelta(minutes=5)))
+    first, created = store.send(*args, invite)
+    assert created
+    later = {**invite, "expiresAt": stamp(now_utc() + timedelta(minutes=6))}
+    assert store.send(*args, later) == (first, False)
+    with pytest.raises(FriendError):
+        store.send(*args, {**later, "lobby": "second"})
 
 
 def test_read_cursors_and_invitations_do_not_cross_friendship_versions(group):

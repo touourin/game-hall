@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, shallowRef } from 'vue'
+import { onScopeDispose, ref, shallowRef } from 'vue'
 
 export function useLatestAsyncResource<T>(
   initialValue: () => T,
@@ -7,40 +7,44 @@ export function useLatestAsyncResource<T>(
   const data = shallowRef<T>(initialValue())
   const loading = ref(false)
   const error = ref<string | null>(null)
-  let generation = 0
+  let active: AbortController | undefined
 
-  async function execute(loader: () => Promise<T>): Promise<T | null> {
-    const currentGeneration = ++generation
+  async function execute(loader: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+    active?.abort()
+    active = new AbortController()
+    const { signal } = active
     data.value = initialValue()
     loading.value = true
     error.value = null
 
     try {
-      const result = await loader()
-      if (currentGeneration !== generation) return null
+      const result = await loader(signal)
+      if (signal.aborted) return null
       data.value = result
       return result
     } catch (caught) {
-      if (currentGeneration !== generation) return null
+      if (signal.aborted) return null
       error.value = caught instanceof Error && caught.message.trim()
         ? caught.message
         : fallbackError
       return null
     } finally {
-      if (currentGeneration === generation) loading.value = false
+      if (!signal.aborted) {
+        active = undefined
+        loading.value = false
+      }
     }
   }
 
   function reset(): void {
-    generation += 1
+    active?.abort()
+    active = undefined
     data.value = initialValue()
     loading.value = false
     error.value = null
   }
 
-  onBeforeUnmount(() => {
-    generation += 1
-  })
+  onScopeDispose(() => active?.abort())
 
   return { data, loading, error, execute, reset }
 }

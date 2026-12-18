@@ -103,6 +103,20 @@ class AccountError(ValueError):
     pass
 
 
+def normalize_player_name(player_name: str) -> tuple[str, str]:
+    """Return the display name and the comparison key used by registration and search."""
+    normalized = " ".join(player_name.split())
+    if not 1 <= len(normalized) <= 12:
+        raise AccountError("游戏昵称需要 1–12 个字符")
+    return normalized, normalized.casefold()
+
+
+def resolve_avatar_url(preset: str, token: str | None = None) -> str:
+    if token:
+        return f"/api/avatars/{token}"
+    return f"/avatars/{resolve_avatar_preset(preset)}.webp"
+
+
 @dataclass(frozen=True)
 class Account:
     id: str
@@ -120,9 +134,7 @@ class Account:
 
     @property
     def avatar_url(self) -> str:
-        if self.avatar_token is not None:
-            return f"/api/avatars/{self.avatar_token}"
-        return f"/avatars/{self.avatar_preset}.webp"
+        return resolve_avatar_url(self.avatar_preset, self.avatar_token)
 
     @property
     def username_migration_required(self) -> bool:
@@ -266,7 +278,7 @@ class AccountStore:
             username,
             registration=True,
         )
-        normalized_name, name_key = self._normalize_player_name(player_name)
+        normalized_name, name_key = normalize_player_name(player_name)
         self._validate_password(password)
         normalized_email: str | None = None
         email_key: str | None = None
@@ -441,7 +453,7 @@ class AccountStore:
         return self._account_from_row(row) if row is not None else None
 
     def rename_player(self, account_id: str, player_name: str) -> Account:
-        normalized_name, name_key = self._normalize_player_name(player_name)
+        normalized_name, name_key = normalize_player_name(player_name)
         self.initialize()
         try:
             with self.engine.begin() as connection:
@@ -463,7 +475,7 @@ class AccountStore:
                 )
                 if row is None:
                     raise AccountError("账号不存在")
-                current_name_key = self._normalize_player_name(
+                current_name_key = normalize_player_name(
                     row["player_name"]
                 )[1]
                 if current_name_key == name_key:
@@ -1752,7 +1764,7 @@ class AccountStore:
                     "rank": index,
                     "accountId": row["id"],
                     "playerName": row["player_name"],
-                    "avatarUrl": self._avatar_url_from_row(row),
+                    "avatarUrl": resolve_avatar_url(row["avatar_preset"], row.get("avatar_token")),
                     "games": int(row["games"]),
                     "wins": 0,
                     "draws": 0,
@@ -1810,7 +1822,7 @@ class AccountStore:
                     "rank": index,
                     "accountId": row["id"],
                     "playerName": row["player_name"],
-                    "avatarUrl": self._avatar_url_from_row(row),
+                    "avatarUrl": resolve_avatar_url(row["avatar_preset"], row.get("avatar_token")),
                     "games": int(row["games"]),
                     "wins": 0,
                     "draws": 0,
@@ -1871,7 +1883,7 @@ class AccountStore:
                 "rank": index,
                 "accountId": row["id"],
                 "playerName": row["player_name"],
-                "avatarUrl": self._avatar_url_from_row(row),
+                "avatarUrl": resolve_avatar_url(row["avatar_preset"], row.get("avatar_token")),
                 "games": int(row["games"]),
                 "wins": int(row["wins"]),
                 "draws": int(row["draws"]),
@@ -2093,13 +2105,6 @@ class AccountStore:
         )
 
     @staticmethod
-    def _avatar_url_from_row(row: Mapping[str, Any]) -> str:
-        avatar_token = row.get("avatar_token")
-        if avatar_token:
-            return f"/api/avatars/{avatar_token}"
-        return f"/avatars/{resolve_avatar_preset(row['avatar_preset'])}.webp"
-
-    @staticmethod
     def _normalize_username(
         username: str,
         *,
@@ -2124,13 +2129,6 @@ class AccountStore:
     def _validate_registration_username(username: str) -> None:
         if not _is_valid_account_username(username):
             raise AccountError("账号名只能使用英文字母、数字及 . _ @ + -")
-
-    @staticmethod
-    def _normalize_player_name(player_name: str) -> tuple[str, str]:
-        normalized = " ".join(player_name.strip().split())
-        if not 1 <= len(normalized) <= 12:
-            raise AccountError("游戏昵称需要 1–12 个字符")
-        return normalized, normalized.casefold()
 
     @staticmethod
     def _normalize_email(email: str) -> tuple[str, str]:

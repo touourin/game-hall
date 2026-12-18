@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from .accounts import account_store
+from .arcade.admission import can_invite_friends
 from .arcade.realtime import arcade_realtime
 from .friends import FriendError, FriendStore, now_utc, stamp
 from .realtime import sio
@@ -61,6 +62,7 @@ class Send(Thread):
     clientId: str = Field(pattern=r"^[a-f0-9]{32}$")
     text: str = Field(default="", max_length=500)
     invite: StrictBool = False
+    lobbyId: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 def store() -> FriendStore:
@@ -87,12 +89,7 @@ def invite_target(sender, recipient):
         raise FriendError("邀请人已离开房间")
     room, player = seat
     engine = arcade_realtime.rooms.engine(room.game_key)
-    if (
-        room.phase != "lobby"
-        or player.left_room
-        or not player.connected
-        or engine.max_players <= len(room.players)
-    ):
+    if not can_invite_friends(room, player, engine.max_players):
         raise FriendError("房间已满、已开始或邀请人不在线")
     if any(p.account_id == recipient for p in room.players):
         raise FriendError("已经在同一个房间")
@@ -101,7 +98,7 @@ def invite_target(sender, recipient):
         "gameKey": room.game_key,
         "player": player.id,
         "round": room.round_number,
-        "lobby": getattr(room, "lobby_id", None),
+        "lobby": room.operation_id,
     }, engine.name
 
 
@@ -123,6 +120,10 @@ def install_friends(api: FastAPI, identity):
     @router.post("/lookup")
     def lookup(data: Lookup, actor: str = Depends(identity)):
         return {"person": store().lookup(actor, data.name)}
+
+    @router.post("/search")
+    def search(data: Lookup, actor: str = Depends(identity)):
+        return store().search(actor, data.name)
 
     @router.patch("/preferences")
     async def preferences(data: Preferences, actor: str = Depends(identity)):
@@ -169,6 +170,8 @@ def install_friends(api: FastAPI, identity):
             if data.text:
                 raise FriendError("邀请不能附带自定义消息", 400)
             target, name = invite_target(actor, data.peer)
+            if data.lobbyId is not None and data.lobbyId != target["lobby"]:
+                raise FriendError("房间已变化，请重新邀请")
             body = f"邀请你一起玩《{name}》"
             invitation = {
                 **target,

@@ -1,98 +1,65 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ChevronRight, Search, UserPlus, UsersRound } from '@lucide/vue'
-import { socket } from '../../socket'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useArcadeStore } from '../../stores/arcade'
 import type { ArcadeGameKey } from '../../types/arcade'
 import BaseModal from '../ui/BaseModal.vue'
 import AvatarImage from '../AvatarImage.vue'
 import FriendChat from './FriendChat.vue'
-import { friendClient, type Action, type Contact, type Person, type Preferences, type Snapshot } from './friends'
+import FriendDirectory from './FriendDirectory.vue'
+import type { Action, Contact, Person, Preferences } from './friends'
+import { useFriendSnapshot } from './useFriendSnapshot'
 
 const props = defineProps<{ access: string; token: string; panel: { visible: boolean; badge: number } }>()
 const emit = defineEmits<{ openRoom: [room: { gameKey: ArcadeGameKey; roomCode: string }] }>()
-const lifetime = new AbortController()
-const api = friendClient(props.access, props.token, lifetime.signal)
+const { api, data, offline, refresh, sync } = useFriendSnapshot(props.access, props.token, () => props.panel.visible)
 const arcade = useArcadeStore()
-const data = ref<Snapshot>()
-const tab = ref<'好友' | '申请' | '隐私'>('好友')
-const tabs = ['好友','申请','隐私'] as const
+const tabs = { friends: '好友', requests: '申请', privacy: '隐私' } as const
+const tab = ref<keyof typeof tabs>('friends')
+const actionMessages: Record<Action, string> = {
+  request: '已发送好友申请',
+  accept: '已成为好友',
+  cancel: '已撤回',
+  decline: '已拒绝',
+  block: '已加入黑名单',
+  unblock: '已移出黑名单',
+  remove: '已解除好友关系',
+}
 const privacy: Array<[keyof Preferences, string]> = [
-  ['allowRequests', '允许通过完整昵称添加我'],
+  ['allowRequests', '允许通过昵称搜索并添加我'],
   ['showOnline', '向好友显示在线状态'],
   ['allowInvites', '接收好友的房间邀请'],
 ]
 const busy = ref(false)
 const error = ref('')
-const offline = ref('')
 const tip = ref('')
-const name = ref('')
-const found = ref<Person | null>()
 const selected = ref('')
 const friends = computed(() => (data.value?.people ?? []).filter(p => p.state === 'friend')
-  .sort((a,b) => Number(!!b.unread) - Number(!!a.unread) || Number(!!b.online) - Number(!!a.online)))
-const requests = computed(() => (data.value?.people ?? []).filter(p => ['incoming','outgoing'].includes(p.state)))
+  .sort((a, b) => Number(!!b.unread) - Number(!!a.unread) || Number(!!b.online) - Number(!!a.online)))
+const requests = computed(() => (data.value?.people ?? []).filter(p => ['incoming', 'outgoing'].includes(p.state)))
 const pending = computed(() => requests.value.filter(p => p.state === 'incoming').length)
 const blocked = computed(() => (data.value?.people ?? []).filter(p => p.state === 'blocked'))
 const chat = computed(() => friends.value.find(p => p.version === selected.value))
-const inviting = computed(() => {
-  const seat = arcade.membership
-  return seat?.mode === 'player' && !seat.isSolo && seat.phase === 'lobby' && arcade.connected
-})
-const filter = computed(() => friends.value.filter(p => p.name.toLowerCase().includes(name.value.trim().toLowerCase())))
+const invitationLobby = computed(() =>
+  arcade.connected && arcade.membershipStatus === 'ready' && arcade.membership?.canInviteFriends
+    ? arcade.membership.gameId
+    : undefined,
+)
 const confirm = ref<{ person: Contact; action: 'remove' | 'block' }>()
-let refreshing = false, pendingRefresh = false
-let timer = 0, debounce = 0
-async function refresh() {
-  if (refreshing) { pendingRefresh = true; return }
-  refreshing = true
-  try {
-    do {
-      pendingRefresh = false
-      const result = await api<Snapshot>('')
-      if (lifetime.signal.aborted) return
-      data.value = result
-      props.panel.badge = pending.value + friends.value.reduce((sum, row) => sum + (row.unread ?? 0), 0)
-      if (selected.value && !chat.value) {
-        back()
-        tip.value = '好友关系已变更'
-      }
-      offline.value = ''
-    } while (pendingRefresh)
-  } catch (e) {
-    offline.value = (e as Error).message
-  } finally { refreshing = false }
-}
-function sync() {
-  if (document.hidden || debounce) return
-  debounce = window.setTimeout(() => { debounce = 0; void refresh() }, 120)
-}
-onMounted(() => {
-  socket.on('friends:changed', sync)
-  socket.on('connect', sync)
-  document.addEventListener('visibilitychange', sync)
-  // Recover lost socket notifications even when the panel stays closed.
-  let ticks = 0
-  timer = window.setInterval(() => {
-    if (++ticks % 4 === 0 || props.panel.visible || offline.value) sync()
-  }, 15000)
-  void refresh()
+watch(data, () => {
+  props.panel.badge = pending.value + friends.value.reduce((sum, row) => sum + (row.unread ?? 0), 0)
+  if (selected.value && !chat.value) {
+    back()
+    tip.value = '好友关系已变更'
+  }
 })
+
 onBeforeUnmount(() => {
-  lifetime.abort()
-  socket.off('friends:changed', sync)
-  socket.off('connect', sync)
-  document.removeEventListener('visibilitychange', sync)
-  window.clearTimeout(debounce)
-  window.clearInterval(timer)
   props.panel.visible = false
   props.panel.badge = 0
 })
 function back() {
   selected.value = ''
   confirm.value = undefined
-  name.value = ''
-  found.value = undefined
   tip.value = error.value = ''
 }
 function close() {
@@ -101,7 +68,7 @@ function close() {
 }
 watch(() => props.panel.visible, open => {
   if (open) {
-    tab.value = pending.value && !friends.value.some(p => p.unread) ? '申请' : '好友'
+    tab.value = pending.value && !friends.value.some(p => p.unread) ? 'requests' : 'friends'
     void refresh()
   }
 })
@@ -113,24 +80,15 @@ async function run(work: () => Promise<void>) {
   catch (e) { error.value = (e as Error).message; sync() }
   finally { busy.value = false }
 }
-function lookup() {
-  const query = name.value.trim()
-  if (!query) return
-  void run(async () => {
-    const result = await api<{ person: Person | null }>('/lookup', { name: query })
-    if (query === name.value.trim()) found.value = result.person
-  })
-}
 function change(person: Person, action: Action) {
   void run(async () => {
     const version = 'version' in person ? person.version : undefined
     await api('/relationship', { peer: person.id, version, action })
     back()
     await refresh()
-    if (action === 'accept') tab.value = '好友'
-    if (action === 'request') tab.value = '申请'
-    tip.value = ({ request: '已发送好友申请', accept: '已成为好友', cancel: '已撤回',
-      decline: '已拒绝', block: '已加入黑名单', unblock: '已移出黑名单', remove: '已解除好友关系' })[action]
+    if (action === 'accept') tab.value = 'friends'
+    if (action === 'request') tab.value = 'requests'
+    tip.value = actionMessages[action]
   })
 }
 function privacyChange(key: keyof Preferences) {
@@ -144,10 +102,6 @@ function prompt(person: Contact, action: 'remove' | 'block') {
   confirm.value = { person, action }
   void nextTick(() => document.querySelector<HTMLButtonElement>('.friend-confirm button')?.focus())
 }
-function resetSearch() {
-  found.value = undefined
-  error.value = tip.value = ''
-}
 </script>
 
 <template>
@@ -158,15 +112,9 @@ function resetSearch() {
       <template v-if="!chat">
         <header class="friend-title"><h2>好友</h2><small v-if="data">{{ friends.filter(f => f.online).length }} 人在线</small></header>
         <nav aria-label="好友分类">
-          <button v-for="item in tabs" :key="item" :aria-pressed="tab === item"
-            @click="tab = item; back()">{{ item }}<span v-if="item === '申请' && pending"> {{ pending }}</span></button>
+          <button v-for="(label, key) in tabs" :key="key" :aria-pressed="tab === key"
+            @click="tab = key; back()">{{ label }}<span v-if="key === 'requests' && pending"> {{ pending }}</span></button>
         </nav>
-        <form v-if="tab === '好友'" class="friend-search" @submit.prevent="lookup">
-          <Search :size="18" />
-          <input v-model="name" type="search" aria-label="游戏昵称" maxlength="12" autocomplete="off"
-            placeholder="输入完整游戏昵称添加好友" @input="resetSearch" />
-          <button :disabled="!name.trim() || busy">查找</button>
-        </form>
       </template>
       <div v-if="error || tip" class="friends-status" :class="{problem:error}" role="status">{{ error || tip }}</div>
       <div v-if="confirm" class="friend-confirm">
@@ -175,33 +123,14 @@ function resetSearch() {
         <button @click="confirm = undefined">取消</button>
         <button class="danger" :disabled="busy" @click="change(confirm.person, confirm.action)">确定{{ confirm.action === 'block' ? '拉黑' : '删除' }}</button>
       </div>
-      <FriendChat v-else-if="chat" :key="chat.version" :peer="chat" :request="api" :inviting="inviting"
+      <FriendChat v-else-if="chat" :key="chat.version" :peer="chat" :request="api" :invitation-lobby="invitationLobby"
         @back="back" @sync="sync" @manage="prompt(chat, $event)" @open-room="close(); emit('openRoom', $event)" />
       <div v-else-if="!data" class="friend-empty">{{ offline ? '好友列表暂时不可用' : '正在载入…' }}</div>
-      <section v-else class="friend-list">
-        <template v-if="tab === '好友'">
-          <div v-if="found === null" class="friends-status">未找到可添加的玩家，请核对游戏昵称</div>
-          <div v-else-if="found && found.state !== 'friend'" class="friend-row discovery">
-            <AvatarImage class="face" :src="found.avatarUrl" :name="found.name" />
-            <strong>{{ found.name }}</strong>
-            <button v-if="found.state === 'none'" class="pill" :disabled="busy" @click="change(found,'request')"><UserPlus :size="15" /> 加好友</button>
-            <button v-else @click="tab = found.state === 'blocked' ? '隐私' : '申请'; back()">
-              {{ found.state === 'blocked' ? '已拉黑' : found.state === 'outgoing' ? '已申请' : '待通过' }}
-            </button>
-          </div>
-          <button v-for="f in filter" :key="f.id" class="friend-row talk" @click="back(); selected = f.version">
-            <span class="face-wrap"><AvatarImage class="face" :src="f.avatarUrl" :name="f.name" /><i v-if="f.online" /></span>
-            <span class="label"><strong>{{ f.name }}</strong><small>{{ f.preview || (f.online ? '在线' : f.online === false ? '离线' : '发消息') }}</small></span>
-            <b v-if="f.unread">{{ f.unread > 99 ? '99+' : f.unread }}</b>
-            <ChevronRight :size="16" />
-          </button>
-          <div v-if="!filter.length && found === undefined" class="friend-empty">
-            <UsersRound :size="36" />
-            <strong>{{ name ? '查找新朋友' : '添加第一位好友' }}</strong>
-            <span>{{ name ? '输入完整游戏昵称，点击查找' : '成为好友后即可私聊、邀请好友一起玩' }}</span>
-          </div>
-        </template>
-        <template v-else-if="tab === '申请'">
+      <FriendDirectory v-else-if="tab === 'friends'" :request="api" :contacts="data.people" :friends="friends" :busy="busy"
+        @add="change($event, 'request')" @chat="back(); selected = $event" @requests="tab = 'requests'; back()"
+        @input="error = tip = ''" />
+      <section v-else :key="tab" class="friend-list">
+        <template v-if="tab === 'requests'">
           <div v-for="p in requests" :key="p.version" class="friend-row">
             <AvatarImage class="face" :src="p.avatarUrl" :name="p.name" />
             <span class="label"><strong>{{ p.name }}</strong><small>{{ p.state === 'incoming' ? '想加你为好友' : '等待对方通过' }}</small></span>
@@ -264,6 +193,10 @@ function resetSearch() {
 .friends-panel .friend-search:focus-within, .friends-panel .message-form:focus-within { outline: 2px solid var(--accent); }
 .friends-panel input, .friends-panel textarea { min-width: 0; flex: 1; min-height: 36px; border: none; margin: 0; padding: 7px 0; outline: 0; background: transparent; color: var(--text); font-size: 16px; line-height: 1.4; resize: none; }
 .friends-panel .friend-search button { color: var(--accent); }
+.friends-panel .friend-search input:focus-visible { outline: none; }
+.friends-panel .friend-search input::placeholder { color: var(--muted); }
+.friend-list .search-summary { margin: 0; padding: 5px 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.friend-list .discovery button { flex-shrink: 0; }
 .friend-list, .friend-history { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
 .friend-list .friend-row { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .friend-list .friend-row > strong, .friends-panel .label { min-width: 0; flex: 1; overflow-wrap: anywhere; }

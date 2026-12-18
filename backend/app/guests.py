@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .access import access_signing_secret
-from .accounts import AVATAR_PRESET_IDS, resolve_avatar_preset
+from .accounts import AVATAR_PRESET_IDS, resolve_avatar_preset, resolve_avatar_url
 
 
 GUEST_SESSION_LIFETIME = timedelta(days=7)
@@ -31,7 +31,7 @@ class GuestIdentity:
 
     @property
     def avatar_url(self) -> str:
-        return f"/avatars/{self.avatar_preset}.webp"
+        return resolve_avatar_url(self.avatar_preset)
 
     def as_dict(self) -> dict[str, str | bool | None]:
         return {

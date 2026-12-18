@@ -8,11 +8,13 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, case, func, insert, or_, select, update
 
-from .accounts import AccountStore
+from .accounts import AccountError, AccountStore, normalize_player_name, resolve_avatar_url
 from .database import direct_messages as messages
 from .database import friend_preferences as prefs
 from .database import friendships as links
 from .database import users
+
+SEARCH_LIMIT = 10
 
 
 class FriendError(ValueError):
@@ -31,10 +33,42 @@ def stamp(value):
 
 def profile(row):
     return {
-        "id": row["id"],
+        "id": row["peer"],
         "name": row["player_name"],
-        "avatarUrl": AccountStore._avatar_url_from_row(row),
+        "avatarUrl": resolve_avatar_url(row["avatar_preset"], row["avatar_token"]),
     }
+
+
+def nickname_key(name: str) -> str:
+    try:
+        return normalize_player_name(name)[1]
+    except AccountError as exc:
+        raise FriendError(str(exc), 400) from exc
+
+
+def player_directory(actor: str):
+    """Filter privacy and blocks in SQL before ranking or limiting results."""
+    link = or_(
+        and_(links.c.a == actor, links.c.b == users.c.id),
+        and_(links.c.b == actor, links.c.a == users.c.id),
+    )
+    return (
+        select(
+            users.c.id.label("peer"),
+            users.c.player_name,
+            users.c.avatar_token,
+            users.c.avatar_preset,
+            links.c.state,
+            links.c.requested_by,
+        )
+        .select_from(users.outerjoin(links, link).outerjoin(prefs, prefs.c.account_id == users.c.id))
+        .where(
+            users.c.id != actor,
+            links.c.a_blocked.is_not(True),
+            links.c.b_blocked.is_not(True),
+            or_(prefs.c.allow_requests.is_not(False), links.c.state.in_(("friend", "pending"))),
+        )
+    )
 
 
 def side(row, actor):
@@ -48,9 +82,13 @@ def relation(row, actor):
         return "blocked"
     if row["a_blocked"] or row["b_blocked"]:
         return "hidden"
+    return relationship_state(row, actor)
+
+
+def relationship_state(row, actor):
     if row["state"] == "pending":
         return "outgoing" if row["requested_by"] == actor else "incoming"
-    return row["state"]
+    return row["state"] or "none"
 
 
 def pair(actor, peer):
@@ -68,6 +106,13 @@ def options(row):
         "showOnline": row is None or row["show_online"],
         "allowInvites": row is None or row["allow_invites"],
     }
+
+
+def invitation_identity(invitation):
+    # A retry regenerates the deadline, but must refer to the same lobby and friendship.
+    if invitation is None:
+        return None
+    return {key: value for key, value in invitation.items() if key != "expiresAt"}
 
 
 def message_view(row, actor):
@@ -108,6 +153,10 @@ def charge(db, actor, action, maximum, seconds=60):
 class FriendStore:
     def __init__(self, store: AccountStore):
         self.engine = store.engine
+        # Match case-folded nicknames literally, even on accent-insensitive MySQL.
+        self.nickname_column = users.c.player_name_key
+        if self.engine.dialect.name == "mysql":
+            self.nickname_column = self.nickname_column.collate("utf8mb4_bin")
 
     @contextmanager
     def write(self, actor, peer=None):
@@ -127,38 +176,33 @@ class FriendStore:
             yield db
 
     def lookup(self, actor, name):
-        key = " ".join(name.strip().split()).casefold()
-        if not key or len(key) > 24:
-            raise FriendError("请输入完整游戏昵称", 400)
+        """Exact match for clients that expect a single person."""
+        stmt = player_directory(actor).where(self.nickname_column == nickname_key(name))
+        matches = self._directory_results(actor, stmt)
+        return matches[0] if matches else None
+
+    def search(self, actor, name):
+        key = nickname_key(name)
+        nickname = self.nickname_column
+        position = func.instr(nickname, key)
+        rank = case((nickname == key, 0), (position == 1, 1), else_=2)
+        # The client filters existing friends immediately from its own list.
+        stmt = (
+            player_directory(actor)
+            .where(position > 0, or_(links.c.state.is_(None), links.c.state != "friend"))
+            .order_by(rank, func.char_length(nickname), nickname, users.c.id)
+            .limit(SEARCH_LIMIT + 1)
+        )
+        people = self._directory_results(actor, stmt)
+        return {"people": people[:SEARCH_LIMIT], "hasMore": len(people) > SEARCH_LIMIT}
+
+    def _directory_results(self, actor, stmt):
         with self.write(actor) as db:
             charge(db, actor, "lookup", 24)
-            row = (
-                db.execute(
-                    select(
-                        users.c.id,
-                        users.c.player_name,
-                        users.c.avatar_token,
-                        users.c.avatar_preset,
-                        users.c.player_name_key,
-                    ).where(users.c.player_name_key == key)
-                )
-                .mappings()
-                .first()
-            )
-            if not row or row["player_name_key"] != key or row["id"] == actor:
-                return None
-            peer = row["id"]
-            link = db.execute(select(links).where(pair(actor, peer))).mappings().first()
-            state = relation(link, actor)
-            if state == "hidden":
-                return None
-            if (
-                state == "none"
-                and db.scalar(select(prefs.c.allow_requests).where(prefs.c.account_id == peer))
-                is False
-            ):
-                return None
-            return {**profile(row), "state": state}
+            return [
+                {**profile(row), "state": relationship_state(row, actor)}
+                for row in db.execute(stmt).mappings()
+            ]
 
     def preferences(self, actor, changes):
         with self.write(actor) as db:
@@ -205,9 +249,7 @@ class FriendStore:
             for row in db.execute(stmt).mappings():
                 state = relation(row, actor)
                 person = {
-                    "id": row["peer"],
-                    "name": row["player_name"],
-                    "avatarUrl": AccountStore._avatar_url_from_row(row),
+                    **profile(row),
                     "state": state,
                     "version": row["version"],
                     "updatedAt": stamp(row["updated_at"]),
@@ -390,7 +432,8 @@ class FriendStore:
                 .first()
             )
             if prior:
-                if prior["body"] != body or bool(prior["invitation"]) != bool(invitation):
+                same_target = invitation_identity(prior["invitation"]) == invitation_identity(invitation)
+                if prior["body"] != body or not same_target:
                     raise FriendError("这条消息已处理，请勿重复使用发送编号")
                 return message_view(prior, actor), False
             if invitation:

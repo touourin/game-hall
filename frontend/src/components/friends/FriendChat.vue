@@ -5,7 +5,7 @@ import type { ArcadeGameKey } from '../../types/arcade'
 import AvatarImage from '../AvatarImage.vue'
 import { messageId, type Contact, type Message, type Page, type RequestFriends } from './friends'
 
-const props = defineProps<{ peer: Contact; request: RequestFriends; inviting: boolean }>()
+const props = defineProps<{ peer: Contact; request: RequestFriends; invitationLobby?: string }>()
 const emit = defineEmits<{
   sync: []
   back: []
@@ -25,7 +25,7 @@ const now = ref(Date.now())
 const thread = { peer: props.peer.id, version: props.peer.version }
 const last = computed(() => items.value.at(-1)?.seq ?? 0)
 let active = true, queued = false, readThrough = 0, timer = 0
-let retry: { text: string; invite: boolean; clientId: string } | undefined
+let retry: { text: string; lobbyId?: string; clientId: string } | undefined
 
 function time(iso: string) {
   const d = new Date(iso)
@@ -62,18 +62,19 @@ async function load(older = false) {
   if (loading.value) { if (!older) queued = true; return }
   loading.value = true
   const el = timeline.value
-  const follow = !last.value || nearBottom()
-  const height = el?.scrollHeight ?? 0
   try {
     const cursor = older ? { before: items.value[0]?.seq } : last.value ? { after: last.value } : {}
     const page = await props.request<Page>('/history', { ...thread, ...cursor })
     if (!active) return
+    // The reader may have scrolled while the network request was pending.
+    const follow = !last.value || nearBottom()
+    const height = el?.scrollHeight ?? 0
     if (older || !last.value) earlier.value = page.more
     else if (page.more) queued = true
     items.value = older ? [...page.items, ...items.value] : [...items.value, ...page.items]
     await nextTick()
     if (older && el) el.scrollTop += el.scrollHeight - height
-    else if (follow || items.value.at(-1)?.mine) bottom()
+    else if (follow) bottom()
     else if (page.items.length) jump.value = true
   } catch (e) { handleError(e) }
   finally {
@@ -83,14 +84,15 @@ async function load(older = false) {
 }
 async function send(invite = false) {
   const text = invite ? '' : input.value.trim()
-  if (sending.value || (!invite && !text)) return
-  const payload = retry?.text === text && retry.invite === invite
-    ? retry : { text, invite, clientId: messageId() }
+  const lobbyId = invite ? props.invitationLobby : undefined
+  if (sending.value || (!text && !lobbyId)) return
+  const payload = retry?.text === text && retry.lobbyId === lobbyId
+    ? retry : { text, lobbyId, clientId: messageId() }
   retry = payload
   error.value = ''
   sending.value = true
   try {
-    await props.request<Message>('/send', { ...thread, ...payload })
+    await props.request<Message>('/send', { ...thread, invite, ...payload })
     if (!active) return
     retry = undefined
     if (!invite && text === input.value.trim()) input.value = ''
@@ -160,7 +162,7 @@ onBeforeUnmount(() => {
   </div>
   <button v-if="jump" class="older" @click="bottom">查看新消息 ↓</button>
   <div v-if="error" class="friends-status problem" role="alert">{{ error }} <button @click="error=''; load()">刷新</button></div>
-  <button v-if="inviting && peer.canInvite" class="send-invite" :disabled="sending" @click="send(true)">
+  <button v-if="invitationLobby && peer.canInvite" class="send-invite" :disabled="sending" @click="send(true)">
     <Gamepad2 :size="17" /> 邀请加入我的房间
   </button>
   <form class="message-form" @submit.prevent="send()">
