@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { gameCatalogItem } from '../gameCatalog'
 import MultiplayerMatchLauncher from './MultiplayerMatchLauncher.vue'
 
 const game = {
@@ -13,7 +14,7 @@ describe('MultiplayerMatchLauncher', () => {
     document.body.innerHTML = ''
   })
 
-  it('offers one-tap creation with a category scene and a compact rule summary', async () => {
+  it('offers one-tap creation with a dedicated scene and a compact rule summary', async () => {
     const wrapper = mount(MultiplayerMatchLauncher, {
       props: {
         game,
@@ -31,7 +32,7 @@ describe('MultiplayerMatchLauncher', () => {
     })
 
     expect(wrapper.get('h1').text()).toBe('中国象棋')
-    expect(wrapper.get('.match-banner').attributes('src')).toContain('board.webp')
+    expect(wrapper.get('.match-banner').attributes('src')).toContain('/launcher/lunar/xiangqi.webp')
     expect(wrapper.get('.match-meta').text()).toContain('棋类竞技')
     expect(wrapper.text()).toContain('随机先手')
     expect(wrapper.find('input').exists()).toBe(false)
@@ -61,14 +62,16 @@ describe('MultiplayerMatchLauncher', () => {
     expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 
-  it('keeps the exclusive Avalon scene separate and hides unsupported spectator controls', async () => {
+  it('changes the scene even within one category and hides unsupported spectator controls', async () => {
     const wrapper = mount(MultiplayerMatchLauncher, {
-      props: { game, gameKey: 'avalon', mode: 'create', modelValue: {}, rooms: [], roomCode: '' },
+      props: { game: gameCatalogItem('avalon')!, gameKey: 'avalon', mode: 'create', modelValue: {}, rooms: [], roomCode: '' },
     })
     expect(wrapper.get('.match-banner').attributes('src')).toContain('avalon.webp')
     expect(wrapper.findAll('.match-room-browser header button')).toHaveLength(1)
-    await wrapper.setProps({ gameKey: 'one_night_werewolf', watchCount: 1 })
-    expect(wrapper.get('.match-banner').attributes('src')).toContain('social.webp')
+    await wrapper.setProps({
+      game: gameCatalogItem('one_night_werewolf')!, gameKey: 'one_night_werewolf', watchCount: 1,
+    })
+    expect(wrapper.get('.match-banner').attributes('src')).toContain('/launcher/lunar/one_night_werewolf.webp')
     await wrapper.get('.match-room-browser header button:last-of-type').trigger('click')
     expect(wrapper.emitted('update:showWatch')).toEqual([[true]])
     expect(wrapper.find('.match-room-empty').exists()).toBe(false)

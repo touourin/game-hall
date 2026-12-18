@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { ChevronRight, Play, Settings2 } from '@lucide/vue'
 import { gameRegistration } from '../game-platform/registry'
-import { gameCover } from '../gameCover'
 import { gameRuleLabels } from '../gameRules'
 import type { GameCatalogItem } from '../types/arcade'
 import GameEntryHero from './GameEntryHero.vue'
@@ -19,7 +18,6 @@ const props = defineProps<{
 const emit = defineEmits<{ start: [] }>()
 const rules = defineModel<Record<string, unknown>>({ required: true })
 const draft = ref<Record<string, unknown> | null>(null)
-const artwork = computed(() => ({ src: gameCover(props.game.key) }))
 const presentation = computed(() => gameRegistration(props.game.key)?.presentation.solo)
 const challenge = computed(() => presentation.value?.content(rules.value))
 const highlights = computed(() => challenge.value?.features ?? gameRuleLabels(props.game.key, rules.value))
@@ -33,7 +31,7 @@ function saveRules() {
 
 <template>
   <section class="solo-launcher">
-    <GameEntryHero :game="game" :artwork="artwork" :description="challenge?.title ?? game.description" poster>
+    <GameEntryHero :game="game" :description="challenge?.title ?? game.description">
       <template #category>
         <span class="solo-protocol">
           <span v-if="presentation" data-testid="solo-challenge-icon" aria-hidden="true">
@@ -128,6 +126,14 @@ details[open] svg { transform: rotate(90deg); }
   .challenge-info { grid-template-columns: 1fr; gap: 8px; padding: 16px 0 0; }
   dd { font-size: 15px; }
   dt, .room-hint { font-size: 12px; }
+}
+@container (max-width: 480px) {
+  .highlights:has(> li:nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .highlights li { overflow-wrap: anywhere; }
+  .highlights li::before { flex-shrink: 0; }
 }
 @container (max-width: 380px) {
   .solo-start-button svg { display: none; }

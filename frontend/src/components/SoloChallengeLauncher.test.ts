@@ -26,13 +26,11 @@ describe('SoloChallengeLauncher', () => {
       expect(wrapper.text()).toContain(game.description)
       for (const label of gameRuleLabels(game.key, modelValue)) expect(wrapper.text()).toContain(label)
     }
-    const src = wrapper.find('.match-banner').attributes('src')
+    const scene = game.source === 'community' ? 'community' : game.key
+    expect(wrapper.get('.match-banner').attributes('src')).toContain(`/launcher/lunar/${scene}.webp`)
     applyTheme('pearl')
     await nextTick()
-    if (src?.includes('/editions/')) {
-      expect(src).toContain(`/editions/lunar/${game.key}.webp`)
-      expect(wrapper.get('.match-banner').attributes('src')).toContain(`/editions/console/${game.key}.webp`)
-    }
+    expect(wrapper.get('.match-banner').attributes('src')).toContain(`/launcher/console/${scene}.webp`)
     expect(wrapper.get('h1').text()).toBe(game.name)
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('start')).toHaveLength(1)

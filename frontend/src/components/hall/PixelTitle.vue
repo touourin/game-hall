@@ -4,6 +4,7 @@ import { ref, watchPostEffect } from 'vue'
 const props = defineProps<{ name: string }>()
 const canvas = ref<HTMLCanvasElement>()
 const painted = ref(false)
+const font = '800 32px "PingFang SC", "Microsoft YaHei", sans-serif'
 
 // Quantize the actual system glyphs on a small grid so the title also works
 // for Chinese names without shipping a full CJK bitmap font.
@@ -13,10 +14,24 @@ watchPostEffect(() => {
   const ctx = el.getContext('2d', { willReadFrequently: true })
   if (!ctx) return
   const name = props.name
-  el.width = name.length * 23 + 7
-  ctx.font = '900 23px "PingFang SC", "Microsoft YaHei", sans-serif'
-  ctx.strokeText(name, 2, 22)
-  ctx.fillText(name, 2, 22)
+  // Leave enough pixels between the strokes of dense characters such as 棋.
+  // The outline is added after quantization so it doesn't fill the counters.
+  ctx.font = font
+  ctx.letterSpacing = '3px'
+  const width = Math.ceil(ctx.measureText(name).width) + 5
+  // Keep a wrapping text fallback for plugin titles too long for a single line.
+  if (width > 10 * el.height) {
+    painted.value = false
+    return
+  }
+  if (el.width !== width) {
+    el.width = width
+    ctx.font = font
+    ctx.letterSpacing = '3px'
+  }
+  el.style.width = `${1.25 * width / el.height}em`
+  ctx.clearRect(0, 0, el.width, el.height)
+  ctx.fillText(name, 2, 31)
   const pixels = ctx.getImageData(0, 0, el.width, el.height).data
   ctx.clearRect(0, 0, el.width, el.height)
   const layers = [
@@ -39,15 +54,14 @@ watchPostEffect(() => {
 
 <template>
   <span :class="{ painted }">{{ name }}</span>
-  <canvas v-show="painted" ref="canvas" aria-hidden="true" height="31" />
+  <canvas v-show="painted" ref="canvas" aria-hidden="true" height="42" />
 </template>
 
 <style scoped>
 canvas {
   image-rendering: pixelated;
   display: block;
-  width: auto;
-  height: 1.25em;
+  height: auto;
   max-width: 100%;
 }
 .painted {

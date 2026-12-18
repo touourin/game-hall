@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import moon from './assets/game-hall/launcher/avalon.webp'
+import moon from './assets/game-hall/launcher/lunar/avalon.webp'
 import castle from './assets/game-hall/pixel-castle.webp'
 
 // Keep the material keys stable for canvas renderers and third-party games.
@@ -9,6 +9,7 @@ export const themes = {
   pearl: { id: 'console', label: '像素掌机', scheme: 'light', background: '#ececf3', cover: castle },
 } as const
 export type ThemeName = keyof typeof themes
+export const themeNames = Object.keys(themes) as ThemeName[]
 export const DEFAULT_THEME = 'graphite'
 const themeKey = 'game-hall:theme'
 const selected = ref<ThemeName>(DEFAULT_THEME)

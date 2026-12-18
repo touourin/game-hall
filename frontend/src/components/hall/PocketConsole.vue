@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Play } from '@lucide/vue'
-import { appearance } from '../../theme'
+import { featuredArtwork } from '../../roomArtwork'
 import { featuredGames, type FeaturedGameEvents } from './featuredGames'
 import PixelTitle from './PixelTitle.vue'
 
@@ -25,12 +25,7 @@ const featured = computed(() => featuredGames[props.index])
       </div>
       <div class="monitor">
         <div class="glass hall-hub-copy">
-          <img
-            :src="appearance.cover"
-            alt=""
-            :style="{ filter: 'hue-rotate(' + featured.hue + 'deg)' }"
-            fetchpriority="high"
-          />
+          <img v-bind="featuredArtwork(featured.game.key)" alt="" fetchpriority="high" />
           <span class="serial">{{ featured.title }}</span>
           <h1 aria-live="polite"><PixelTitle :name="featured.game.name" /></h1>
           <div class="desc">{{ featured.category }} / {{ featured.game.players }}</div>
@@ -181,7 +176,6 @@ const featured = computed(() => featuredGames[props.index])
   object-fit: cover;
   object-position: 68% center;
   z-index: -2;
-  image-rendering: pixelated;
   animation: reveal 0.25s steps(5);
 }
 .console-stage .glass:before {

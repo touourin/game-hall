@@ -1,3 +1,4 @@
+import { featuredArtwork } from './roomArtwork'
 import { applyTheme, currentScheme, currentTheme, initializeTheme } from './theme'
 
 describe('界面主题', () => {
@@ -31,6 +32,18 @@ describe('界面主题', () => {
       expect(localStorage.getItem('game-hall:arcade-session')).toBe('seat')
     },
   )
+
+  it('切换主题后按游戏保留像素色调或恢复分类画面', () => {
+    applyTheme('pearl')
+    expect(featuredArtwork('gomoku').style).toMatchObject({
+      imageRendering: 'pixelated', filter: 'hue-rotate(77deg)',
+    })
+    expect(featuredArtwork('gomoku').style).not.toEqual(featuredArtwork('avalon').style)
+    applyTheme('graphite')
+    expect(featuredArtwork('gomoku').style).toBeUndefined()
+    expect(featuredArtwork('gomoku').src).toContain('board.webp')
+    expect(featuredArtwork('avalon').src).toContain('avalon.webp')
+  })
 
   it('恢复像素掌机并同步浏览器配色，切回月蚀牌局时保留会话', () => {
     localStorage.setItem('game-hall:theme', 'pearl')

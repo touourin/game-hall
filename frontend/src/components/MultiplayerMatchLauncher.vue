@@ -8,9 +8,7 @@ import { gameRegistration } from '../game-platform/registry'
 import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
 import { categoryForGame } from '../navigation'
-import { roomArtwork } from '../roomArtwork'
 import { appearance } from '../theme'
-import { pixelHue } from './hall/featuredGames'
 import GameEntryHero from './GameEntryHero.vue'
 import GameEntryActions from './GameEntryActions.vue'
 import GameRuleDialog from './GameRuleDialog.vue'
@@ -58,10 +56,6 @@ const totalWaitingPlayers = computed(() => props.rooms.reduce(
   0,
 ))
 const category = computed(() => categoryForGame(props.gameKey))
-const banner = computed(() => ({
-  src: roomArtwork(props.gameKey),
-  style: { filter: appearance.value.id === 'console' ? `hue-rotate(${pixelHue(props.gameKey)}deg)` : undefined },
-}))
 
 const hint = computed(() => props.roomHint || (props.activeRoom
   ? props.returning ? '将恢复你在此房间的座位和进度。' : '你已有一个房间，可在上方返回或退出后开始其他对局。'
@@ -120,7 +114,7 @@ async function saveRules() {
 
 <template>
   <section class="multiplayer-match-launcher" :class="appearance.id">
-    <GameEntryHero :game="game" :artwork="banner" :description="tagline">
+    <GameEntryHero :game="game" :description="tagline">
       <template #category>{{ category?.name ?? '社区游戏' }}</template>
       <form class="adaptive-action-stack" @submit.prevent="emit('submit')">
         <template v-if="mode === 'create'">

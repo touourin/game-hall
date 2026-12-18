@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight, Swords } from '@lucide/vue'
-import { roomArtwork } from '../../roomArtwork'
+import { featuredArtwork } from '../../roomArtwork'
 import { featuredGames, type FeaturedGameEvents } from './featuredGames'
 
 const props = defineProps<{ index: number }>()
 defineEmits<FeaturedGameEvents>()
 const featured = computed(() => featuredGames[props.index])
-const covers = computed(() => featuredGames.map((edition) => roomArtwork(edition.game.key)))
+const covers = computed(() => featuredGames.map((edition) => featuredArtwork(edition.game.key)))
 const hand = computed(() => {
   const count = featuredGames.length
   const middle = Math.floor(count / 2)
@@ -21,7 +21,7 @@ const hand = computed(() => {
 <template>
   <div class="moon-stage">
     <div class="scene" aria-hidden="true">
-      <img :key="featured.key" :src="covers[index]" fetchpriority="high" alt="" />
+      <img :key="featured.key" v-bind="covers[index]" fetchpriority="high" alt="" />
     </div>
     <div class="stars" aria-hidden="true">
       <i
@@ -69,7 +69,7 @@ const hand = computed(() => {
         }"
         @click="$emit('pick', slot)"
       >
-        <img alt="" :src="covers[slot]" draggable="false" />
+        <img alt="" v-bind="covers[slot]" draggable="false" />
         <span aria-hidden="true" class="edges">✦<span>✦</span></span>
         <b>{{ edition.game.name }}</b>
         <i class="jewel" />

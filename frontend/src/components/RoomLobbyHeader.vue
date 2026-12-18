@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { Ellipsis } from '@lucide/vue'
+import type { RoomArtwork } from '../roomArtwork'
 
-defineProps<{ title: string; eyebrow: string; artwork: string }>()
+defineProps<{ title: string; eyebrow: string; artwork: RoomArtwork }>()
 const menu = ref<HTMLDetailsElement | null>(null)
 
 function dismiss(event: Event) {
@@ -28,7 +29,7 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="lobby-header">
-    <div class="lobby-art"><img :src="artwork" alt="" fetchpriority="high" /></div>
+    <div class="lobby-art"><img v-bind="artwork" alt="" fetchpriority="high" /></div>
     <div class="lobby-nav">
       <div class="room-page-navigation"><slot name="navigation" /></div>
       <span>{{ eyebrow }}</span>
@@ -73,6 +74,7 @@ onBeforeUnmount(() => {
 .lobby-identity, .lobby-nav { min-width: 0; color: #fff; }
 .lobby-identity { grid-area: identity; padding: 0 0 0 var(--lobby-inset); align-self: end; }
 .lobby-nav { grid-area: nav; padding: 14px var(--lobby-inset) 0; z-index: 3; }
+:root[data-theme="console"] .lobby-art img { image-rendering: pixelated; }
 :root[data-theme="console"] .lobby-art::after {
   background: linear-gradient(#1b194b66, #eeeff7e8 54%, #eeeff7 88%), linear-gradient(105deg, #14153799, transparent 78%);
   box-shadow: inset 0 -3px #bac0d6;
