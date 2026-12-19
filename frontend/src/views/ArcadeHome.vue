@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { History, Settings, Trophy } from '@lucide/vue'
 import type { AccountProfile } from '../account'
 import type { ArcadeGameKey, ArcadeRoomSwitch, GameCatalogItem } from '../types/arcade'
@@ -43,6 +43,23 @@ const gameKey = computed(() => props.game.key as ArcadeGameKey)
 const rules = ref<Record<string, unknown>>(defaultGameRules(gameKey.value))
 const isSolo = computed(() => isSoloGameKey(props.game.key))
 const registration = computed(() => gameRegistration(gameKey.value))
+const localPlay = computed(() => props.invitedRoom ? undefined : registration.value?.presentation.localPlay)
+const playingLocally = ref(false)
+let localTrigger: HTMLElement | null = null
+
+function startLocal() {
+  if (!localPlay.value) return
+  localTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  playingLocally.value = true
+}
+
+async function closeLocal() {
+  playingLocally.value = false
+  await nextTick()
+  localTrigger?.focus({ preventScroll: true })
+  localTrigger = null
+}
+
 const statsMode = computed(
   () => registration.value?.records?.modeFromRules?.(rules.value),
 )
@@ -62,7 +79,7 @@ const watchRooms = computed(() => gameRooms.value.filter(
   (room) => room.watchable && room.roomCode !== playerRoomCode.value,
 ))
 const showWatch = computed({
-  get: () => watchTab.value ?? watchRooms.value.some(room => room.roomCode === invitedCode),
+  get: () => canSpectate.value && (watchTab.value ?? watchRooms.value.some(room => room.roomCode === invitedCode)),
   set: (value: boolean) => { watchTab.value = value },
 })
 const joiningOwnRoom = computed(() => !isSolo.value && mode.value === 'join'
@@ -157,7 +174,7 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 </script>
 
 <template>
-  <main class="arcade-home page-container adaptive-layout-root" :class="`game-home-${game.key}`">
+  <main class="arcade-home page-container adaptive-layout-root" :class="`game-home-${game.key}`" :inert="playingLocally || undefined">
     <GameHomeHeader
       :back-label="backLabel"
       @back="$emit('back')"
@@ -191,7 +208,8 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
 
     <MultiplayerMatchLauncher
       v-if="!isSolo"
-      :initial-action="initialAction"
+      :initial-action="invitedRoom ? 'join' : initialAction"
+      :local-play="localPlay"
       v-model:show-watch="showWatch"
       :watch-count="canSpectate ? watchRooms.length : undefined"
       v-model="rules"
@@ -207,6 +225,7 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       :player-room-code="playerRoomCode"
       :has-room="!!arcade.activeRoomCode"
       :unavailable="unavailable"
+      @start-local="startLocal"
       @submit="requestEntry()"
     />
 
@@ -249,6 +268,13 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       @close="showLeaderboard = false"
     />
   </main>
+  <component
+    v-if="playingLocally && localPlay"
+    :is="localPlay.component"
+    :key="account.id"
+    :account-id="account.id"
+    @close="closeLocal"
+  />
 </template>
 
 <style scoped>

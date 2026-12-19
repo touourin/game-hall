@@ -1,0 +1,230 @@
+.planets{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:14px 0}
+.planet{background:radial-gradient(circle at 50% 16%,#28454e,#0b1927 56%,#112835);color:var(--ivory);border:1px solid #a2c7b651;border-radius:16px 8px;display:flex;flex-direction:column;align-items:start;text-align:left;padding:13px 16px 17px;gap:7px}
+.planet canvas{width:100%;height:auto;margin:auto}
+.planet:hover{border-color:var(--planet)}
+.planet b{color:var(--planet);font:700 22px var(--serif)}
+.planet strong{font-size:13px;color:#ffdc99}
+.planet span{font-weight:400;font-size:13px;line-height:1.7;color:#c4dcde;flex:1}
+.planet small{display:block;color:var(--planet);font-size:.96em;margin-top:5px;font-weight:600}
+.planet em{font-style:normal;text-align:center;border-radius:6px;background:var(--planet);color:#13252b;width:100%;padding:9px 3px;font-weight:bold;margin-top:8px}
+.planet:disabled{opacity:.82}.planet:disabled em{background:#253944;color:#f3d197}
+#mission{grid-column:span 2;font-size:12px!important;color:#aef1e2;line-height:1.45;text-align:left;display:grid;justify-items:start;gap:1px!important;padding:6px 10px!important}
+#mission strong{color:#ffda8a;font-size:13px}#mission small{font-size:11px}
+#mission kbd{margin-left:8px}
+#crewList{max-height:48vh;overflow:auto;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#637777 transparent;touch-action:pan-y;padding:3px}
+#crewList button{touch-action:pan-y}
+#netInfo{margin:9px 0;padding:9px 12px;background:#101f29;border-radius:8px;overflow-wrap:anywhere;line-height:1.7;color:#b1dfd9}
+#joinCode{width:150px;min-width:0;background:#10212c;border:1px solid #a9c6b1;border-radius:8px;padding:9px 10px;user-select:text;-webkit-user-select:text;text-transform:uppercase}
+#netInfo strong{color:var(--gold);font:700 20px monospace;letter-spacing:.12em;user-select:text}
+#netInfo a,#content a{color:var(--teal);user-select:text}
+#networkStatus{color:var(--gold);font-size:13px}
+#titleFoot{gap:15px}
+@media(max-width:670px){
+ .planets{grid-template-columns:1fr;gap:8px}.planet{display:grid;grid-template-columns:30% 1fr;align-items:center;padding:10px;gap:4px 7px}
+ .planet canvas{grid-row:span 4}.planet b{font-size:18px}.planet span{font-size:11px}.planet em{font-size:12px;padding:6px;margin:3px 0}
+ #mission small{display:none}#crewList{max-height:21vh}
+}
+@media(max-height:510px){#mission small{display:none}.planet canvas{max-height:82px;object-fit:contain}.planet b{font-size:17px}.planet span{font-size:11px}#crewList{max-height:32vh}}
+#probe{grid-column:span 2;color:#aef8e6;min-height:30px!important}
+#probe.current{color:#302a21}
+#mission small{max-width:100%}
+@media(max-width:670px),(max-height:510px){
+ #probe{grid-column:span 1;padding:2px!important}
+ #starter{grid-column:span 1;padding:2px!important}
+ #colonyNav #starter,#colonyNav #probe{font-size:10px}
+}
+
+/* The landing chart is the normal planning view. Zoom controls stay usable on touch screens. */
+#hud:not(.surveying) .geo,#hud.surveying #speed [data-op=v-center]{display:none}
+#speed .geo{color:var(--teal);width:38px}
+#speed [data-op=v-far],#speed [data-op=v-near]{font:600 17px Arial;width:29px}
+#speed [data-op=v-far]{margin-left:3px;border-left:1px solid #ceaf7655;border-radius:0}
+#legend{position:absolute;left:var(--edge);bottom:47px;display:flex;align-items:center;gap:12px;padding:9px 12px;font-size:12px;font-weight:600}
+#legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+#legend span:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--zone);box-shadow:inset 0 0 0 1px #f4ffff5c}
+#legend span:nth-child(-n+2):before{background:var(--ore);box-shadow:inset 0 0 0 1px #f4ffff80,inset 2px 2px 0 #ffffff45,inset -2px -2px 0 #170e2660;transform:rotate(36deg);border-radius:3px}
+@media(max-width:1430px){
+ #legend{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 9px;font-size:11px;padding:7px 9px}
+}
+@media(max-width:1350px) and (min-width:671px) and (min-height:511px){
+ #hud.surveying.planning #colonyNav{width:190px;gap:6px}
+ #hud.surveying.planning #colonyNav button{font-size:12px;min-height:30px;padding:5px 3px}
+ #hud.surveying.planning #probe,#hud.surveying.planning #starter{grid-column:span 1}
+ #hud.surveying.planning #mission small{font-size:10px}
+}
+@media(max-width:950px) and (min-width:671px){
+ #hud.surveying.planning #colonyNav{width:160px}
+ #hud.surveying.planning #mission small,#hud.surveying.planning #colonyNav kbd{display:none}
+ #legend{display:none}
+}
+@media(max-height:510px){#legend{display:none}}
+@media(max-width:670px) and (min-height:511px){
+ #speed{gap:1px}
+ .surveying #speed button{width:24px;font-size:10px}
+ #speed [data-op=v-far],#speed [data-op=v-near]{font-size:15px;width:22px}
+ #speed [data-op=overview]{width:28px}
+ #legend{display:flex;left:50%;transform:translateX(-50%);bottom:159px;padding:5px 8px;gap:10px;font-size:10px}
+ #legend span:before{width:8px;height:8px}
+ #notice:not([hidden])~#legend{display:none}
+}
+#meter{position:absolute;left:var(--edge);bottom:103px;width:220px;padding:10px 13px;border-color:#89b6ae}
+#meter header{display:flex;align-items:center;justify-content:space-between;height:auto;margin:0;padding:0;border:none;background:transparent}
+#meter strong{font-size:13px;color:#ffdc9c}
+#meter header button{color:#b9dcd6;font-size:21px;width:27px;height:23px;background:#07192475;border-radius:6px}
+#meterState{font-size:12px;line-height:1.6;color:#c3dfdb;margin:4px 0 0}
+#meterMix div{display:grid;grid-template-columns:45px 1fr 28px;align-items:center;gap:4px;font-size:12px;color:var(--gas);font-weight:700;margin-top:7px}
+#meterMix i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
+#meterMix b{display:block;height:100%;background:var(--gas);transition:width .12s;border-radius:inherit}
+#meterMix em{font-style:normal;text-align:right}
+#hint{max-width:calc(100vw - 12px);white-space:normal}
+@media(min-width:951px) and (max-width:1430px){#meter{bottom:115px}}
+@media(max-height:510px),(max-width:950px){
+ #meter{width:155px;padding:5px 7px;bottom:95px}
+ #meter strong,#meterState{font-size:10px}
+ #meterMix div{font-size:10px;grid-template-columns:35px 1fr 20px;margin-top:2px}
+}
+@media(max-width:670px) and (min-height:511px){
+ #meter{width:calc(100% - var(--edge)*2);bottom:157px}
+ #meterMix{display:flex;gap:9px}
+ #meterMix div{flex:1;grid-template-columns:30px 1fr 16px}
+ #meterState{position:absolute;top:5px;right:42px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #hud:has(#meter:not([hidden])) #legend{display:none}
+}
+
+/* The construction palette is narrow enough to leave the inlet in view. */
+#hud.surveying #colonyNav #probe,#plumbing{grid-column:span 1;padding:4px;color:#9bdfef}
+#hud.surveying #colonyNav #starter{grid-column:span 2}
+#waterTools{grid-column:span 2;display:grid;grid-template-columns:repeat(4,1fr);padding:5px;gap:3px;border-color:#699eab}
+#colonyNav #waterTools button{flex-direction:column;font-size:11px;gap:3px;white-space:nowrap;padding:5px 0;border-radius:5px}
+#waterTools canvas{width:26px;height:26px}
+#waterTools b{font:25px/26px Arial;color:#f7a78d}
+#waterTools .current b{color:#673627}
+#plumbingState{grid-column:span 4;font-size:11px;text-align:center;color:#adf1ff;padding:5px 0 2px;border-top:1px solid #99e1e331}
+#depthLine{display:grid;grid-template-columns:45px 1fr 28px;gap:4px;align-items:center;color:#85d8ff;font-size:12px;font-weight:bold;margin-top:7px}
+#depthLine i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
+#depthBar{display:block;height:100%;background:#47bdff;transition:width .12s;border-radius:inherit}
+#depthValue{text-align:right;font-style:normal}
+#pipeInfo{border-top:1px solid #a3d4df44;padding-top:6px;margin-top:7px;font-size:12px;color:#a4e4ff}
+#pumpControls{display:flex;gap:5px;margin-top:7px}
+#pumpControls button{background:#275159;border:1px solid #739595;border-radius:5px;padding:5px 7px;font-size:12px;min-width:30%}
+#pumpFuel{flex:1}
+@media(max-width:1050px),(max-height:650px){
+ #colonyNav #waterTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
+ #waterTools canvas{width:20px;height:20px}
+ #waterTools b{font:20px/20px Arial}
+ #waterTools{gap:1px;padding:3px}
+ #plumbingState{font-size:10px}
+ #waterTools:not([hidden])+#starter{display:none}
+ #depthLine{grid-template-columns:35px 1fr 21px;font-size:10px;margin-top:3px}
+ #pipeInfo,#pumpControls button{font-size:10px}
+}
+@media(max-height:510px){
+ #hud.surveying #colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
+ #meter{bottom:68px}
+ #pumpControls button{padding:3px}
+}
+@media(max-width:670px) and (min-height:511px){
+ #hud.surveying #colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
+ #depthLine{margin:3px 0}
+ #meter:has(#pumpControls:not([hidden])) #meterMix{display:none}
+ #meter:has(#pumpControls:not([hidden])) #pipeInfo{margin:0;padding-top:4px}
+ #hud:has(#meter:not([hidden])) #notice{bottom:268px}
+}
+
+#airworks{grid-column:span 1;color:#9bf7d5}
+#hud.surveying #colonyNav #starter{grid-column:span 1}
+#ductTools{grid-column:span 2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px;gap:3px;border-color:#87c9ab}
+#colonyNav #ductTools button{flex-direction:column;font-size:11px;gap:3px;white-space:nowrap;padding:5px 0;border-radius:5px;min-width:0}
+#ductTools canvas{width:24px;height:24px}
+#ductTools b{font:25px/24px Arial;color:#f7a78d}
+#ductTools .current b{color:#673627}
+#ductState{grid-column:span 5;font-size:11px;text-align:center;color:#a6ffe3;padding:5px 0 2px;border-top:1px solid #99e1e331}
+#gasControls{margin-top:6px}
+#gasRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
+#gasControls>div{display:flex;gap:3px;margin-top:5px}
+#gasControls button{border-radius:5px;background:#183f48;color:#f7edd1;min-height:28px;flex:1;font-size:11px;border:1px solid #98c4ad5c}
+#gasControls [data-op=v-gas-oxygen]{color:#8df1cd}
+#gasControls [data-op=v-gas-carbon]{color:#ffafc0}
+#gasControls [data-op=v-gas-methane]{color:#ffdc82}
+#gasControls button.current{color:#171c24}
+@media(max-width:1350px),(max-height:650px){
+ #colonyNav #ductTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
+ #ductTools canvas{width:20px;height:20px}
+ #ductTools b{font:20px/20px Arial}
+ #ductTools{gap:1px;padding:3px}
+ #ductState{font-size:10px}
+}
+@media(max-width:950px),(max-height:510px){
+ #colonyNav:has(#ductTools:not([hidden])) #mission,#colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
+ #gasControls>div{gap:2px}
+ #gasControls button,#gasRule{font-size:10px}
+ #meter:has(#gasControls:not([hidden])) #depthLine{display:none}
+}
+@media(max-height:510px){
+ #meter:has(#gasControls:not([hidden])) #meterMix{display:none}
+ #colonyNav:has(#ductTools:not([hidden])) #starter,#colonyNav:has(#waterTools:not([hidden])) #starter{display:none}
+}
+@media(max-width:950px),(max-height:510px) {
+ #ductTools{grid-template-columns:1fr 1fr 1.25fr 1.25fr 1fr;gap:0;padding:2px}
+ #colonyNav #ductTools button{font-size:9px!important}
+}
+#hud.surveying #colonyNav:has(#starter[hidden]) #airworks{grid-column:span 2}
+#meter:has(#gasControls:not([hidden])) #pipeInfo{font-size:11px}
+
+/* Electrical tools and the pinned circuit inspector. */
+#electricity{color:#ffdd86}
+#electricity.fault{box-shadow:0 0 0 2px #ff8165,0 2px 10px #47121a8c}
+#hud.surveying #colonyNav:has(#starter[hidden]) #airworks{grid-column:span 1}
+#hud.surveying #colonyNav #starter{grid-column:span 2}
+#colonyNav:has(:is(#powerTools,#ductTools,#waterTools):not([hidden])) #starter{display:none}
+#powerTools{grid-column:span 2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;gap:4px;border-color:#dfaf64}
+#colonyNav #powerTools button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;padding:4px 0;font-size:11px;gap:2px;white-space:nowrap;border-radius:6px}
+#powerTools canvas{width:25px;height:25px}
+#powerTools b{font:25px/25px Arial;color:#ff977a}
+#powerTools .current b{color:#603024}
+#powerTools button small{font:600 10px system-ui}
+#colonyNav #powerTools #powerState{grid-column:span 4;font-size:11px;min-height:0!important;text-align:center;color:#ffad8b;padding:5px 0 1px;border-top:1px solid #ffcf7a45}
+#colonyNav #powerTools #powerState:disabled{color:#ffde8a;opacity:1;background:none;cursor:default}
+#meter:has(#powerMeter:not([hidden])){border-color:#e9b967;width:225px}
+#meter.electro #meterMix,#meter.electro #depthLine,#meter.electro #meterState{display:none}
+#powerMeter{margin:6px 0 0;padding-top:7px;border-top:1px solid #f8c57a50;font-size:12px;color:#d2e6de;font-variant-numeric:tabular-nums}
+#powerMeter .circuitHeading,#powerMeter .powerData{display:flex;justify-content:space-between;gap:4px;align-items:center}
+#powerMeter .powerData{margin:7px 0 4px}
+#powerMeter b{font-size:12px;color:#ffedc9}
+#powerMeter #powerStatus{color:#88f0bf}
+#powerMeter.fault #powerStatus,#powerMeter.fault #demandValue{color:#ff9879}
+#powerMeter .powerTrack{height:6px;border-radius:3px;background:#091c23;overflow:hidden}
+#powerMeter .powerTrack i{height:100%;display:block;background:#ffce62;border-radius:3px;transition:width .14s}
+#powerMeter.fault #demandBar{background:#ff8466}
+#powerMeter #storeBar{background:#76eabe}
+#powerMeter small{font-size:11px;display:block;margin-top:5px}
+#powerNote{color:#ffcb93}
+.powerButtons{display:flex;gap:6px;justify-content:stretch}
+.powerButtons button{flex:1;background:#2a5152;color:#f3efda;border:1px solid #739595;border-radius:6px;font-size:12px;font-weight:600;padding:6px 1px;margin-top:7px;white-space:nowrap}
+#powerReset{background:#ffd17a;color:#34220f;border-color:#f7df91}
+#powerReset:disabled{opacity:.45}
+@media(max-width:1350px),(max-height:690px){
+ #colonyNav #powerTools button{min-height:0!important;padding:2px 0!important;font-size:10px!important}
+ #powerTools{gap:2px;padding:4px}
+ #powerTools canvas{width:21px;height:21px}
+ #powerState{font-size:10px}
+ #meter:has(#powerMeter:not([hidden])){width:190px;padding:7px 9px}
+ #powerMeter,#powerMeter b,.powerButtons button{font-size:11px}
+}
+@media(max-width:950px),(max-height:660px){
+ #colonyNav:has(#powerTools:not([hidden])) #mission{display:none}
+ #colonyNav #powerTools #powerState,#powerTools button small{font-size:9px!important}
+ #meter:has(#powerMeter:not([hidden])){width:165px;padding:6px 7px;max-height:calc(100vh - 180px);overflow-y:auto}
+ #powerMeter,#powerMeter b,#powerMeter small,.powerButtons button{font-size:10px}
+ #powerMeter{margin:3px 0 0;padding-top:4px}
+ #powerMeter .powerData{margin:4px 0 2px}
+ .powerButtons button{padding:4px 2px}
+}
+@media(max-height:510px){
+ #colonyNav:has(#powerTools:not([hidden])){top:85px;gap:3px;max-height:calc(100vh - 153px);overflow:auto}
+ #colonyNav:has(#powerTools:not([hidden])) #mode,#colonyNav:has(#powerTools:not([hidden])) [data-op=crew]{display:none}
+ #powerTools canvas{width:16px;height:16px}
+ #powerMeter .powerTrack{height:4px}
+ #meter:has(#powerMeter:not([hidden])){max-height:calc(100vh - 146px)}
+}
+#powerMeter.isolated :is(.powerTrack,.powerData){display:none}

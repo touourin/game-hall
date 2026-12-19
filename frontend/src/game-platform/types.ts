@@ -63,6 +63,14 @@ export interface BuiltinGamePresentation {
   launcher?: BuiltinGameLauncherPresentation
   roomShell?: BuiltinGameRoomShellPresentation
   solo?: BuiltinGameSoloPresentation
+  localPlay?: BuiltinGameLocalPlay
+}
+
+/** An optional local session alongside the ordinary multiplayer room flow. */
+export interface BuiltinGameLocalPlay {
+  component: Component
+  label: string
+  createLabel: string
 }
 
 export interface BuiltinGameLauncherPresentation {
@@ -83,6 +91,7 @@ export interface BuiltinGameRoomShellPresentation {
   statsMode?: (snapshot: ArcadeSnapshot) => string | undefined
   waitingMessage?: (snapshot: ArcadeSnapshot) => string | null
   handlesResult?: boolean
+  casualNotice?: string
   activeExitDescription?: string
   abandonLabel?: string
   finishedLabel?: string

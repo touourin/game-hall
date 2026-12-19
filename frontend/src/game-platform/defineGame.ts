@@ -21,6 +21,9 @@ export function defineBuiltinGame<Key extends BuiltinArcadeGameKey>(
       solo: definition.presentation.solo
         ? Object.freeze({ ...definition.presentation.solo })
         : undefined,
+      localPlay: definition.presentation.localPlay
+        ? Object.freeze({ ...definition.presentation.localPlay })
+        : undefined,
     }),
     rules: Object.freeze({
       ...definition.rules,

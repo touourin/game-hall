@@ -1,0 +1,315 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import gzip
+import json
+import shutil
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock
+
+import pytest
+
+from backend.app.arcade.admission import can_invite_friends, visible_in_lobby
+from backend.app.arcade.models import ArcadeRoom
+from backend.app.arcade.realtime import ArcadeRealtime
+from backend.app.arcade.rooms import (
+    DISCONNECT_FORFEIT_GRACE,
+    ArcadeRoomError,
+    ArcadeRoomManager,
+)
+from backend.app.arcade.views import build_room_view
+from backend.app.games.base import GameRuleError
+from backend.app.games.deepwild import DEEPWILD_GAME, DeepwildEngine
+from backend.app.games.deepwild import engine as deepwild
+from backend.app.games.registry import game_registration
+
+
+def expedition(*, guest: bool = False, **options):
+    engine = DeepwildEngine()
+    manager = ArcadeRoomManager({engine.key: engine})
+    room, host, _ = manager.create_room(engine.key, "甲", "a", options)
+    _, partner, token = manager.join_room(
+        room.code, engine.key, "乙", "b", is_guest=guest
+    )
+    manager.start(room, host.id)
+    assert room.players == [host, partner]
+    assert [p.seat for p in room.players] == [0, 1]
+    return engine, manager, room, token
+
+
+def submit(manager, room, seat, kind, **params):
+    manager.act(room, room.players[seat].id, "command", {"type": kind, **params})
+
+
+def packet(room: ArcadeRoom):
+    return json.loads(gzip.decompress(base64.b64decode(room.state.packet)))
+
+
+def reply(**changes):
+    return {
+        "packet": "checkpoint", "picks": [0, 1], "speed": 1,
+        "errors": ["", ""], "panel": "", "dead": False, "won": False,
+        **changes,
+    }
+
+
+def test_official_two_player_casual_room_and_guest_options():
+    assert game_registration("deepwild") is DEEPWILD_GAME
+    assert DEEPWILD_GAME.catalog.order == 96
+    assert DEEPWILD_GAME.catalog.players == "1–2 人"
+    assert DEEPWILD_GAME.source == "official"
+    engine = DEEPWILD_GAME.create_engine()
+    assert engine.name == "深境纪元"
+    assert engine.min_players == engine.max_players == 2
+    assert engine.realtime_tick_rate == engine.realtime_snapshot_rate == 10
+    manager = ArcadeRoomManager({engine.key: engine})
+    room, host, _ = manager.create_room("deepwild", "新手", "a", is_guest=True)
+    assert room.options == {
+        "allowSpectators": False, "allowGuests": True, "planet": "moss", "hard": False,
+        "listed": True,
+    }
+    assert visible_in_lobby(room)
+    with pytest.raises(ArcadeRoomError):
+        manager.start(room, host.id)
+    manager.join_room(room.code, "deepwild", "旅人", "b", is_guest=True)
+    with pytest.raises(ArcadeRoomError):
+        manager.join_room(room.code, "deepwild", "路人", "c")
+    manager.start(room, host.id)
+    assert room.phase == "playing" and not room.stats_eligible
+    assert room.state.seed % 3 == 0 and not room.state.hard
+    assert not room.state.packet and room.state.tick == 0
+    assert not room.options["allowSpectators"]
+    for options in ({"planet": 0}, {"planet": "water"}, {"hard": 1}, {"hard": "false"}, {"listed": 0}):
+        with pytest.raises(GameRuleError):
+            engine.room_options(options)
+
+
+def test_private_expedition_allows_friends_and_codes_but_stays_out_of_the_lobby():
+    engine = DeepwildEngine()
+    manager = ArcadeRoomManager({engine.key: engine})
+    room, host, _ = manager.create_room("deepwild", "队长", "a", {"listed": False})
+    assert not visible_in_lobby(room)
+    assert can_invite_friends(room, host, engine.max_players)
+    manager.join_room(room.code, "deepwild", "同伴", "b", is_guest=True)
+    assert len(room.players) == 2 and not visible_in_lobby(room)
+
+
+@pytest.mark.parametrize("planet,index", [("moss", 0), ("rust", 1), ("frost", 2)])
+def test_round_options_control_the_seed_and_not_the_seating(planet, index):
+    engine, _, room, _ = expedition(planet=planet, hard=True, allowSpectators=True)
+    assert room.state.seed % 3 == index
+    assert room.state.hard and not room.stats_eligible
+    assert not room.options["allowSpectators"]
+    for player in room.players:
+        game = build_room_view(room, player, engine)["game"]
+        assert game == engine.realtime_frame(room, player)
+        assert game == {
+            "roomCode": room.code, "tick": 0, "revision": room.revision,
+            "seed": room.state.seed, "hard": True, "picks": [None, None],
+            "packet": "", "seat": player.seat, "online": [True, True],
+            "error": "", "speed": 1,
+        }
+
+
+def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits():
+    _, manager, room, _ = expedition()
+    first, second = room.players
+    with pytest.raises(GameRuleError):
+        manager.act(room, first.id, "resign", {})
+    for invalid in [
+        {}, {"type": []}, {"type": "pick", "look": True}, {"type": "pick", "look": 6},
+        {"type": "speed", "value": 3}, {"type": "eat", "planet": False},
+        {"type": "eat", "inventory": {"food": 99}},
+        {"type": "option", "key": "auto", "value": 1},
+        {"type": "priority", "id": 0, "key": "build", "value": -1},
+        {"type": "power", "x": 12, "y": 114, "key": "reset"},
+        {"type": "gasmode", "x": 3, "y": 5, "value": "smoke"},
+        {"type": "assign", "key": "dig", "from": {"x": 2, "y": 3}, "to": {"x": 224, "y": 3}},
+        {"type": "assign", "key": "wire", "from": {"x": 2, "y": []}, "to": {"x": 5, "y": 3}},
+        {"type": "drop", "key": "build", "plan": "unknown", "x": 1, "y": 3},
+    ]:
+        with pytest.raises(GameRuleError):
+            manager.act(room, first.id, "command", invalid)
+    assert not room.state.actions
+    valid = {"type": "assign", "key": "heavywire", "from": {"x": 107, "y": 39},
+             "to": {"x": 118, "y": 39}, "planet": 0}
+    manager.act(room, first.id, "command", valid)
+    valid["from"]["x"] = -1
+    assert room.state.actions[0][1]["from"]["x"] == 107
+    for _ in range(deepwild.MAX_PENDING_PER_SEAT - 1):
+        submit(manager, room, 0, "pick", look=3)
+    with pytest.raises(GameRuleError, match="频繁"):
+        submit(manager, room, 0, "pick", look=3)
+    submit(manager, room, 1, "pick", look=0)
+    assert room.state.actions[-1] == [second.seat, {"type": "pick", "look": 0}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required for simulation")
+async def test_worker_pick_conflict_view_isolation_shared_orders_pause_and_reconnect():
+    engine, manager, room, token = expedition(planet="rust", guest=True)
+    first, second = room.players
+    try:
+        assert not await engine.tick(room)
+        submit(manager, room, 0, "pick", look=0)
+        submit(manager, room, 1, "pick", look=0)
+        assert await engine.tick(room)
+        assert room.state.tick == 1
+        assert packet(room)["picks"] == [0, None]
+        assert not engine.view(room, first)["error"]
+        assert "同伴" in engine.realtime_frame(room, second)["error"]
+        assert not await engine.tick(room)
+        submit(manager, room, 1, "pick", look=5)
+        submit(manager, room, 0, "speed", value=0)
+        assert await engine.tick(room)
+        assert not await engine.tick(room)
+        start = packet(room)["s"]
+        assert start["w"]["planet"] == 1
+        assert [p["look"] for p in start["colony"]["crew"]] == [0, 5]
+        assert not engine.view(room, second)["error"]
+        assert room.state.tick == 2 and room.state.speed == 0
+        submit(manager, room, 0, "priority", id=0, key="build", value=5)
+        submit(manager, room, 1, "assign", key="dig", planet=1,
+               **{"from": {"x": 121, "y": 38}, "to": {"x": 122, "y": 39}})
+        assert await engine.tick(room)
+        paused = packet(room)["s"]
+        assert paused["elapsed"] == start["elapsed"]
+        assert len(paused["colony"]["orders"]) == 4
+        assert paused["colony"]["crew"][0]["priorities"]["build"] == 5
+        assert engine.view(room, first)["packet"] == engine.view(room, second)["packet"]
+
+        # Lose both the transport and the worker cache. A returning player
+        # must see the same world and the same seat before the clock moves.
+        submit(manager, room, 0, "speed", value=2)
+        second.connected = False
+        manager.update_presence(room)
+        assert not await engine.tick(room)
+        assert engine.view(room, first)["online"] == [True, False]
+        assert room.state.tick == 3 and packet(room)["s"] == paused
+        await engine.close()
+        restored, player = manager.resume(room.code, token, second.account_id)
+        assert restored is room and player is second
+        assert await engine.tick(room)
+        assert room.state.tick == 4
+        resumed = packet(room)["s"]
+        assert resumed["elapsed"] == pytest.approx(start["elapsed"] + 0.2)
+        assert resumed["seed"] == start["seed"]
+        assert resumed["colony"]["crew"][0]["priorities"]["build"] == 5
+        assert not room.state.actions
+    finally:
+        await engine.close()
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+def test_abandon_or_expired_seat_ends_cooperation_without_a_winner(timeout):
+    engine, manager, room, _ = expedition()
+    first, second = room.players
+    submit(manager, room, 0, "pick", look=1)
+    if timeout:
+        now = datetime.now(timezone.utc)
+        second.connected = False
+        manager.update_presence(room, now=now)
+        manager.maintain(now=now + DISCONNECT_FORFEIT_GRACE)
+    else:
+        manager.abandon(room, second.id)
+        assert second.left_room
+        assert manager.active_room_for_account(second.account_id) is None
+    assert room.phase == "finished"
+    assert not room.winner_player_ids and not room.stats_eligible
+    assert not second.disconnect_forfeited
+    assert "合作探险已结束" in room.win_reason
+    assert not engine.player_result(room, first)[2]
+    assert not room.state.actions
+
+
+async def test_recoverable_death_and_victory_can_continue_but_hardcore_death_ends(monkeypatch):
+    simulate = AsyncMock(side_effect=[
+        reply(panel="death"), reply(), reply(panel="victory", won=True),
+        reply(won=True), reply(panel="death", dead=True),
+    ])
+    monkeypatch.setattr(deepwild, "simulate", simulate)
+    engine, manager, room, _ = expedition()
+    submit(manager, room, 0, "pick", look=0)
+    assert await engine.tick(room)
+    assert room.phase == "playing" and not await engine.tick(room)
+    submit(manager, room, 1, "recover")
+    assert await engine.tick(room)
+    assert await engine.tick(room)
+    assert room.phase == "playing" and room.state.won
+    assert not await engine.tick(room)
+    submit(manager, room, 1, "continue")
+    assert await engine.tick(room)
+    assert room.phase == "playing" and not room.state.panel
+    engine, manager, room, _ = expedition(hard=True)
+    submit(manager, room, 1, "pick", look=1)
+    assert await engine.tick(room)
+    assert room.phase == "finished" and not room.winner_player_ids
+    assert not await engine.tick(room)
+
+
+async def test_failure_retries_preserve_checkpoint_and_eventually_release_room(monkeypatch):
+    simulate = AsyncMock(side_effect=[
+        reply(), TimeoutError(), reply(packet="new"), {}, {}, {},
+    ])
+    monkeypatch.setattr(deepwild, "simulate", simulate)
+    engine, manager, room, _ = expedition()
+    submit(manager, room, 0, "pick", look=0)
+    await engine.tick(room)
+    submit(manager, room, 1, "speed", value=1)
+    await engine.tick(room)
+    assert room.state.tick == 1 and room.state.packet == "checkpoint"
+    assert len(room.state.actions) == 1 and room.phase == "playing"
+    await engine.tick(room)
+    assert simulate.await_args_list[1] == simulate.await_args_list[2]
+    assert room.state.tick == 2 and not room.state.actions
+    for _ in range(deepwild.MAX_FAILURES):
+        await engine.tick(room)
+    assert room.phase == "finished"
+    assert room.state.tick == 2 and room.state.packet == "new"
+    assert not room.winner_player_ids
+
+
+async def test_disconnect_during_a_step_discards_only_the_uncommitted_reply(monkeypatch):
+    engine, manager, room, token = expedition()
+    submit(manager, room, 0, "pick", look=0)
+
+    async def interrupted(*args):
+        room.players[1].connected = False
+        return reply(packet="discarded", picks=[0, None])
+
+    monkeypatch.setattr(deepwild, "simulate", interrupted)
+    assert not await engine.tick(room)
+    assert room.state.tick == 0 and not room.state.packet
+    assert room.state.picks == [None, None]
+    manager.resume(room.code, token, "b")
+    simulate = AsyncMock(return_value=reply(picks=[0, None]))
+    monkeypatch.setattr(deepwild, "simulate", simulate)
+    assert await engine.tick(room)
+    simulate.assert_awaited_once_with(
+        room.operation_id, 0, room.state.seed, False, "", [[0, {"type": "pick", "look": 0}]]
+    )
+    assert room.state.tick == 1 and not room.state.actions
+
+
+async def test_arcade_loop_awaits_one_simulation_step_before_publishing(monkeypatch):
+    transport = ArcadeRealtime()
+    rooms = transport.rooms
+    room, first, _ = rooms.create_room("deepwild", "甲", "a")
+    rooms.join_room(room.code, "deepwild", "乙", "b")
+    rooms.start(room, first.id)
+    submit(rooms, room, 0, "pick", look=1)
+    simulate = AsyncMock(return_value=reply())
+    monkeypatch.setattr(deepwild, "simulate", simulate)
+    revision = room.revision
+
+    async def frame(current):
+        assert current is room
+        assert current.state.tick == 1
+        assert current.revision == revision + 1
+        transport.closing = True
+
+    monkeypatch.setattr(transport, "broadcast_realtime_frame", frame)
+    await asyncio.wait_for(transport._run_realtime_game(room), timeout=2)
+    simulate.assert_awaited_once_with(
+        room.operation_id, 0, room.state.seed, False, "", [[0, {"type": "pick", "look": 1}]]
+    )

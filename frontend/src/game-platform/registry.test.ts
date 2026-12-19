@@ -1,11 +1,13 @@
 import { gameRegistration, BUILTIN_GAME_REGISTRATIONS } from './registry'
-import { GAME_CATALOG } from '../gameCatalog'
+import { GAME_CATALOG, gameCatalogItem, isSoloGameKey } from '../gameCatalog'
+import type { BuiltinArcadeGameKey } from '../types/arcade'
 
 describe('built-in game registry', () => {
   it('owns the complete board-game integration metadata', () => {
     const definition = gameRegistration('chess')
 
-    expect(BUILTIN_GAME_REGISTRATIONS).toHaveLength(19)
+    expect(BUILTIN_GAME_REGISTRATIONS).toHaveLength(20)
+    expectTypeOf<typeof BUILTIN_GAME_REGISTRATIONS[number]['key']>().toEqualTypeOf<BuiltinArcadeGameKey>()
     expect(definition?.catalog).toMatchObject({
       order: 50,
       name: '国际象棋',
@@ -91,6 +93,7 @@ describe('built-in game registry', () => {
       'doudizhu',
       'monopoly',
       'pixel_push',
+      'deepwild',
     ] as const
     const shared = {
       undo: false,
@@ -112,6 +115,11 @@ describe('built-in game registry', () => {
     expect(gameRegistration('pixel_push')?.capabilities).toEqual({
       ...shared,
       firstPlayer: false,
+    })
+    expect(gameRegistration('deepwild')?.capabilities).toEqual({
+      ...shared,
+      firstPlayer: false,
+      spectators: false,
     })
     expect(gameRegistration('poker')?.capabilities).toEqual({
       ...shared,
@@ -192,7 +200,7 @@ describe('built-in game registry', () => {
       (definition) => definition.catalog.players.max > 1,
     )
 
-    expect(multiplayerDefinitions).toHaveLength(12)
+    expect(multiplayerDefinitions).toHaveLength(13)
     for (const definition of multiplayerDefinitions) {
       expect(definition.presentation.launcher).toMatchObject({
         kicker: expect.any(String),
@@ -202,6 +210,22 @@ describe('built-in game registry', () => {
         glow: expect.stringMatching(/^#[0-9a-f]{6}$/i),
       })
     }
+  })
+
+  it('offers local Deepwild play alongside its two-seat room', () => {
+    const definition = gameRegistration('deepwild')!
+    expect(definition.catalog).toMatchObject({ order: 96, players: { min: 2, max: 2 } })
+    expect(gameCatalogItem('deepwild')).toMatchObject({
+      name: '深境纪元', source: 'official', players: '1–2 人', category: '多人派对',
+    })
+    expect(isSoloGameKey('deepwild')).toBe(false)
+    expect(definition.presentation).toMatchObject({
+      roomLayout: 'immersive',
+      localPlay: { label: '单人探险', createLabel: '双人建房', component: expect.any(Object) },
+    })
+    expect(definition.rules.defaults).toEqual({
+      allowGuests: true, allowSpectators: false, planet: 'moss', hard: false, listed: true,
+    })
   })
 
   it('lets game modules extend the shared room shell without central branches', () => {

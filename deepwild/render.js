@@ -1,0 +1,420 @@
+const feedback=$('feedback'),labels=feedback.getContext('2d'),view=$('view'),ctx=view.getContext('2d',{alpha:false}),{rect,gradient,noise,sky,drawTree,surface,ellipse,brush}=Landscape,
+ shade=surface(2,2),mask=shade.getContext('2d'),veil=surface(224,114),veilCtx=veil.getContext('2d');
+let cw=0,ch=0,cam={x:0,y:0},visible=new Set(),mapMode=false,redrawMap=true,realT=0,artScale=1;
+const round=Math.round,px=x=>x*16-cam.x,py=y=>y*16-cam.y;
+function resize(){
+ let W=innerWidth,H=innerHeight;
+ let crisp=Math.min(2,devicePixelRatio||1);
+ feedback.width=round(W*crisp);feedback.height=round(H*crisp);
+ labels.setTransform(crisp,0,0,crisp,0,0);
+ // Keep the camera in world units and paint directly at the device resolution.
+ let size=Math.max(1.45,Math.min(4.5,Math.max(Math.min(W/435,H/237),H/385,W/715)))*zoom;
+ if(s?.w?.landing&&Colony.planning){
+  const cell=H>W*1.18?W/42:Math.min(W/54,Math.max(H/32,W/64));
+  size=cell/16*zoom/.93
+ }
+ cw=W/size;ch=H/size;artScale=size;
+ view.width=feedback.width;view.height=feedback.height;
+ ctx.setTransform(view.width/cw,0,0,view.height/ch,0,0);
+ ctx.imageSmoothingEnabled=true;ctx.lineJoin='round';ctx.lineCap='round';
+ shade.width=Math.ceil(cw*.53);shade.height=Math.ceil(ch*.53);
+ mask.setTransform(shade.width/cw,0,0,shade.height/ch,0,0);
+ if(s){if(!Colony.planning)resetView();reveal()}
+}
+function resetView(){
+ cam.x=round(s.p.x*16-cw*.5);cam.y=round(s.p.y*16-ch*(dep()<3?.56:.51));
+ redrawMap=true;visible.clear()
+}
+function aimTile(){
+ let x=floor((cam.x+pointer.x*cw/innerWidth)/16),y=floor((cam.y+pointer.y*ch/innerHeight)/16);
+ if(!Colony.planning&&plans[chosen]&&!Power.cable(chosen)&&!['ladder','torch','wall','pipe','outlet','duct',...Ducts.kinds].includes(chosen)&&block(x,y)&&!block(x,y-1))y--;
+ return {x,y}
+}
+function glow(c,x,y,r,rgb,a=.72){
+ let g=c.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,'rgba('+rgb+','+a+')');g.addColorStop(.52,'rgba('+rgb+','+a*.34+')');g.addColorStop(1,'rgba('+rgb+',0)');
+ rect(c,g,x-r,y-r,r*2,r*2)
+}
+function atmosphere(i,u,v,t){
+ const {o2,co2,ch4}=Gas.read(w,i),sum=o2+co2+ch4;
+ const strong=ColonyUI.probing||mapMode;
+ const kind=Gas.kind(w,i),type=Gas.types[kind];
+ if(kind==='thin')rect(ctx,strong?'#836bc1c4':'#836bc177',u,v,16.1,16.1);
+ else{
+  // Show gas mixtures between the nominal colors, with warmer hues for methane.
+  let r=round((21*o2+212*co2+245*ch4)/sum),g=round((201*o2+66*co2+152*ch4)/sum),b=round((165*o2+102*co2+31*ch4)/sum);
+  rect(ctx,'rgba('+r+','+g+','+b+','+(strong?.73:kind==='air'?.33:.63)+')',u,v,16.18,16.18)
+ }
+ if(kind==='thin'||(kind==='air'&&!strong))return;
+ const h=noise(i,51),phase=(h+t*.33)%1;
+ if(h>.54)return;
+ // Small moving flecks distinguish the buoyant and settling layers at a glance.
+ const a=u+2+noise(i,22)*12+Math.sin(6*phase+h),b=v+2+12*(kind==='carbon'?phase:1-phase);
+ ctx.save();ctx.globalAlpha=Math.sin(Math.PI*phase)*.77;
+ ellipse(ctx,a,b,kind==='air'?.5:1.18,.45,type.color);
+ if(strong&&kind!=='air'){
+  const dir=kind==='methane'?1:-1;
+  ctx.beginPath();ctx.moveTo(a-1.4,b+1.7*dir);ctx.lineTo(a,b);ctx.lineTo(a+1.4,b+1.7*dir);
+  ctx.strokeStyle=type.color;ctx.lineWidth=.55;ctx.stroke()
+ }
+ ctx.restore()
+}
+// The pipe layer is behind the furniture. Each moving glint follows the
+// actual transfer, so a dry line or a disconnected branch stays still.
+function pipework(gas=false){
+ const lines=gas?w.ducts:w.pipes;
+ if(!w.landing||!lines)return;
+ const ports=new Set(s.buildings.filter(gas?Ducts.port:Plumbing.port).map(o=>o.y*w.w+o.x));
+ const W=w.w,phase=(s.elapsed*2.4)%1;
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ for(let key in lines){
+  const i=+key,x=px(i%W+.5),y=py(floor(i/W)+.5),flow=lines[key];
+  const tint=gas?Ducts.color(w.ductFlow?.[i]||0):'#1dadd9';
+  if(x<-20||y<-20||x>cw+20||y>ch+20||!s.seen[i])continue;
+  ctx.save();ctx.translate(x,y);
+  const line=new Path2D(),arms=[];
+  for(let d of [1,-1,W,-W]){
+   if(!(i+d in lines)&&!ports.has(i+d))continue;
+   const dx=Math.abs(d)===1?d:0,dy=dx?0:d/W;
+   const n=ports.has(i+d)?gas?9:14:8.25;
+   line.moveTo(0,0);line.lineTo(dx*n,dy*n);
+   arms.push([dx,dy])
+  }
+  if(!arms.length){line.moveTo(-5,0);line.lineTo(5,0)}
+  brush(ctx,line,null,'#132234',6);
+  brush(ctx,line,null,gas?'#9aba9f':'#c2915a',4.35);
+  brush(ctx,line,null,flow?tint:gas?'#23534b':'#345668',3.1);
+  if(arms.length!==2||arms[0][0]+arms[1][0]!==0||arms[0][1]+arms[1][1]!==0){
+   ellipse(ctx,0,0,3.23,3.23,'#dba86c',0,'#312133',.72);
+   ellipse(ctx,0,0,1.97,1.97,flow?tint:'#47627b',0,'#574232',.48)
+  }else{
+   ctx.save();if(arms[0][1])ctx.rotate(Math.PI/2);
+   brush(ctx,'M-1.3 -2.6L1.3 -2.6L1.3 2.6L-1.3 2.6Z','#cf9654','#473035',.55);
+   brush(ctx,'M-.8 -1.7L.8 -1.7',null,'#ffe5a3',.73);ctx.restore()
+  }
+  if(flow){
+   ctx.rotate(Math.atan2(Math.abs(flow)===1?0:flow,Math.abs(flow)===1?flow:0));
+   ctx.translate(phase*9-4.5,0);
+   brush(ctx,'M-2.1 -1.5L.4 0L-2.1 1.5',null,gas?'#134337':'#16466f',1.9);
+   brush(ctx,'M-2.1 -1.5L.4 0L-2.1 1.5',null,'#c4fcff',1.13)
+  }
+  ctx.restore()
+ }
+ ctx.restore()
+}
+function stream(c,x,y,n,t){
+ const u=x+8,swirl=.48*Math.sin(t*4+(y+cam.y)*.28);
+ const drop=(t*3.4+noise(round(x+cam.x),round(y+cam.y)))%1;
+ const width=2+Math.min(6,n*1.3);
+ c.save();c.translate(u,y);
+ c.beginPath();c.moveTo(0,-1);c.quadraticCurveTo(swirl*2,9,0,17);
+ c.strokeStyle='#329adbd9';c.lineWidth=width+1;c.stroke();
+ c.strokeStyle='#adfaffbf';c.lineWidth=width*.54;c.stroke();
+ ellipse(c,swirl-width*.32,drop*14+1,width*.18,1.8,'#e6ffffcc');
+ c.restore()
+}
+function water(c,x,y,n,t,top,depth,falling){
+ if(falling)return stream(c,x,y,n,t);
+ const v=y+16-n*2;
+ const survey=w.landing&&Colony.planning;
+ if(survey&&ColonyUI.plumbing){c.save();c.globalAlpha=.76}
+ const fill=survey?gradient(c,v-depth*16,72,['#52d4ffeb','#238ce1e6','#1a64c4dc','#114d9eda','#183b83db']):gradient(c,v,n*2,['#2799b189','#105b8ea1']);
+ rect(c,fill,x,v,16.23,n*2+.24);
+ if(survey&&ColonyUI.plumbing)c.restore();
+ if(survey&&n>=6){
+  const phase=noise(round(x+cam.x),round(y+cam.y));
+  const rise=(phase+t*.16)%1;
+  if(phase<.56)ellipse(c,x+phase*24+1.5*Math.sin(t+phase*16),y+15-rise*11,.45,.53,'#bceaff92');
+  if(top)ellipse(c,x+7+Math.sin(t*1.7+phase*7)*2,v+1.6,2.7,.27,'#cdefff92')
+ }
+ if(top){
+  const wave=1.25*Math.cos((x+cam.x)*.29-t*4);
+  let l=new Path2D();l.moveTo(x,v);l.quadraticCurveTo(x+4,v-wave,x+8,v);l.quadraticCurveTo(x+12,v+wave,x+16.14,v);
+  brush(c,l,null,'#43c6cbb2',1.72);
+  brush(c,l,null,'#b8f9ed',.51);
+  ellipse(c,x+7+wave*3,v+.32,2.67,.39,'#faf7dd')
+ }
+ if(n>3){
+  const phase=(t*.57+noise(round(x+cam.x),round(y+cam.y)))%1;
+  ellipse(c,x+5+Math.sin(t+x)*2,y+16-n*1.9*phase,.47,.59,'#71ebf443',.12,'#99edf37e',.17)
+ }
+}
+function flit(t,x,y,width,height,count){
+ for(let j=0;j<count;j++){
+  const a=noise(j,247)*6.28,u=x+width*noise(j,3)+12*Math.sin(a+t*.36),v=y+height*noise(j,32)+6*Math.sin(a+t*.75);
+  let strength=Math.sin(a+t*1.29);
+  if(strength>.14){
+   ellipse(ctx,u,v,.45+.35*strength,.39+.31*strength,'#fff5ac',.29);
+   if(j%3===0)glow(ctx,u,v,5.5,'255,209,80',.38*strength)
+  }
+ }
+}
+function cover(t){
+ Landscape.menu(ctx,cw,ch,t);
+ SpaceArt.planet(ctx,2,cw*.58,ch*.16,Math.min(ch*.10,cw*.09),t);
+ flit(t,0,ch*.4,cw,ch*.65,67);
+}
+function station(u,v){
+ ctx.save();ctx.translate(u-23,v);
+ brush(ctx,'M-4 0L-1 -3L-.7 -32Q0 -34 2 -32L1.4 -2L5 .8Z','#935531','#31212b',.7);
+ brush(ctx,'M-.6 -30Q3 -39 10 -31Q8 -28 7 -31',null,'#2d1b22',.8);
+ brush(ctx,'M2 -27L6 -30L10 -27L9 -19Q6 -17 3 -19Z','#d8a456','#281a28',.7);
+ brush(ctx,'M3 -26L9 -26L8 -20L4 -20Z','#b4fff4','#263a37',.58);
+ glow(ctx,6,-23,17,'83,255,223',.67);
+ ctx.restore()
+}
+function haze(left,top,right,bottom,night,depth,light,ax,ay){
+ const chart=w.landing&&Colony.planning;
+ mask.clearRect(0,0,cw,ch);mask.globalCompositeOperation='source-over';
+ const fog=mask.createLinearGradient(0,py(22),0,py(36));
+ fog.addColorStop(0,'rgba(10,13,42,'+(night*.47)+')');fog.addColorStop(1,chart?'#080f2126':'#080f21d2');
+ rect(mask,fog,0,0,cw,ch);
+ mask.globalCompositeOperation='destination-out';
+ let r=night>.45||depth>4?168:265;
+ glow(mask,ax,ay-12,r+(s.skills.scout?32:0),'0,0,0',1);
+ glow(mask,ax,ay-12,107,'0,0,0',.97);
+ for(let [u,v,rr] of light)glow(mask,u,v,rr,'0,0,0',.95);
+ mask.globalCompositeOperation='source-over';
+ // Smoothly interpolate the explored edge across the logical cells, preserving the atlas data.
+ veilCtx.clearRect(left,top,right-left,bottom-top);
+ for(let y=top;y<bottom;y++){
+  let a=left,previous=0;
+  for(let x=left;x<=right;x++){
+   let i=y*w.w+x;
+   let style=x===right||visible.has(i)||!w.landing&&y<w.surface[x]?0:!s.seen[i]?1:2;
+   if(style!==previous){
+    if(previous)rect(veilCtx,previous===1?'#091622':chart?'#1219301e':'#12193066',a,y,x-a,1);
+    a=x;previous=style
+   }
+  }
+ }
+ mask.drawImage(veil,left,top,right-left,bottom-top,px(left),py(top),16*(right-left),16*(bottom-top));
+ ctx.drawImage(shade,0,0,cw,ch);
+}
+function render(t,dt){
+ let p=s.p,night=nightAt(),d=dep(),fr=1-Math.exp(-dt*10);
+ if(Colony.planning)ColonyUI.camera(dt);else{cam.x+=((p.x*16-cw*.5)-cam.x)*fr;cam.y+=((p.y*16-ch*(d<3?.56:.51))-cam.y)*fr;}
+ let x0=Math.max(0,floor(cam.x/16)-1),y0=Math.max(0,floor(cam.y/16)-1),
+ x1=Math.min(w.w,Math.ceil((cam.x+cw)/16)+1),y1=Math.min(w.h,Math.ceil((cam.y+ch)/16)+1);
+ let base=py(24);
+ if(y0<32)sky(ctx,cw,ch,base,cam.x,t,night,clamp(1-Math.abs(phase()-.505)*11,0,1));
+ else rect(ctx,'#101c28',0,0,cw,ch);
+ Landscape.cavern(ctx,cw,ch,cam.x,cam.y,x0,x1);
+ if(w.landing){
+  rect(ctx,['#12877827','#d5543847','#5045c64a'][w.planet],0,0,cw,ch);
+  for(let dx=104;dx<121;dx+=4)glow(ctx,px(dx),py(36),75,['37,194,162','253,88,42','122,113,251'][w.planet],.33)
+ }
+ Landscape.ground(ctx,x0,y0,x1,y1,cam,view.width/cw);
+ Habitat.paint(ctx,px,py,t,Colony.planning);
+ let light=[],waterCells=[];
+ for(let x=x0;x<x1;x++){
+  let depth=0;
+  while(depth<5&&w.water[(y0-depth-1)*w.w+x])depth++;
+  for(let y=y0;y<y1;y++){
+   let u=px(x),v=py(y),i=y*w.w+x,id=w.tiles[i];
+   if(w.landing&&(Colony.planning||mapMode)&&s.seen[i]&&!id&&y>=w.surface[x]&&w.water[i]<6)atmosphere(i,u,v,t);
+   else if(!id&&y>=w.surface[x]&&mapMode&&Geology.freshAir(w,x,y))rect(ctx,'#3cf1d252',u,v,16.2,16.2);
+   if(s.chip?.i===i&&id){
+    ctx.save();ctx.translate(u,v);
+    const crack='M-1 1L4 5L3 7L9 8L8 11L14 16M8 8L10 4L12 5L14 1M3 7L.5 10';
+    brush(ctx,crack,null,'#ffcf8754',1.55);brush(ctx,crack,null,'#201823',.74);ctx.restore()
+   }
+   if(w.water[i]){
+    let falling=w.landing&&!w.tiles[i+w.w]&&w.water[i+w.w]<8&&w.water[i]<7;
+    waterCells.push([u,v,w.water[i],!depth,depth,falling]);
+    depth=falling?0:depth+1
+   }else depth=0
+  }
+ }
+ Orbit.base(t,light);
+ if(!ColonyUI.plumbing)pipework();
+ if(!ColonyUI.ducting)pipework(true);
+ if(!ColonyUI.electrical())drawWires(ctx,x0,x1,y0,y1);
+ for(let pass=0;pass<2;pass++)for(let o of pass?s.buildings:w.props){
+  let {x,y,kind:k}=o;
+  if(x<x0-5||x>x1+5||y<y0-1||y>y1+11)continue;
+  let u=px(x+.5),v=py(y+1),stage=o.ready>s.elapsed||o.active===false?0:1;
+  if(k==='tree'){
+   if(stage&&o.alien){
+    ctx.save();ctx.translate(u,v);ctx.scale(1.8,1.95);SpaceArt.plant(ctx,w.planet,0,0,t,x%3);ctx.restore();light.push([u,v-14,72,'88,255,204'])
+   }else if(stage)drawTree(ctx,u,v,Math.floor(noise(x,150)*20),.81+noise(x,18)*.29);
+   else Landscape.stump(ctx,u,v)
+  }else{
+   if(k==='mushroom'&&!stage)continue;
+   ColonyUI.prop(ctx,k,u,v,t,k==='farm'?o.age/95:stage);
+   if(k==='camp'&&o.station)station(u,v);
+   if(k==='farm'&&o.age>=95||o.fuel===0&&!o.active&&!Power.electrical(o)&&(!['pump','gaspump'].includes(k)||!w.landing||o.state==='power')){
+    ctx.save();ctx.translate(u,v-24+Math.sin(t*4));ctx.scale(.72,.72);
+    InkIcons.icon(ctx,k==='farm'?'food':'coal',0,0);ctx.restore()
+   }
+   if(['camp','torch','fire','beacon','lamp'].includes(k)&&stage)light.push([u,v-15,k==='camp'?125:94,'255,174,73']);
+   if(['mushroom','relic','crystal'].includes(k))light.push([u,v-11,k==='relic'?68:36,'77,252,227'])
+  }
+ }
+ ColonyUI.actors(t,light);
+ let ax=px(p.x),ay=py(p.y);
+ for(let m of s.mobs){
+  let x=px(m.x),y=py(m.y);
+  if(m.warning>0)glow(ctx,x,y-8,28,'255,65,28',.88);
+  InkActors.actor(ctx,m.kind,x,y,t,m.dir,1,+!!m.warning);
+  let h=m.kind==='golem'?38:26;
+  let hp=new Path2D();hp.roundRect(x-11,y-h,22,2.9,1.4);
+  brush(ctx,hp,'#2c161f','#2c161f',.55);
+  hp=new Path2D();hp.roundRect(x-10.8,y-h+.22,21.6*m.hp/m.max,2.44,1.1);brush(ctx,hp,m.warning>0?'#ffe377':'#f05e55');
+  if(m.warning>0){
+   ellipse(ctx,x,y-h-4,1.15,1.15,'#ffe772',0,'#4c241b');
+   ellipse(ctx,x,y-h-8.8,1.2,3.1,'#ffe772',0,'#4c241b')
+  }
+ }
+ if(p.climb&&!p.ground){
+  ctx.save();ctx.translate(ax-11*p.f,ay-7);ctx.scale(.59,.59);InkActors.actor(ctx,'pet',0,0,t,p.f);ctx.restore()
+ }else InkActors.actor(ctx,'pet',px(s.fox.x),py(s.fox.y),t,p.f,p.dx?1:0,0);
+ if(p.ifr>0&&Math.sin(t*38)>0)ctx.globalAlpha=.58;
+ InkActors.actor(ctx,'hero',ax,ay,t,p.f,p.dx?1:0,p.anim?1-p.anim/.24:0,p.sword>0||chosen==='sword'?'sword':'pick',p.climb&&!p.ground?p.y:null);ctx.globalAlpha=1;
+ if(p.sword>0){
+  ctx.save();ctx.translate(ax,ay-12);ctx.scale(p.f,1);ctx.rotate(.6-p.sword*4);
+  brush(ctx,'M4 -21C27 -20 34 2 16 19C28 -4 20 -15 4 -21','#ffe6abbe','#fff6db9b',.4);ctx.restore()
+ }
+ for(let [u,v,n,top,depth,falling] of waterCells)water(ctx,u,v,n,t,top,depth,falling);
+ if(ColonyUI.plumbing)pipework();
+ if(ColonyUI.ducting)pipework(true);
+ if(ColonyUI.electrical())drawWires(ctx,x0,x1,y0,y1);
+ for(let q of motes){
+  if(q.to){
+   let hit=new Path2D();hit.moveTo(px(q.x),py(q.y));hit.lineTo(px(q.to.x),py(q.to.y)-8);brush(ctx,hit,null,q.col,1)
+  }else ellipse(ctx,px(q.x),py(q.y),1.03,.66,q.col,t*3+q.u,'#39272a',.21)
+ }
+ haze(x0,y0,x1,y1,night,d,light,ax,ay);
+ for(let [u,v,rr,col] of light)if(visible.has(floor((v+cam.y)/16)*w.w+floor((u+cam.x)/16)))glow(ctx,u,v,rr*.58,col,.22);
+ if(d>4||night>.4)glow(ctx,ax,ay-13,49,'255,199,102',.15);
+ if(d<5)flit(t,-12,base-78,cw+12,81,52);
+ if(d>13)flit(t,ax-90,ay-56,180,102,15);
+ if(x0===0)rect(ctx,'#0a1021',0,0,Math.max(0,px(0)),ch);
+ if(cam.y<0)rect(ctx,'#091622',0,0,cw,1-cam.y);
+ if(x1===w.w)rect(ctx,'#0a1021',px(w.w),0,cw,ch);
+ if(y1===w.h)rect(ctx,'#0a1021',0,py(w.h),cw,ch);
+ Orbit.decorate(t);if(Colony.planning)ColonyUI.overlay(t);else cursorHint(t);drawText()
+}
+function drawText(){
+ let g=guideTarget(),p=s.p;
+ labels.clearRect(0,0,innerWidth,innerHeight);labels.save();labels.textAlign='center';
+ labels.font='bold 14px "PingFang SC",sans-serif';labels.lineJoin='round';labels.lineWidth=4;labels.strokeStyle='#101928';
+ function label(x,y,text,color){labels.strokeText(text,x,y);labels.fillStyle=color;labels.fillText(text,x,y)}
+ Orbit.labels();ColonyUI.labels(label);
+ let j=0;
+ for(let n of numbers.slice(-6)){
+  labels.globalAlpha=clamp(n.a*3,0,1);
+  label(px(n.x)*innerWidth/cw,py(n.y)*innerHeight/ch-15-(j++%3)*15,n.msg,n.col)
+ }
+ labels.globalAlpha=1;
+ if(!Colony.planning&&g&&gap(g)>4){
+  let a=Math.atan2(g.y-p.y,g.x-p.x),r=Math.min(159,innerHeight*.21,innerWidth*.31);
+  let x=px(p.x)*innerWidth/cw+r*Math.cos(a),y=py(p.y-.6)*innerHeight/ch+r*Math.sin(a);
+  label(x,y,(g.kind?'古印 ':'标记 ')+round(gap(g))+' 格','#ffe496');
+  labels.translate(x+Math.cos(a)*30,y+Math.sin(a)*19);labels.rotate(a);label(0,5,'➤','#ffc05a')
+ }
+ labels.restore()
+}
+function cursorHint(t){
+ let hint=$('hint');hint.hidden=true;
+ if(panel)return;
+ if(!w.landing&&!hasCamp()&&chosen==='pick'&&s.elapsed<40){
+  for(let [key,required,kind] of [['wood',6,'tree'],['stone',4,'boulder']]){
+   if(s.inv[key]>=required)continue;
+   let o=w.props.filter(q=>q.kind===kind&&!(q.ready>s.elapsed)).sort((a,b)=>gap(a)-gap(b))[0];
+   if(!o||gap(o)>7)continue;
+   let u=px(o.x+.5),v=py(o.y-.8)+2*Math.sin(t*4);
+   ctx.save();ctx.translate(u,v);brush(ctx,'M-5 -3 Q0 -1 5 -3 L0 3Z','#ffdc5c','#49301f',.74);
+   brush(ctx,'M-2.5 -1.8Q0 -.7 2.7 -1.8',null,'#fff4c6',.62);ctx.restore()
+  }
+ }
+ if(!pointer.aim)return;
+ let {x,y}=aimTile(),id=block(x,y),o=interactable(x,y);
+ let text='',reason='',build=plans[chosen],col='#ffe297';
+ if(build&&!keys.KeyX){
+  reason=placeReason(chosen,x,y);text=reason||'建造'+names[chosen];
+  col=reason?'#ff7961':'#94ffc1';ctx.globalAlpha=.68;
+  if(chosen==='wall')Landscape.wall(ctx,px(x),py(y));
+  else ColonyUI.prop(ctx,chosen,px(x+.5),py(y+1),t,1);
+  ctx.globalAlpha=1
+ }else if(o&&chosen!=='sword'){
+  x=o.x;y=o.y;text=names[o.kind];
+  if(o.ready>s.elapsed)text+=' · 再生中';
+  else if(s.buildings.includes(o))text+=keys.KeyX?' · 拆除':o.fuel!=null?' · '+Math.ceil(o.fuel)+' 秒 · 添煤':o.kind==='farm'?' · '+floor(o.age/95*100)+'%':' · 互动';
+  else if(['tree','boulder','crystal'].includes(o.kind))text+=' · 按住采集';
+  else text+=' · 采集'
+ }else if(id&&s.seen[y*w.w+x])text=tiles[id]+' · 按住挖掘';
+ if(!text||chosen==='sword'&&!keys.KeyX||!s.seen[y*w.w+x]&&!build)return;
+ if(!canReach(x,y)){col='#ff9778';if(!reason)text+=gap({x,y})>4.5?' · 太远':' · 有遮挡'}
+ const box=new Path2D();box.roundRect(px(x)+.35,py(y)+.35,15.3,15.3,2.2);
+ brush(ctx,box,col+'28','#291820a5',1.32);brush(ctx,box,null,col,.67);
+ hint.textContent=text;hint.hidden=false;
+ hint.style.left=clamp(pointer.x,Math.min(116,innerWidth/2),Math.max(innerWidth-116,innerWidth/2))+'px';
+ hint.style.top=Math.max(48,pointer.y-34)+'px'
+}
+// A travelling sketch map, drawn from explored cell boundaries and live markers.
+let cartography;
+function drawMap(el,full=false){
+ if(!s)return;
+ let c=el.getContext('2d'),ww=el.width,hh=el.height,p=s.p;
+ let z=full?ww/w.w:ww/48,u=full?0:ww/2-p.x*z,v=full?0:hh/2-(p.y-1)*z;
+ const x0=full?0:Math.max(0,Math.floor(p.x-26)),x1=full?w.w:Math.min(w.w,Math.ceil(p.x+26)),
+ y0=full?0:Math.max(0,Math.floor(p.y-15)),y1=full?w.h:Math.min(w.h,Math.ceil(p.y+14));
+ if(redrawMap||!cartography||cartography.full!==full){
+  const cut=predicate=>Landscape.outline(x0,y0,x1,y1,(x,y)=>s.seen[y*w.w+x]&&predicate(x,y));
+  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<w.surface[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),water:cut((x,y)=>w.water[y*w.w+x]>0),
+   methane:w.landing?cut((x,y)=>!block(x,y)&&Gas.kind(w,y*w.w+x)==='methane'):null,
+   carbon:w.landing?cut((x,y)=>!block(x,y)&&Gas.kind(w,y*w.w+x)==='carbon'):null,
+   air:mapMode||w.landing?cut((x,y)=>y>=w.surface[x]&&Geology.freshAir(w,x,y)):null};
+  redrawMap=false
+ }
+ c.save();c.lineJoin='round';c.lineCap='round';
+ rect(c,gradient(c,0,hh,['#18262e','#101b25']),0,0,ww,hh);
+ const graticule=new Path2D();
+ for(let x=x0;x<x1;x+=1)if(!(x%8)){graticule.moveTo(u+x*z,0);graticule.lineTo(u+x*z,hh)}
+ for(let y=y0;y<y1;y++)if(!(y%8)){graticule.moveTo(0,v+y*z);graticule.lineTo(ww,v+y*z)}
+ brush(c,graticule,null,'#c8b89523',1);
+ c.save();c.translate(u,v);c.scale(z/16,z/16);
+ const q=cartography;
+ brush(c,q.territory,w.landing?Gas.types.thin.map:'#203440','#b59b67',1.9);
+ if(q.methane)brush(c,q.methane,Gas.types.methane.map);
+ if(q.carbon)brush(c,q.carbon,Gas.types.carbon.map);
+ brush(c,q.sky,'#93b6ac');
+ if(q.air)brush(c,q.air,mapMode?'#65ffd3':'#36b49c');
+ brush(c,q.earth,'#956c4d','#503933',2.4);
+ brush(c,q.water,'#429afa','#68e3ff',1.2);
+ let ridge=new Path2D(),started=false;
+ for(let x=x0;x<x1;x++){
+  let y=w.surface[x];
+  if(!s.seen[y*w.w+x]||!block(x,y)){started=false;continue}
+  if(!started)ridge.moveTo(x*16,y*16);else ridge.lineTo(x*16,y*16);
+  ridge.lineTo(x*16+16,y*16);started=true
+ }
+ brush(c,ridge,null,'#72833d',8);
+ const ores={3:'#332638',4:'#ffab5b',5:'#6ce5d8',8:'#ffe782'};
+ for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
+  let i=y*w.w+x;
+  if(s.seen[i]&&ores[w.tiles[i]])ellipse(c,x*16+8,y*16+8,6.7,5.3,ores[w.tiles[i]],-.48)
+ }
+ for(let o of w.props)if(o.kind==='tree'&&o.x>=x0&&o.x<x1&&s.seen[o.y*w.w+o.x]&&!(o.ready>s.elapsed)){
+  c.save();c.translate(o.x*16+8,(o.y+1)*16);
+  brush(c,'M0 -52L-14 -26L-8 -28L-19 -10L-3 -13L-2 0L2 0L3 -13L19 -10L8 -28L14 -26Z','#285745','#25372b',1.2);c.restore()
+ }
+ c.restore();
+ let e=full?4.6:6;
+ function mark(x,y,color,r,flag=false){
+  let a=u+(x+.5)*z,b=v+(y+.5)*z;
+  if(flag){
+   c.save();c.translate(a,b);c.scale(r/3,r/3);
+   brush(c,'M0 4L0 -9L12 -7L8 -4L12 -1L0 -2Z',color,'#221824',1.2);c.restore()
+  }else ellipse(c,a,b,r,r,color,0,'#241e28',1.44)
+ }
+ for(let b of s.buildings)if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp');
+ for(let o of w.props)if(o.kind==='relic'&&(s.gear.compass||s.seen[o.y*w.w+o.x])||o.kind==='chest')mark(o.x,o.y,o.kind==='relic'?'#e5a1ff':'#ffdf80',e);
+ for(let m of s.mobs)if(visible.has(floor(m.y-.5)*w.w+floor(m.x)))mark(m.x,m.y-1,'#ff645b',e-1);
+ for(let a of s.colony.crew)mark(a.x,a.y,'#99ffe1',e*.79);
+ if(s.pin)mark(s.pin.x,s.pin.y,'#fc8ab2',e,true);
+ c.translate(u+p.x*z,v+(p.y-.6)*z);c.scale(e/4,e/4);
+ ellipse(c,0,0,8.6,8.6,'#16273568',0,'#fffade',1.4);
+ brush(c,'M0 -7L5.8 5L0 2.9L-5.8 5Z','#fffbde','#182332',1);c.restore()
+}

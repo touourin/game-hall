@@ -1,0 +1,91 @@
+// The electrical overlay and Q inspection share the same per-circuit meter.
+const PowerUI=(()=>{
+ const tool=k=>['mill','gasgen','battery','lamp','wire','heavywire','unwire'].includes(k);
+ const pct=(a,b)=>Math.min(100,b?100*a/b:0)+'%';
+ const strip=k=>k===2?'重载电线':'普通电线';
+ function socket(p){
+  if(!w.landing||!s.seen[p.y*w.w+p.x]||w.tiles[p.y*w.w+p.x]||at(p.x,p.y)||Power.has(w,p.x,p.y))return p;
+  const b=at(p.x,p.y+1);
+  return Power.device(b)&&s.seen[(p.y+1)*w.w+p.x]?{x:p.x,y:p.y+1}:p
+ }
+ function hint(x,y){
+  if(!s.seen[y*w.w+x])return '';
+  const b=at(x,y),wire=Power.has(w,x,y);
+  if(!wire&&!Power.device(b))return '';
+  const m=Power.inspect(w,s.buildings,x,y);
+  return (Power.device(b)?names[b.kind]:strip(wire))+' · '+(!wire?'未接线':m?.tripped?'已跳闸':m?m.load+' / '+m.limit+' kW':'接线中')+' · Q 查看'
+ }
+ function meter(x,y,b,probe,visible){
+  const wire=Power.has(w,x,y),device=Power.device(b),box=$('powerMeter');
+  box.hidden=!visible||(!device&&!wire);
+  $('meter').classList.toggle('electro',!box.hidden&&ColonyUI.electrical()&&!probe);
+  if(box.hidden)return;
+  const m=Power.inspect(w,s.buildings,x,y)||{},trip=!!m.tripped;
+  const mode=device&&Power.demand(b)&&b.fuel!=null,coal=mode&&!Power.electrical(b);
+  const label=device?names[b.kind]:strip(wire);
+  let message=trip?'已跳闸':!wire?'未接线':!m.live?(m.sources?'待发电':'无电力'):m.draw<m.load?'电量不足':'线路带电';
+  box.classList.toggle('fault',trip);
+  box.classList.toggle('isolated',!wire&&!m.capacity);
+  $('powerDevice').textContent=label;
+  $('powerStatus').textContent=message;
+  $('demandValue').textContent=(m.load||0)+' / '+(m.limit||0)+' kW';
+  $('demandBar').style.width=pct(m.load,m.limit);
+  $('storeValue').textContent=Math.floor((m.stored||0)+1e-7)+' / '+(m.capacity||0)+' kJ';
+  $('storeBar').style.width=pct(m.stored,m.capacity);
+  $('sourceValue').textContent=(m.generated||0)+' kW';
+  $('drawValue').textContent=(m.draw||0)+' kW';
+  let info=wire?strip(wire):'将电线拖过设备底格';
+  if(device){
+   if(b.kind==='battery')info='本机储电 '+Math.floor((b.charge||0)+1e-7)+' / 100 kJ';
+   else if(b.off||b.closed)info='设备已关闭';
+   else if(b.kind!=='pump'&&wet(x,y))info='受淹停用';
+   else if(trip&&!Power.demand(b))info='跳闸保护 · 暂停发电';
+   else if(!Power.demand(b))info=b.active?'正在发电':b.charge>=20?'缓冲已满':b.kind==='mill'?'等待居民踩踏':'需要甲烷和氧气';
+   else info=coal?'燃煤 · 余 '+Math.ceil(b.fuel)+' 秒':'用电 · 额定 '+Power.demand(b)+' kW'
+  }
+  $('powerInfo').textContent=info;
+  $('powerNote').hidden=!trip;
+  $('powerNote').textContent=m.load>m.limit?'先关停设备或升级整条线路':'负载已安全，可以合闸';
+  $('powerSwitch').hidden=probe||!device||['battery','pump','gaspump'].includes(b.kind);
+  $('powerSwitch').textContent=(b?.off?'开启':'关闭')+label;
+  $('powerMode').hidden=probe||!mode;
+  $('powerMode').textContent=coal?'改用电网':'改用燃煤';
+  $('powerReset').hidden=probe||!trip;
+  $('powerReset').disabled=m.load>m.limit
+ }
+ function guide(k,pin){
+  const nets=Object.values(w.circuits||{}),faults=nets.filter(m=>m.tripped).length;
+  $('electricity').classList.toggle('fault',faults>0);
+  if(!tool(k))return;
+  const stock=(w.wireStock||0)+' / '+(w.heavywireStock||0);
+  $('powerState').disabled=!faults;
+  $('powerState').textContent=faults?faults+' 路跳闸 · 点击定位':'余线 '+stock+' 节 · 普通 / 重载';
+  if(powerPractice&&w.planet===0&&k==='wire'){
+   const m=Power.inspect(w,s.buildings,116,39);
+   if(m?.tripped)return m.load>m.limit?(pin?.x===116&&pin?.y===39?'电路过载 · 先点左下方「关闭生长灯」':'点生长灯，关闭它以降低负载'):'负载已降至安全范围 · 点「合闸」恢复供电';
+   if(m?.live){
+    if(!m.load)return '输送完成 · 现在可以重新打开生长灯';
+    if(m.load<4&&at(116,39)?.off&&!at(107,43)?.active)return '抽水已完成 · 试着重新打开生长灯';
+    return at(102,39)?.off?'蓄电池正在供电 · 可重新开启发电机':'供电已恢复 · 点左侧发电机并关闭，观察电池放电'
+   }
+   if(at(102,39)?.off)return '储电耗尽 · 重新开启左侧发电机'
+  }
+  return ({wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备、水管和气管'})[k]
+ }
+ function preview(a,b,k){
+  const route=Plumbing.path(w,s.seen,a,b,true);
+  const cells=route.filter(i=>!(w.wires?.[i]>=Power.rating(k))&&!s.colony.orders.some(j=>j.y*w.w+j.x===i&&Power.cable(j.plan)));
+  const cost=Math.max(0,Math.ceil((cells.length-(w[k+'Stock']||0))/Power.bundle[k]));
+  const tint=!route.length?'#ff856a':k==='wire'?'#ffdf79':'#ffa25c';
+  ctx.save();ctx.lineWidth=.7;ctx.strokeStyle=tint;
+  for(const i of route.length?route:[b.y*w.w+b.x]){
+   const x=px(i%w.w),y=py(floor(i/w.w));
+   rect(ctx,tint+'38',x,y,16,16);ctx.strokeRect(x+.7,y+.7,14.6,14.6)
+  }
+  ctx.restore();
+  const tip=$('hint');
+  tip.textContent=!route.length?'线路受阻 · 先开挖或分段铺线':route.length===1&&hint(b.x,b.y)||names[k]+' '+cells.length+' 节 · 铜矿 × '+cost;
+  tip.hidden=false;tip.style.left=clamp(pointer.x,120,innerWidth-120)+'px';tip.style.top=Math.max(52,pointer.y-30)+'px'
+ }
+ return {tool,hint,guide,meter,preview,socket}
+})();

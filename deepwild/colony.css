@@ -1,0 +1,98 @@
+#hud:not(.planning) .planOnly,.planning #bar,.planning #task,.planning #pad,.planning #status{display:none!important}
+#colonyNav{position:absolute;right:var(--edge);top:calc(var(--border) + 134px);display:grid;grid-template-columns:1.3fr 1fr;gap:9px;width:245px}
+#colonyNav button{font-size:14px;font-weight:700;padding:6px;min-height:37px;gap:5px}
+#colonyNav .go{letter-spacing:.02em;box-shadow:0 2px #914d30,0 4px #1b181a}
+#colonyNav .go kbd{background:#563825}
+#pointCount{color:var(--gold)}
+#pointCount:empty{display:none}
+#starter{grid-column:span 2;color:#ffe0a0}
+#crewList{position:absolute;left:var(--edge);top:calc(var(--border) + 110px);display:grid;gap:8px}
+#crewList button{width:169px;height:54px;display:flex;justify-content:flex-start;padding:4px 9px 4px 5px;text-align:left}
+#crewList button.danger{border-color:#ee7050}
+#crewList canvas{width:44px;height:44px}
+#crewList small{display:block;font-size:11px;color:var(--teal);margin-top:4px}
+#crewList em{font:bold 12px Arial;color:#ffd384;margin-left:auto}
+#planBar,#speed,#planStock{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center}
+#speed{top:calc(var(--border) + 54px);padding:2px;gap:3px}
+#speed button{width:43px;height:29px;font-size:13px;font-weight:600;border-radius:6px}
+#planBar{bottom:44px;gap:7px}
+#planBar i{font:30px/1 Arial;color:#ffd881}
+#planBar .slot canvas{width:32px;height:32px}
+#planStock{top:calc(var(--border) + 99px);padding:6px 12px;gap:12px}
+#planStock span{display:flex;gap:5px;align-items:center;font:12px/1 Arial}
+.planning #warn{top:calc(var(--border) + 138px)}
+.planning #context{bottom:129px}
+.planning #notice{bottom:170px}
+.residents article{border:1px solid #a994705e;border-radius:9px;background:#223b3e;padding:10px 14px;font-size:13px}
+.residents article>span{color:var(--gold)}
+.profile{display:flex;align-items:center;gap:9px}
+.profile b{font-size:15px}.profile canvas{width:65px;height:65px}
+.vbars,.duty{display:flex;align-items:center;gap:8px;margin:9px 0}
+.vbars>div,.duty>div{flex:1}
+.vbars>div>div{background:#131d29;overflow:hidden;border-radius:5px;height:6px}
+.vbars i{display:block;height:100%}
+.duty button,.pending button{background:#10282c;border:1px solid #64716794;color:#e2efea;width:100%;border-radius:6px;min-height:34px;font-size:13px}
+.duty button+button{margin-top:4px;min-height:27px;color:#ffde85}
+.current{background:#ffce76!important;color:#39271d!important;font-weight:bold}
+.pending>div{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 60px 55px;gap:9px;align-items:center;padding:7px 0;border-bottom:1px solid #e1c69336}
+.pending span{font-size:13px;color:var(--teal)}
+@media(max-width:950px),(max-height:640px){
+ #colonyNav{width:192px;top:110px;gap:7px}
+ #colonyNav button{font-size:12px;min-height:30px}
+ #crewList{top:91px;gap:6px}
+ #crewList button{height:43px;width:148px;padding:2px 5px}
+ #crewList canvas{width:34px;height:34px}
+ #crewList small{font-size:10px;margin-top:1px}
+ #crewList strong{font-size:13px}
+ #speed{top:56px}#speed button{height:22px;width:37px;font-size:11px}
+ #planStock{top:91px;gap:7px;padding:4px 6px}
+ #planBar{bottom:32px}
+ #planBar .slot canvas{width:27px!important;height:27px!important}
+ .planning #context{bottom:105px}
+ .planning #notice{bottom:149px}
+}
+@media(max-width:670px) and (min-height:511px){
+ #colonyNav{top:126px;width:150px;gap:5px;grid-template-columns:1.4fr 1fr}
+ #colonyNav button{font-size:12px;min-height:32px}
+ #colonyNav kbd{display:none}
+ #crewList{top:128px}
+ #crewList button{width:120px;gap:4px}
+ #crewList em{font-size:10px}
+ #speed{left:auto;right:var(--edge);transform:none;top:88px}
+ #speed button{width:32px;height:22px}
+ #planStock{top:auto;bottom:122px}
+ #planBar{width:96vw;gap:3px;justify-content:center;bottom:16px}
+ #planBar .slot{width:10vw;min-width:0}
+ #planBar .slot canvas{width:21px!important;height:21px!important}
+ #planBar i{font-size:22px}
+ #planBar b{top:0;right:0;font-size:10px}
+ .planning #context{bottom:78px;padding:5px 8px}
+ .planning #notice{bottom:159px}
+ .planning #warn{top:219px}
+ .pending>div{grid-template-columns:1fr 1fr 50px 50px;gap:4px}
+ .pending span,.pending button{font-size:11px}
+ #task{max-width:43vw}
+}
+@media(max-height:510px){
+ #colonyNav{width:158px;top:91px;gap:5px}#colonyNav kbd{display:none}
+ #colonyNav button{min-height:25px;font-size:11px;padding:5px}
+ #crewList{top:91px;grid-template-columns:1fr 1fr}
+ #crewList button{width:42px;height:40px;justify-content:center;padding:0}
+ #crewList span,#crewList em{display:none}
+ #speed{top:50px}
+ #planStock{top:auto;bottom:10px;left:8px;transform:none;display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:3px}
+ #planStock span{font-size:10px;gap:3px}
+ #planStock canvas{width:14px!important;height:14px!important}
+ #planBar{bottom:10px;gap:5px}
+ #planBar .slot{width:7.4vw;height:39px;max-width:54px}
+ #planBar .slot canvas{width:19px!important;height:19px!important}
+ #planBar i{font-size:18px}
+ #planBar .slot span{display:block;font-size:9px}
+ .planning #context{bottom:57px}
+ .planning #notice{bottom:88px}
+ .planning #warn{top:83px}
+}
+@media(max-height:420px) and (orientation:landscape){
+ #welcome{gap:7px;margin-top:2vh}#welcome .option{min-height:26px;padding:4px 10px}#welcome small{font-size:10px}
+ #welcome [data-op=example] canvas{display:none}
+}

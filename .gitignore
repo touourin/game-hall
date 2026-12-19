@@ -30,6 +30,7 @@ logs/
 
 # Locally generated document exports
 /output/
+/deepwild/index.html
 
 # Local reference and image-generation workspaces
 /tmp/

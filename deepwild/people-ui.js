@@ -1,0 +1,188 @@
+// The simulation owns the crew. Only panel navigation and draft selections live here.
+window.PeopleUI=(()=>{
+ const tabs={profile:'居民档案',priority:'工作优先级',recruit:'招募'};
+ const options={
+  auto:['自动备货','采集物资、收田、烹饪、发电和研究'],
+  mining:['自动采矿','开采附近已探明、安全可达的矿物'],
+  assist:['队长协挖','规划时队长协助完成身边的开挖工单']
+ };
+ let tab,selected,editing,passing,scroll,focusOp,timer;
+ function reset(){
+  if(timer)clearInterval(timer);
+  tab='profile';selected=0;editing='';passing=null;scroll={};focusOp='';timer=0
+ }
+ reset();
+ const face=a=>`<canvas width="144" height="144" data-face="${a.look}" aria-hidden="true"></canvas>`;
+ const portrait=a=>`<span class="pu-orbit">${face(a)}</span>`;
+ const btn=(op,title,cls='',attrs='')=>`<button type="button" class="${cls}" data-op="p-${op}" ${attrs}>${title}</button>`;
+ const pressed=on=>`aria-pressed="${on}"`;
+ const specialty=a=>`<span class="pu-job">${Residents.jobs[a.specialty]} +25%</span>`;
+ function offer(a,starter,mine,other,lock){
+  const [trait,line,effect]=Residents.traits[a.trait],name=Residents.nameOf(a);
+  const body=`${portrait(a)}<span class="pu-bio"><strong>${name}</strong>${specialty(a)}</span>
+   <span class="pu-feature"><b>${trait}</b>${starter?'':`<span>${line}</span>`}<small>${effect}</small></span>`;
+  if(starter)return `<button type="button" class="pu-offer pu-starter" data-op="pick-${a.look}" ${pressed(mine)} ${other?'disabled':''}>
+   ${body}${mine||other?`<span class="pu-picked">${other?'同伴已选':'已选'}</span>`:''}</button>`;
+  return `<article class="pu-offer">${body}${btn('recruit-'+a.look,'招募'+name,'pu-invite',lock?'disabled':'')}</article>`
+ }
+ function starters(seed,picks=[],seat=0){
+  return `<div class="pu-starters">${Residents.starters(seed).map(a=>offer(a,true,picks[seat]===a.look,picks[1-seat]===a.look)).join('')}</div>`
+ }
+ function settings(c){
+  const switches=Object.entries(options).map(([k,[name,hint]])=>
+   btn(`option-${k}-${c[k]?0:1}`,`${name}<b>${c[k]?'开':'关'}</b>`,'pu-toggle',`role="switch" aria-checked="${!!c[k]}" aria-label="${name}" title="${hint}"`)
+  ).join('');
+  return `<footer class="pu-controls">${switches}${btn('orders',`工单 <b>${c.orders.length}</b>`,'pu-orders')}</footer>`
+ }
+ function profile(c){
+  const a=c.crew[selected]||c.crew[0],traits=Residents.traits[a.trait];
+  const list=c.crew.map(r=>btn('person-'+r.id,`${face(r)}<span><b>${Colony.nameOf(r)}</b><small>${Colony.status(r)}</small></span>${r.points?`<em>+${r.points}</em>`:''}`,'pu-person',pressed(a===r))).join('');
+  const bars=[['饱食','food'],['精力','energy'],['氧气','air']].map(([name,k])=>{
+   const n=Math.min(100,Math.max(0,Math.ceil(a[k])));
+   return `<div class="pu-${k}${n<20?' pu-low':''}">${name} <b>${n}</b><span><i style="width:${n}%"></i></span></div>`
+  }).join('');
+  const skills=Object.entries(Colony.roles).map(([k,name])=>{
+   const full=a[k]>=5,lock=full||a.points<=0;
+   const pips=Array.from({length:5},(_,i)=>i<a[k]?'<i class="pu-fill"></i>':'<i></i>').join('');
+   return `<div class="pu-skill"><span>${name} <b>${a[k]}</b></span><span class="pu-pips" aria-hidden="true">${pips}</span>
+    ${btn(`train-${a.id}-${k}`,full?'满':'＋','pu-add',`aria-label="${Colony.nameOf(a)}的${name}${full?'已满':'加一点'}" ${lock?'disabled':''}`)}</div>`
+  }).join('');
+  const required=Colony.required(a),max=a.level>=10;
+  return `<div class="pu-profile">
+   <div class="pu-team">
+    <div class="pu-list" data-pu-scroll="profile">${list}</div>
+    <div class="pu-stock">
+     <span>口粮 <b>${s.inv.food}</b></span>
+     <span>热餐 <b>${c.meals}</b></span>
+     <span>储电 <b>${Math.floor(c.power)} / ${Colony.capacity()}</b></span>
+    </div>
+   </div>
+   <article class="pu-detail">
+    <div class="pu-id">${portrait(a)}<div>
+     <div class="pu-line"><strong>${Colony.nameOf(a)}</strong>${specialty(a)}<span>${Colony.status(a)}</span></div>
+     <div class="pu-line pu-level"><b>${a.level} 级</b><span>${max?'等级已满':`经验 ${Math.floor(a.xp)} / ${required}`}</span><span>完工 ${a.completed} 次</span></div>
+     <div class="pu-xp"><i style="width:${max?100:Math.min(100,100*a.xp/required)}%"></i></div>
+    </div></div>
+    <div class="pu-trait"><b>${traits[0]}</b>${traits[1]}<small>${traits[2]}</small></div>
+    <div class="pu-vitals">${bars}</div>
+    <div class="pu-line pu-skills-title"><b>技能训练</b><span>可用 ${a.points} 点</span></div>
+    <div class="pu-skills">${skills}</div>
+    <div class="pu-note">每点技能提速 16%。采集含农务，后勤含烹饪、发电和研究。</div>
+   </article>
+  </div>`
+ }
+ function editor(a,key){
+  const current=a.priorities[key];
+  return `<tr class="pu-editor"><td colspan="8"><div class="pu-line">
+   <b>${Colony.nameOf(a)} · ${Colony.jobs[key]}</b>
+   ${btn('preset-'+a.id,'恢复此人全部默认值','pu-defaults')}</div>
+   <div class="pu-values">${[0,1,2,3,4,5].map(v=>btn(`priority-${a.id}-${key}-${v}`,v,'pu-rank pu-rank-'+v,pressed(v===current))).join('')}</div>
+  </td></tr>`
+ }
+ function matrix(c){
+  const jobs=Object.entries(Colony.jobs);
+  const rows=c.crew.map(a=>{
+   const name=Colony.nameOf(a);
+   let edit='';
+   const cells=jobs.map(([key,job])=>{
+    const v=a.priorities[key],id=`${a.id}-${key}`,on=editing===id;
+    if(on)edit=editor(a,key);
+    return `<td>${btn('edit-'+id,v,`pu-rank pu-rank-${v}`,`aria-expanded="${on}" aria-label="${name}的${job}优先级 ${v}"`)}</td>`
+   }).join('');
+   return `<tr><th scope="row">${btn('detail-'+a.id,face(a)+name,'pu-link',`aria-label="查看${name}的档案"`)}</th>${cells}</tr>${edit}`
+  }).join('');
+  return `<div class="pu-note">点数字调整。<b>0 禁做</b>，数字越大越优先，<b>5 最高</b>。加急工单优先，但仍遵守禁做设置。</div>
+   <div class="pu-table" data-pu-scroll="priority"><table aria-label="居民工作优先级">
+    <thead><tr><th scope="col">居民</th>${jobs.map(([,name])=>`<th scope="col">${name}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody></table></div>
+   <div class="pu-note">自动备货包含采集、农务、烹饪、发电和研究。自动采矿只采已探明的安全矿脉。规划时队长可协挖附近工单。</div>`
+ }
+ const remaining=c=>Math.ceil(Math.max(0,c.nextRecruit-s.elapsed));
+ const dryBeds=()=>s.buildings.filter(b=>b.kind==='bed'&&!wet(b.x,b.y)).length;
+ function recruitment(c){
+  const beds=dryBeds(),n=c.crew.length+1;
+  const ready=s.home&&CrewPaths.standable(w,s.buildings,s.home.x,s.home.y,{safe:true});
+  const pod=w.landing&&w.landing.x===s.home?.x&&w.landing.y===s.home?.y;
+  const needs=[[ready,pod?'通风着陆舱':'通风木屋'],[beds>=n,`干燥床位 ${beds} / ${n}`],[s.inv.food>=4,`口粮 ${s.inv.food} / 4`]];
+  const supply=`<div class="pu-needs">${needs.map(([ok,name])=>`<span class="${ok?'pu-good':'pu-short'}">${ok?'✓':'·'} ${name}</span>`).join('')}</div>`;
+  if(!c.candidates.length)return supply+`<div class="pu-wait"><span>下一批旅人抵达还需</span>
+   <strong><span data-pu-clock>${remaining(c)}</span> 秒</strong><small>按游戏时间计算，暂停时停止倒计时。</small></div>`;
+  const lock=Colony.recruitCost().replace('木屋',pod?'着陆舱':'木屋'),look=c.candidates[0].look,confirm=passing===look;
+  return supply+`<div class="pu-note">${lock?`<b>${lock}。</b>`:''}本批可选一人，招募消耗 4 份口粮。</div>
+   <div class="pu-offers">${c.candidates.map(a=>offer(a,false,false,false,lock)).join('')}</div>
+   <div class="pu-pass"><span>${confirm?'确定让这批旅人离开？':`招募或放弃后，下一批将在 ${DAY} 秒后抵达。`}</span>
+    ${confirm?btn('cancel','取消')+btn('pass-'+look,'确认放弃','pu-short'):btn('ask-'+look,'放弃本批')}</div>`
+ }
+ function roster(){
+  const c=s.colony;
+  const nav=Object.entries(tabs).map(([id,title])=>btn('tab-'+id,title+(id==='profile'?` <b>${c.crew.length}</b>`:id==='recruit'&&c.candidates.length?` <b>${c.candidates.length}</b>`:''),'',pressed(tab===id))).join('');
+  return `<section class="pu-panel"><nav class="pu-tabs" aria-label="居民管理">${nav}</nav>
+   ${tab==='profile'?profile(c):tab==='priority'?matrix(c):recruitment(c)}
+   ${settings(c)}</section>`
+ }
+ function act(op){
+  const [,cmd,arg,key,v]=op.split('-'),id=Number(arg);
+  let action;
+  focusOp=op;
+  switch(cmd){
+   case 'orders':return openPanel('orders');
+   case 'tab':tab=arg;passing=null;editing='';break;
+   case 'detail':case 'person':
+    tab='profile';editing='';selected=id;focusOp='p-person-'+id;break;
+   case 'edit':editing=editing===`${id}-${key}`?'':`${id}-${key}`;break;
+   case 'priority':
+    action={type:'priority',id,key,value:+v};editing='';focusOp=`p-edit-${id}-${key}`;break;
+   case 'preset':action={type:'preset',id};editing='';focusOp='p-detail-'+id;break;
+   case 'train':action={type:'train',id,key};break;
+   case 'option':action={type:'option',key:arg,value:key==='1'};focusOp=`p-option-${arg}-${1-key}`;break;
+   case 'ask':passing=id;focusOp='p-cancel';break;
+   case 'cancel':passing=null;break;
+   case 'pass':case 'recruit':
+    if(cmd==='pass'&&passing!==id)return;
+    action={type:cmd,look:id};passing=null;break;
+   default:return
+  }
+  if(action)Coop.submit(action);
+  openPanel('crew')
+ }
+ // A partner can issue orders while the local player is reading this panel.
+ // Only redraw when values visible on the current page actually change.
+ function visibleState(c){
+  const a=c.crew[selected]||c.crew[0];
+  const fields=tab==='profile'?
+   [c.crew.map(r=>[r.points,Colony.status(r)]),a.level,a.xp,a.completed,a.dig,a.build,a.gather,a.service,
+    Math.ceil(a.food),Math.ceil(a.energy),Math.ceil(a.air),s.inv.food,c.meals,Math.floor(c.power),Colony.capacity()]:
+   tab==='priority'?c.crew.map(r=>r.priorities):[dryBeds(),s.inv.food,c.candidates.length&&Colony.recruitCost()];
+  return JSON.stringify([c.auto,c.assist,c.mining,c.crew.length,c.orders.length,c.candidates[0]?.look,fields])
+ }
+ function prepare(){
+  if(timer){clearInterval(timer);timer=0}
+  const root=document.querySelector('.pu-panel');
+  if(!root)return;
+  const list=root.querySelector('[data-pu-scroll]');
+  if(list){
+   const k=list.dataset.puScroll;
+   list.scrollTop=scroll[k]||0;
+   list.onscroll=()=>{scroll[k]=list.scrollTop}
+  }
+  if(focusOp){
+   const target=root.querySelector(`[data-op="${focusOp}"]`);
+   if(target&&!target.disabled)target.focus({preventScroll:true});
+   if(focusOp.startsWith('p-edit-')&&editing)root.querySelector('.pu-editor')?.scrollIntoView({block:'nearest'});
+   if(focusOp.startsWith('p-person-'))target?.scrollIntoView({block:'nearest'});
+   focusOp=''
+  }
+  const clock=root.querySelector('[data-pu-clock]');
+  const original=Coop.live&&visibleState(s.colony);
+  if(clock||original)timer=setInterval(()=>{
+   if(!root.isConnected||root.closest('[hidden]')||!s?.colony){clearInterval(timer);timer=0;return}
+   if(root.matches(':active'))return;
+   if((clock&&s.colony.candidates.length)||(original&&visibleState(s.colony)!==original)){
+    if(root.contains(document.activeElement))focusOp=document.activeElement.dataset.op||'';
+    return openPanel('crew')
+   }
+   if(clock)clock.textContent=remaining(s.colony)
+  },500)
+ }
+ return {roster,starters,act,prepare,reset}
+})();

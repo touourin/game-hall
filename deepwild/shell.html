@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>深境纪元 · 群星远征</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="view" aria-label="星球地表与地下世界"></canvas>
+<canvas id="feedback" aria-hidden="true"></canvas>
+<div id="edge"></div>
+<main id="title">
+ <div class="intro">
+  <div class="kicker"><i></i>群星远征<i></i></div>
+  <h1>深境纪元</h1>
+  <p>穿过星海，在陌生的地底建立家园。</p>
+  <div id="welcome"></div>
+ </div>
+ <div id="titleFoot"><button data-op="sound" class="sound"></button><span>星球探险 · 单人 / 双人</span></div>
+</main>
+<div id="hud" hidden>
+ <section class="frame" id="health">
+  <div class="vital"><canvas data-icon="heart"></canvas><div><i id="lifeBar"></i><b id="lifeN"></b></div></div>
+  <div class="vital"><canvas data-icon="hunger"></canvas><div><i id="foodBar"></i><b id="foodN"></b></div></div>
+  <div class="vital"><canvas data-icon="air"></canvas><div><i id="oxyBar"></i><b id="oxyN"></b></div></div>
+ </section>
+ <div id="timeBox" class="frame"><span id="sun"></span><span id="clock"></span><div><i id="sunPos"></i></div></div>
+ <button id="minimap" class="frame" data-op="map" aria-label="探索地图 M"><canvas id="small" width="432" height="198"></canvas><span id="biome"></span><kbd>M</kbd></button>
+ <div id="tools">
+  <button class="frame" data-op="guide" aria-label="手册 H">?</button>
+  <button class="frame" data-op="pause" aria-label="暂停 Esc"><svg width="14" height="14" viewBox="0 0 14 14"><path stroke="currentColor" stroke-width="4" d="M3 0v14M11 0v14"/></svg></button>
+ </div>
+ <button id="task" data-op="guide"><strong id="goal"></strong><span id="goalDesc"></span></button>
+ <div id="status"></div>
+ <div id="hint" hidden></div>
+ <div id="notice" hidden></div>
+ <div id="warn" hidden></div>
+ <div id="colonyNav">
+  <button id="mode" class="go" data-op="v-mode"></button>
+  <button class="frame" data-op="crew">居民 <kbd>R</kbd><b id="pointCount"></b></button>
+  <button class="frame" id="mission" data-op="chart" hidden></button>
+  <button class="frame planOnly" data-op="v-probe" id="probe">环境探测 <kbd>Q</kbd></button>
+  <button class="frame planOnly geo" data-op="v-water" id="plumbing">水利 <kbd>P</kbd></button>
+  <button class="frame planOnly geo" data-op="v-ducts" id="airworks">气路 <kbd>L</kbd></button>
+  <button class="frame planOnly geo" data-op="v-electric" id="electricity">电力 <kbd>K</kbd></button>
+  <div class="frame planOnly geo" id="powerTools" hidden>
+   <button data-op="v-tool-mill"><canvas data-icon="mill"></canvas>踏轮</button>
+   <button data-op="v-tool-gasgen"><canvas data-icon="gasgen"></canvas>甲烷机</button>
+   <button data-op="v-tool-battery"><canvas data-icon="battery"></canvas>电池</button>
+   <button data-op="v-tool-lamp"><canvas data-icon="lamp"></canvas>生长灯</button>
+   <button data-op="v-tool-wire" title="普通电线 · 4 kW"><canvas data-icon="wire"></canvas>普通线<small>4 kW</small></button>
+   <button data-op="v-tool-heavywire" title="重载电线 · 10 kW"><canvas data-icon="heavywire"></canvas>重载线<small>10 kW</small></button>
+   <button data-op="v-tool-unwire"><b>×</b>拆线</button>
+   <button data-op="v-probe"><canvas data-icon="breaker"></canvas>检查</button>
+   <button data-op="v-fault" id="powerState" disabled></button>
+  </div>
+  <button class="frame planOnly" data-op="v-starter" id="starter">规划寝室</button>
+  <div class="frame planOnly geo" id="ductTools" hidden>
+   <button data-op="v-tool-gaspump"><canvas data-icon="gaspump"></canvas>气泵</button>
+   <button data-op="v-tool-duct"><canvas data-icon="duct"></canvas>气管</button>
+   <button data-op="v-tool-gasfilter"><canvas data-icon="gasfilter"></canvas>过滤器</button>
+   <button data-op="v-tool-gasout"><canvas data-icon="gasout"></canvas>排气口</button>
+   <button data-op="v-tool-unduct"><b>×</b>拆管</button>
+   <small id="ductState"></small>
+  </div>
+  <div class="frame planOnly geo" id="waterTools" hidden>
+   <button data-op="v-tool-pump"><canvas data-icon="pump"></canvas>水泵</button>
+   <button data-op="v-tool-pipe"><canvas data-icon="pipe"></canvas>输水管</button>
+   <button data-op="v-tool-outlet"><canvas data-icon="outlet"></canvas>出水口</button>
+   <button data-op="v-tool-unpipe"><b>×</b>拆管</button>
+   <small id="plumbingState"></small>
+  </div>
+ </div>
+ <div id="crewList" class="planOnly"></div>
+ <div class="frame planOnly" id="speed">
+  <button data-op="v-speed-0" aria-label="暂停">Ⅱ</button><button data-op="v-speed-1">1×</button><button data-op="v-speed-2">2×</button>
+  <button data-op="v-center">居中</button>
+  <button data-op="v-far" class="geo" aria-label="拉远视角">−</button>
+  <button data-op="overview" class="geo" title="回到着陆舱并恢复全景">全景</button>
+  <button data-op="v-near" class="geo" aria-label="拉近视角">＋</button>
+ </div>
+ <div id="legend" class="frame planOnly geo">
+  <span style="--ore:#ff9951">铜矿</span><span style="--ore:#333649">煤层</span>
+  <span style="--zone:#3298ff">水域</span><span style="--zone:#29c4a5">有氧</span>
+  <span style="--zone:#bd637e">CO₂ ↓</span><span style="--zone:#f4ae43">甲烷 ↑</span>
+ </div>
+ <aside class="frame planOnly geo" id="meter" hidden>
+  <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
+  <div id="meterState"></div>
+  <div id="depthLine" hidden>水位<i><b id="depthBar"></b></i><em id="depthValue"></em></div>
+  <div id="meterMix">
+   <div style="--gas:#63ebce">氧气<i><b></b></i><em></em></div>
+   <div style="--gas:#ff95ae">CO₂ ↓<i><b></b></i><em></em></div>
+   <div style="--gas:#ffd272">甲烷 ↑<i><b></b></i><em></em></div>
+  </div>
+  <div id="pipeInfo" hidden></div>
+  <section id="powerMeter" hidden>
+   <div class="circuitHeading"><strong id="powerDevice"></strong><b id="powerStatus"></b></div>
+   <small id="powerInfo"></small>
+   <div class="powerData">负载 <b id="demandValue"></b></div>
+   <div class="powerTrack"><i id="demandBar"></i></div>
+   <div class="powerData">储电 <b id="storeValue"></b></div>
+   <div class="powerTrack"><i id="storeBar"></i></div>
+   <div class="powerData">发电 <b id="sourceValue"></b> 供电 <b id="drawValue"></b></div>
+   <small id="powerNote"></small>
+   <div class="powerButtons">
+    <button id="powerSwitch" data-op="v-control-off"></button>
+    <button id="powerMode" data-op="v-control-coal"></button>
+    <button id="powerReset" data-op="v-control-reset">合闸</button>
+   </div>
+  </section>
+  <div id="gasControls" hidden>
+   <small id="gasRule"></small>
+   <div>
+    <button data-op="v-gas-auto">默认</button>
+    <button data-op="v-gas-oxygen">氧气</button>
+    <button data-op="v-gas-carbon">CO₂</button>
+    <button data-op="v-gas-methane">甲烷</button>
+    <button data-op="v-gas-rest">余气</button>
+   </div>
+  </div>
+  <div id="pumpControls" hidden>
+   <button data-op="v-pump-switch" id="pumpSwitch"></button>
+   <button data-op="v-pump-fuel" id="pumpFuel">加煤</button>
+  </div>
+ </aside>
+ <div id="planBar" class="planOnly"></div>
+ <div id="planStock" class="frame planOnly"></div>
+ <div id="bar"></div>
+ <div id="context"></div>
+ <div id="tips">A D 移动　空格 跳跃　长按左键 挖掘　E 互动　J 挥剑　滚轮 缩放</div>
+ <div id="pad">
+  <div class="pad-left"><button data-hold="KeyA">◀</button><button data-hold="KeyD">▶</button><button data-hold="KeyS">▼</button></div>
+  <div class="pad-right"><button data-hold="KeyE">采</button><button data-hold="KeyJ">剑</button><button data-hold="KeyW">跳</button></div>
+ </div>
+</div>
+<div id="overlay" hidden>
+ <section id="window" class="frame" role="dialog" aria-modal="true" aria-labelledby="heading">
+  <header><h2 id="heading"></h2><button id="close" data-op="back" aria-label="关闭">×</button></header>
+  <div id="content"></div>
+ </section>
+</div>
+<script>/*GAME*/</script>
+</body></html>

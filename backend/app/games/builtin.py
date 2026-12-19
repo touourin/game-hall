@@ -4,6 +4,7 @@ from backend.app.games.avalon.definition import AVALON_GAME
 from backend.app.games.chess.definition import CHESS_GAME
 from backend.app.games.critical_crossing.definition import CRITICAL_CROSSING_GAME
 from backend.app.games.deep_shaft.definition import DEEP_SHAFT_GAME
+from backend.app.games.deepwild.definition import DEEPWILD_GAME
 from backend.app.games.departed_suspicion.definition import (
     DEPARTED_SUSPICION_GAME,
 )
@@ -38,6 +39,7 @@ BUILTIN_GAME_REGISTRATIONS: tuple[GameRegistration, ...] = (
     DOUDIZHU_GAME,
     JUNQI_GAME,
     PIXEL_PUSH_GAME,
+    DEEPWILD_GAME,
     REACTION_GAME,
     DEEP_SHAFT_GAME,
     SCHULTE_GAME,

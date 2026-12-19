@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import {
-  ArrowRight, ChevronRight, Eye, LogIn, Plus, Settings2, UsersRound, X,
+  ArrowRight, ChevronRight, Compass, Eye, LogIn, Plus, Settings2, UsersRound, X,
 } from '@lucide/vue'
 import type { ArcadeGameKey, ArcadeLobbyRoom, GameCatalogItem } from '../types/arcade'
 import { roomEntry } from '../game-platform/presentation/roomEntry'
 import { gameRegistration } from '../game-platform/registry'
+import type { BuiltinGameLocalPlay } from '../game-platform/types'
 import { gameRuleLabels } from '../gameRules'
 import AvatarImage from './AvatarImage.vue'
 import { categoryForGame } from '../navigation'
@@ -24,6 +25,7 @@ const props = defineProps<{
   roomCode: string
   roomName?: string
   initialAction?: 'create' | 'join'
+  localPlay?: BuiltinGameLocalPlay
   disabled?: boolean
   watchCount?: number
   hasRoom?: boolean
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   'update:roomCode': [value: string]
   'update:roomName': [value: string]
   submit: []
+  startLocal: []
 }>()
 
 const showWatch = defineModel<boolean>('showWatch', { default: false })
@@ -125,10 +128,15 @@ async function saveRules() {
       <template #category>{{ category?.name ?? '社区游戏' }}</template>
       <form v-if="!showWatch" class="adaptive-action-stack" @submit.prevent="!submitDisabled && emit('submit')">
         <template v-if="mode === 'create'">
-          <GameEntryActions>
-            <button ref="createButton" type="submit" class="match-primary-action adaptive-action-push"
+          <GameEntryActions :class="{ 'match-with-local': localPlay }">
+            <button v-if="localPlay" type="button" class="match-local-action match-primary-action"
+              data-ui-interaction="lift" @click="emit('startLocal')">
+              <Compass :size="20" /> {{ localPlay.label }}
+            </button>
+            <button ref="createButton" type="submit" class="adaptive-action-push"
+              :class="localPlay ? 'match-coop-action' : 'match-primary-action'"
               :disabled="submitDisabled" data-ui-interaction="lift">
-              <Plus :size="20" /> 创建房间
+              <Plus :size="20" /> {{ localPlay?.createLabel ?? '创建房间' }}
             </button>
             <button type="button" class="match-join-action" @click="changeMode('join')">
               <LogIn :size="19" /> 加入房间
@@ -224,6 +232,14 @@ async function saveRules() {
 .match-join-strip button, .join-caption, .match-room-browser header, .match-room-browser header button,
 .match-status, .match-room-item, .match-room-item b { display: flex; align-items: center; gap: 8px; }
 .match-hero form { margin-top: clamp(28px, 3.5cqw, 46px); gap: 8px; }
+.match-mode-control.match-with-local {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 500px);
+  gap: 10px;
+}
+.match-with-local button { padding-inline: 8px; }
+.match-with-local .match-coop-action { background: #12483ede; border-color: #83e4d6aa; color: #effffa; }
 .match-join-strip button {
   justify-content: center; border: 0; border-radius: var(--radius-control); min-height: 52px; padding: 0 26px;
   font-size: 16px; font-weight: 630; cursor: pointer; white-space: nowrap;
@@ -299,6 +315,10 @@ async function saveRules() {
   .match-room-browser header button { font-size: 16px; min-height: 54px; gap: 6px; }
   .match-status { font-size: 12px; }
 }
+@container (max-width: 835px) {
+  .match-mode-control.match-with-local { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .match-with-local .match-local-action { grid-column: 1 / -1; }
+}
 @container (max-width: 480px) {
   .summary-extra { display: none; }
   .match-join-strip button { font-size: 14px; padding-inline: 10px; gap: 4px; }
@@ -307,6 +327,7 @@ async function saveRules() {
   .match-room-empty { padding-top: 36px; font-size: 13px; }
 }
 @container (max-width: 340px) {
+  .match-with-local button { gap: 5px; padding-inline: 4px; font-size: 14px; }
   .match-room-browser header { gap: 14px; }
   .match-room-browser header button { font-size: 15px; gap: 4px; }
   .match-join-strip button svg { display: none; }

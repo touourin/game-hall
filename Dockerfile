@@ -252,6 +252,7 @@ COPY --from=web-build-gate /build-gate /tmp/build-gate
 COPY frontend/package.json frontend/package-lock.json ./frontend/
 RUN npm --prefix frontend ci --no-audit --no-fund
 COPY frontend/ ./frontend/
+COPY deepwild/ ./deepwild/
 COPY game-hall-community-games/ ./game-hall-community-games/
 RUN case "$FRONTEND_BUILD_VALIDATION" in \
       0) frontend_build=build:assets ;; \
@@ -268,6 +269,9 @@ RUN case "$FRONTEND_BUILD_VALIDATION" in \
     && npm --prefix frontend run "$frontend_build"
 
 
+# The hall owns the seats. The child process only runs the shared JS world.
+FROM node:24-bookworm-slim AS deepwild-node
+
 FROM application-runtime AS runtime
 
 ARG ENABLE_PIKAFISH_AI
@@ -277,6 +281,9 @@ ENV ENABLE_PIKAFISH_AI=${ENABLE_PIKAFISH_AI} \
     ENABLE_KATAGO_AI=${ENABLE_KATAGO_AI} \
     ENABLE_DOUZERO_AI=${ENABLE_DOUZERO_AI}
 
+COPY --from=deepwild-node /usr/local/bin/node /usr/local/bin/node
+COPY deepwild/*.js deepwild/coop-engine.cjs deepwild/worker.cjs ./deepwild/
+RUN node -e "require('./deepwild/coop-engine.cjs').create(3, false)"
 COPY backend/ ./backend/
 RUN if [ "$ENABLE_DOUZERO_AI" = "1" ]; then \
       python -m backend.app.ai.douzero_worker \

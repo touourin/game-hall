@@ -1,7 +1,22 @@
 import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
+import { gameCatalogItem } from '../gameCatalog'
 import { useArcadeStore } from '../stores/arcade'
 import ArcadeHome from './ArcadeHome.vue'
+
+vi.mock('../games/deepwild/DeepwildSolo.vue', () => ({
+  __esModule: true,
+  default: {
+    props: ['accountId'],
+    emits: ['close'],
+    template: '<button class="test-local" @click="$emit(\'close\')">{{ accountId }}</button>',
+  },
+}))
+
+const deepwild = {
+  game: gameCatalogItem('deepwild')!,
+  account: { id: 'guest:1', username: '', playerName: '测试游客', createdAt: '', isGuest: true },
+}
 
 function readyPinia() {
   const pinia = createPinia()
@@ -51,10 +66,91 @@ describe('ArcadeHome', () => {
     })
 
     expect(wrapper.get('.arcade-home').classes()).toContain('adaptive-layout-root')
+    expect(wrapper.find('.match-local-action').exists()).toBe(false)
 
     await wrapper.get('[aria-label="打开设置"]').trigger('click')
 
     expect(wrapper.emitted('settings')).toHaveLength(1)
+  })
+
+  it('opens an account-specific local game offline and restores the same launcher on close', async () => {
+    const pinia = readyPinia()
+    const arcade = useArcadeStore(pinia)
+    arcade.connected = false
+    const createRoom = vi.spyOn(arcade, 'createRoom')
+    const joinRoom = vi.spyOn(arcade, 'joinRoom')
+    const startGame = vi.spyOn(arcade, 'startGame')
+    const wrapper = mount(ArcadeHome, {
+      props: deepwild,
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    })
+    const localButton = wrapper.get<HTMLButtonElement>('.match-local-action')
+    expect(localButton.text()).toBe('单人探险')
+    expect(localButton.element.disabled).toBe(false)
+    expect(wrapper.get<HTMLButtonElement>('.match-coop-action').element.disabled).toBe(true)
+    localButton.element.focus()
+    await localButton.trigger('click')
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(wrapper.get('.test-local').text()).toBe(deepwild.account.id)
+    expect(wrapper.get('main').attributes()).toHaveProperty('inert')
+    await wrapper.get('.test-local').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.test-local').exists()).toBe(false)
+    expect(wrapper.get('main').attributes()).not.toHaveProperty('inert')
+    expect(document.activeElement).toBe(localButton.element)
+    expect(createRoom).not.toHaveBeenCalled()
+    expect(joinRoom).not.toHaveBeenCalled()
+    expect(startGame).not.toHaveBeenCalled()
+    expect(wrapper.emitted('roomEntered')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('creates a cooperative room with the selected planet and difficulty', async () => {
+    const pinia = readyPinia()
+    const arcade = useArcadeStore(pinia)
+    const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(false)
+    const wrapper = mount(ArcadeHome, {
+      props: { ...deepwild, initialAction: 'create' },
+      global: { plugins: [pinia] },
+    })
+    await flushPromises()
+    expect(wrapper.get('.match-coop-action').text()).toBe('双人建房')
+    expect(wrapper.find('.spectator-browser').exists()).toBe(false)
+    const dialog = document.querySelector<HTMLElement>('.match-rule-modal')!
+    expect(dialog.textContent).toContain('苔海星')
+    expect(dialog.textContent).toContain('赤锈星')
+    for (const label of ['霜环星', '绝境', '私密房间']) {
+      const option = [...dialog.querySelectorAll<HTMLButtonElement>('.game-rule-settings button')]
+        .find(button => button.textContent?.includes(label))
+      option!.click()
+      await flushPromises()
+    }
+    expect(createRoom).not.toHaveBeenCalled()
+    dialog.querySelector<HTMLButtonElement>('footer button')!.click()
+    await flushPromises()
+    expect(createRoom).toHaveBeenCalledWith('deepwild', {
+      allowGuests: true, allowSpectators: false, planet: 'frost', hard: true, listed: false,
+    })
+    wrapper.unmount()
+  })
+
+  it('keeps room invitations on the cooperative flow even with a stale create action', async () => {
+    const pinia = readyPinia()
+    const arcade = useArcadeStore(pinia)
+    const joinRoom = vi.spyOn(arcade, 'joinRoom').mockResolvedValue(false)
+    const wrapper = mount(ArcadeHome, {
+      props: { ...deepwild, invitedRoom: 'a1b2', initialAction: 'create' },
+      global: { plugins: [pinia] },
+    })
+    await flushPromises()
+    expect(wrapper.find('.match-local-action').exists()).toBe(false)
+    expect(document.querySelector('.match-rule-modal')).toBeNull()
+    expect(wrapper.get<HTMLInputElement>('.room-code-input').element.value).toBe('A1B2')
+    await wrapper.get('.match-hero form').trigger('submit')
+    expect(joinRoom).toHaveBeenCalledWith('deepwild', 'A1B2', undefined)
+    wrapper.unmount()
   })
 
   it('shows a compact return action on the matching game page', async () => {

@@ -269,7 +269,7 @@ function openSharedChat() {
       role="status"
     >
       <strong>休闲局 · 本局不计战绩</strong>
-      <span>本局阵容包含游客，所有玩家的场次、胜负、历史和排行榜成绩均不会记录。</span>
+      <span>{{ roomShell.casualNotice ?? '本局阵容包含游客，所有玩家的场次、胜负、历史和排行榜成绩均不会记录。' }}</span>
     </section>
 
     <RoomLobbyStart
@@ -319,7 +319,7 @@ function openSharedChat() {
       <p v-else>暂无观众</p>
     </section>
 
-    <RoomRuleBar v-if="!isSolo" :snapshot="snapshot" @edit="openRuleEditor">
+    <RoomRuleBar v-if="!isSolo" :snapshot="snapshot" :casual-notice="roomShell.casualNotice" @edit="openRuleEditor">
       <component
         v-if="moduleRuleActions"
         :is="moduleRuleActions"
@@ -359,7 +359,7 @@ function openSharedChat() {
       <div v-if="snapshot.phase === 'finished' && !isSolo && !roomShell.handlesResult" class="surface result-banner">
         <small>{{ roomShell.finishedLabel ?? '本局结束' }}</small>
         <h2>{{ snapshot.winReason }}</h2>
-        <p>
+        <p v-if="!roomShell.casualNotice">
           {{ isSpectating
             ? `${perspectivePlayer?.name ?? '被观战玩家'}${snapshot.winnerPlayerIds.includes(snapshot.self.id) ? '赢了' : '未获胜'}`
             : snapshot.winnerPlayerIds.includes(snapshot.self.id) ? '你赢了' : '再接再厉' }}

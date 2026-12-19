@@ -1,0 +1,295 @@
+from __future__ import annotations
+
+import logging
+import secrets
+from copy import deepcopy
+from dataclasses import dataclass, field
+from typing import Any
+
+from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
+from backend.app.games.base import GameRuleError
+
+from .simulation import close_worker, simulate
+
+
+logger = logging.getLogger(__name__)
+PLANETS = ("moss", "rust", "frost")
+MAX_PENDING_PER_SEAT = 12
+MAX_FAILURES = 3
+PLANS = frozenset(
+    "camp ladder torch wall fire farm door bed kitchen locker wire heavywire "
+    "mill battery lamp desk bench vent scrubber gasgen gaspump duct gasfilter "
+    "gasout pump pipe outlet turret beacon".split()
+)
+ORDER_KEYS = PLANS.union(
+    {"dig", "gather", "priority", "erase", "remove", "unpipe", "unduct", "unwire"}
+)
+
+
+def _integer(value: Any, upper: int) -> bool:
+    return type(value) is int and 0 <= value < upper
+
+
+def _point(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"x", "y"}
+        and _integer(value["x"], 224)
+        and _integer(value["y"], 114)
+    )
+
+
+def _valid_command(command: dict[str, Any]) -> bool:
+    """Only pass small, well-shaped inputs. The simulation owns game rules."""
+    if not isinstance(command, dict) or len(command) > 7:
+        return False
+    if "planet" in command and not _integer(command["planet"], len(PLANETS)):
+        return False
+    kind, key = command.get("type"), command.get("key")
+    fields = command.keys() - {"type", "planet"}
+    value = command.get("value")
+    if not isinstance(kind, str) or ("key" in command and not isinstance(key, str)):
+        return False
+    if kind in {"eat", "feed", "starter", "continue", "recover"}:
+        return not fields
+    if kind == "pick":
+        return fields == {"look"} and _integer(command["look"], 6)
+    if kind in {"pass", "recruit"}:
+        return fields == {"look"} and _integer(command["look"], 2**31)
+    if kind == "speed":
+        return fields == {"value"} and _integer(value, 3)
+    if kind == "travel":
+        return fields == {"id"} and _integer(command["id"], len(PLANETS))
+    if kind == "gear":
+        return fields == {"key"} and key in {"axe", "tank", "blade", "coat", "compass"}
+    if kind == "trait":
+        return fields == {"key"} and key in {"miner", "cook", "scout", "guard"}
+    if kind == "option":
+        return (
+            fields == {"key", "value"}
+            and key in {"assist", "auto", "mining"}
+            and isinstance(value, bool)
+        )
+    if kind in {"priority", "train", "preset"}:
+        if not _integer(command.get("id"), 224 * 114):
+            return False
+        if kind == "preset":
+            return fields == {"id"}
+        if kind == "train":
+            return fields == {"id", "key"} and key in {"dig", "build", "gather", "service"}
+        return (
+            fields == {"id", "key", "value"}
+            and key in {"dig", "build", "gather", "tend", "cook", "power", "study"}
+            and _integer(value, 6)
+        )
+    if kind == "assign":
+        return (
+            fields == {"key", "from", "to"}
+            and key in ORDER_KEYS
+            and _point(command["from"])
+            and _point(command["to"])
+        )
+    if not _integer(command.get("x"), 224) or not _integer(command.get("y"), 114):
+        return False
+    if kind == "gasmode":
+        return (
+            fields == {"x", "y", "value"}
+            and isinstance(value, str)
+            and value in {"oxygen", "carbon", "methane", "rest", "auto"}
+        )
+    if "value" in fields and not isinstance(value, bool):
+        return False
+    if kind in {"drop", "boost"}:
+        if kind == "boost" and "value" not in fields:
+            return False
+        if key == "build":
+            plan = command.get("plan")
+            if not isinstance(plan, str) or plan not in PLANS:
+                return False
+            fields.remove("plan")
+        elif key not in {"dig", "gather", "remove"}:
+            return False
+        return fields <= {"x", "y", "key", "value"}
+    if fields - {"x", "y", "key", "value"}:
+        return False
+    if kind == "power":
+        return key == "reset" or (key in {"off", "coal"} and "value" in fields)
+    if kind in {"pump", "gaspump"}:
+        return key == "fuel" or (key == "closed" and "value" in fields)
+    return False
+
+
+@dataclass
+class DeepwildState:
+    seed: int = 0
+    hard: bool = False
+    tick: int = 0
+    packet: str = field(default="", repr=False)
+    picks: list[int | None] = field(default_factory=lambda: [None, None])
+    speed: int = 1
+    panel: str = ""
+    dead: bool = False
+    won: bool = False
+    errors: list[str] = field(default_factory=lambda: ["", ""])
+    actions: list[list[Any]] = field(default_factory=list)
+    failures: int = 0
+
+
+def _online(room: ArcadeRoom) -> list[bool]:
+    online = [False, False]
+    for player in room.players:
+        if player.is_seated_human and player.connected:
+            online[player.seat] = True
+    return online
+
+
+def _validate_frame(frame: dict[str, Any]) -> None:
+    picks, errors = frame["picks"], frame["errors"]
+    if not (
+        isinstance(frame["packet"], str)
+        and frame["packet"]
+        and isinstance(picks, list)
+        and len(picks) == 2
+        and all(n is None or _integer(n, 6) for n in picks)
+        and isinstance(errors, list)
+        and len(errors) == 2
+        and all(isinstance(error, str) for error in errors)
+        and _integer(frame["speed"], 3)
+        and frame["panel"] in ("", "death", "victory")
+        and isinstance(frame["dead"], bool)
+        and isinstance(frame["won"], bool)
+    ):
+        raise ValueError("Invalid simulation response")
+
+
+class DeepwildEngine:
+    key = "deepwild"
+    name = "深境纪元"
+    min_players = max_players = 2
+    manages_seating = True
+    realtime_tick_rate = realtime_snapshot_rate = 10
+
+    def initial_state(self) -> DeepwildState:
+        return DeepwildState()
+
+    def room_options(self, options: dict[str, Any]) -> dict[str, Any]:
+        planet = options.get("planet", "moss")
+        hard = options.get("hard", False)
+        listed = options.get("listed", True)
+        if planet not in PLANETS:
+            raise GameRuleError("请选择苔海星、赤锈星或霜环星")
+        if not isinstance(hard, bool):
+            raise GameRuleError("绝境模式设置不正确")
+        if not isinstance(listed, bool):
+            raise GameRuleError("房间公开设置不正确")
+        return {"planet": planet, "hard": hard, "listed": listed}
+
+    def start(self, room: ArcadeRoom) -> None:
+        if len(room.players) != 2 or {p.seat for p in room.human_players} != {0, 1}:
+            raise GameRuleError("双人探险需要两名玩家")
+        options = self.room_options(room.options)
+        room.state = DeepwildState(
+            seed=3 * (1 + secrets.randbelow(333_333_332)) + PLANETS.index(options["planet"]),
+            hard=options["hard"],
+        )
+        room.stats_eligible = False
+        room.phase = "playing"
+
+    def act(
+        self, room: ArcadeRoom, player: ArcadePlayer, action: str, payload: dict[str, Any]
+    ) -> None:
+        if (
+            room.phase != "playing"
+            or not player.is_seated_human
+            or not player.connected
+            or player not in room.players
+        ):
+            raise GameRuleError("当前不能操作这次探险")
+        if action != "command" or not _valid_command(payload):
+            raise GameRuleError("探险指令格式不正确")
+        state: DeepwildState = room.state
+        if sum(seat == player.seat for seat, _ in state.actions) >= MAX_PENDING_PER_SEAT:
+            raise GameRuleError("操作过于频繁，请稍后再试")
+        state.actions.append([player.seat, deepcopy(payload)])
+
+    async def tick(self, room: ArcadeRoom) -> bool:
+        if room.phase != "playing" or not all(_online(room)):
+            return False
+        state: DeepwildState = room.state
+        if not state.actions and (None in state.picks or not state.speed or state.panel):
+            return False
+
+        # Preserve the last committed packet and its inputs until the worker
+        # succeeds. A restarted worker can resume at exactly the same tick.
+        actions = state.actions.copy()
+        try:
+            frame = await simulate(
+                room.operation_id, state.tick, state.seed, state.hard, state.packet, actions
+            )
+            _validate_frame(frame)
+        except Exception:
+            state.failures += 1
+            logger.exception("Deepwild simulation failed", extra={"room_code": room.code})
+            if state.failures >= MAX_FAILURES:
+                state.errors = ["模拟暂时无法继续，合作探险已结束"] * 2
+                self._finish(room, "模拟暂时无法继续，合作探险已结束")
+            else:
+                state.errors = ["模拟暂时中断，正在重试"] * 2
+            return True
+
+        # Socket disconnects can be noticed while the worker is in flight.
+        # Discard that step; its cache will resync from the previous packet.
+        if room.phase != "playing" or room.state is not state or not all(_online(room)):
+            return False
+        state.packet = frame["packet"]
+        state.picks = frame["picks"]
+        state.speed = frame["speed"]
+        state.panel = frame["panel"]
+        state.dead = frame["dead"]
+        state.won = frame["won"]
+        state.errors = frame["errors"]
+        state.failures = 0
+        state.tick += 1
+        del state.actions[:len(actions)]
+        if state.dead and state.hard:
+            self._finish(room, "绝境模式下队长阵亡，合作探险已结束")
+        return True
+
+    def view(self, room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]:
+        state: DeepwildState = room.state
+        return {
+            "roomCode": room.code,
+            "tick": state.tick,
+            "revision": room.revision,
+            "seed": state.seed,
+            "hard": state.hard,
+            "picks": state.picks.copy(),
+            "packet": state.packet,
+            "seat": viewer.seat,
+            "online": _online(room),
+            "error": state.errors[viewer.seat],
+            "speed": state.speed,
+        }
+
+    realtime_frame = view
+
+    @staticmethod
+    def _finish(room: ArcadeRoom, reason: str) -> None:
+        room.state.actions.clear()
+        room.finish("draw", [], reason)
+
+    def manual_forfeit(self, room: ArcadeRoom, player: ArcadePlayer) -> bool:
+        self._finish(room, f"{player.name} 退出，合作探险已结束")
+        return False
+
+    def disconnect_timeout(self, room: ArcadeRoom, player: ArcadePlayer) -> bool:
+        self._finish(room, f"{player.name} 未能及时重连，合作探险已结束")
+        return False
+
+    def player_result(
+        self, room: ArcadeRoom, player: ArcadePlayer
+    ) -> tuple[str, str, bool]:
+        return "explorer", "team", False
+
+    async def close(self) -> None:
+        await close_worker()

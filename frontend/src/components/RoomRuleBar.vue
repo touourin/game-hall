@@ -4,7 +4,7 @@ import { Settings2 } from '@lucide/vue'
 import { gameRuleLabels } from '../gameRules'
 import type { ArcadeSnapshot } from '../types/arcade'
 
-const props = defineProps<{ snapshot: ArcadeSnapshot }>()
+const props = defineProps<{ snapshot: ArcadeSnapshot; casualNotice?: string }>()
 const emit = defineEmits<{ edit: [] }>()
 const isLobby = computed(() => props.snapshot.phase === 'lobby')
 const retentionLabel = computed(() => {
@@ -35,7 +35,8 @@ const labels = computed(() => [
         {{ snapshot.phase === 'finished' ? '修改下局规则' : '修改规则' }}
       </button>
     </div>
-    <p v-if="isLobby && (snapshot.statsEligible === false || snapshot.options.allowGuests)" role="status" class="lobby-guests">
+    <p v-if="isLobby && casualNotice" role="status" class="lobby-guests">{{ casualNotice }}</p>
+    <p v-else-if="isLobby && (snapshot.statsEligible === false || snapshot.options.allowGuests)" role="status" class="lobby-guests">
       {{ snapshot.statsEligible === false ? '已有游客加入，本局所有玩家均不计战绩。' : '若有游客参与开局，所有玩家均不计战绩。' }}
     </p>
   </section>

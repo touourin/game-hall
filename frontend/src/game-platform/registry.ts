@@ -2,6 +2,7 @@ import avalonGame from '../games/avalon'
 import chessGame from '../games/chess'
 import criticalCrossingGame from '../games/critical_crossing'
 import deepShaftGame from '../games/deep_shaft'
+import deepwildGame from '../games/deepwild'
 import departedSuspicionGame from '../games/departed_suspicion'
 import doudizhuGame from '../games/doudizhu'
 import goGame from '../games/go'
@@ -33,6 +34,7 @@ export const BUILTIN_GAME_REGISTRATIONS = [
   doudizhuGame,
   junqiGame,
   pixelPushGame,
+  deepwildGame,
   reactionGame,
   deepShaftGame,
   schulteGame,

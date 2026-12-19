@@ -1,11 +1,12 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { deepwildScene } from './scripts/deepwild.mts'
 import { fileURLToPath, URL } from 'node:url'
 
 const backendTarget = process.env.VITE_DEV_BACKEND ?? 'http://127.0.0.1:10618'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), deepwildScene()],
   resolve: {
     alias: {
       '@game-hall/plugin-sdk': fileURLToPath(new URL('./src/plugin-sdk/index.ts', import.meta.url)),

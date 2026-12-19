@@ -10,6 +10,7 @@ export type BuiltinArcadeGameKey =
   | 'doudizhu'
   | 'junqi'
   | 'pixel_push'
+  | 'deepwild'
   | 'reaction'
   | 'deep_shaft'
   | 'schulte'

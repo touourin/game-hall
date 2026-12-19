@@ -24,9 +24,11 @@ describe('game categories', () => {
       3,
       2,
       7,
-      2,
+      3,
       communityGames.length,
     ])
+    expect(categories.find(category => category.id === 'party')?.games.map(game => game.key))
+      .toEqual(['pixel_push', 'deepwild', 'monopoly'])
     expect(new Set(categorizedKeys).size).toBe(GAME_CATALOG.length)
     expect(categorizedKeys).toHaveLength(GAME_CATALOG.length)
   })

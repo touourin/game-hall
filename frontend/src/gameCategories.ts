@@ -66,8 +66,8 @@ const CATEGORY_DEFINITIONS: readonly OfficialGameCategoryDefinition[] = [
     id: 'party',
     eyebrow: '乱斗 · 聚会',
     name: '多人派对',
-    description: '实时碰撞与轻策略同场，让朋友聚会既有笑声也有最后一刻的翻盘。',
-    gameKeys: ['pixel_push', 'monopoly'],
+    description: '和朋友闯荡异星、争夺擂台，或在棋盘上打出最后一刻的翻盘。',
+    gameKeys: ['pixel_push', 'deepwild', 'monopoly'],
   },
 ]
 

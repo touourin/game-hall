@@ -446,6 +446,22 @@ describe('ArcadeRoom', () => {
     expect(wrapper.get('.result-banner').text()).not.toContain('战绩已保存')
   })
 
+  it('explains cooperative play without attributing it to a guest or a loss', () => {
+    const room = snapshot('deepwild')
+    room.phase = 'finished'
+    room.statsEligible = false
+    room.winReason = '玩家一退出，合作探险已结束'
+    const wrapper = shallowMount(ArcadeRoom, {
+      props: { snapshot: room },
+      global: { plugins: [readyPinia()] },
+    })
+
+    expect(wrapper.get('.guest-match-notice').text()).toContain('双人合作')
+    expect(wrapper.text()).not.toContain('阵容包含游客')
+    expect(wrapper.get('.result-banner').text()).not.toContain('再接再厉')
+    expect(wrapper.get('.result-banner').text()).toContain('探险结束')
+  })
+
   it('uses the shared solo room shell for a one-player game', () => {
     const room = snapshot('hanoi')
     room.gameName = '汉诺塔'

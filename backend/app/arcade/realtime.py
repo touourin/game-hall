@@ -1389,7 +1389,10 @@ class ArcadeRealtime:
                     getattr(state, "stage", None),
                     getattr(state, "round_number", None),
                 )
-                changed = bool(tick_handler(room))
+                # A game may drive a separate simulation process. Keep the
+                # room lock while awaiting it, without blocking other rooms.
+                result = tick_handler(room)
+                changed = bool(await result if inspect.isawaitable(result) else result)
                 current_boundary = (
                     getattr(room.state, "stage", None),
                     getattr(room.state, "round_number", None),
@@ -1863,10 +1866,11 @@ class ArcadeRealtime:
             return
         if not room.stats_eligible:
             room.recorded = True
+            has_guest = any(player.is_guest for player in room.players)
             self.logger.info(
-                "Arcade match skipped because the round included a guest",
+                "Arcade match skipped because the round is unranked",
                 extra={
-                    "event": "match.skipped_guest",
+                    "event": "match.skipped_guest" if has_guest else "match.skipped_casual",
                     "game_id": room.game_id,
                     "game_key": room.game_key,
                     "room_code": room.code,

@@ -1,0 +1,25 @@
+const fs = require('node:fs');
+const read = f => fs.readFileSync(__dirname+'/'+f,'utf8');
+const scripts = [
+  'gas','ducts','plumbing','power','world','actors','structures','icons','audio',
+  'space-art','paths','rooms','workers-art','facilities','game','expedition',
+  'survey','residents','ore','colony','decisions','vision','landscape','power-view',
+  'render','gas-trial','power-trial','power-ui','planet-ui','people-ui','colony-ui','coop','ui',
+];
+function buildPage(hall=false) {
+  const plates = {};
+  for(const key of ['title','valley','cave','trees','soil']){
+    const data = fs.readFileSync(__dirname+'/art/'+key+'.webp');
+    plates[key] = 'data:image/webp;base64,'+data.toString('base64');
+  }
+  const files = hall ? ['hall-bridge',...scripts] : scripts;
+  const code = files.map(k=>read(k+'.js')).join('\n;\n');
+  new Function(code);
+  const example = name => JSON.stringify(JSON.parse(read(name+'.json'))).replaceAll('<','\\u003c');
+  const game = 'const plates='+JSON.stringify(plates)+';\nconst villageExample='+example('开拓队示例')
+    +',planetExample='+example('苔海星据点示例')+',waterExample='+example('水利演练')+';\n'+code;
+  const style = ['theme','colony','people','planet'].map(k=>read(k+'.css')).join('\n');
+  return read('shell.html').replace('/*STYLE*/',()=>style).replace('/*GAME*/',()=>game);
+}
+module.exports = {buildPage};
+if (require.main === module) fs.writeFileSync(__dirname+'/index.html',buildPage());

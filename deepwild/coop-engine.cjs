@@ -1,0 +1,62 @@
+// One isolated simulation per room. Browsers send orders, never inventories or world state.
+const fs=require('node:fs'),vm=require('node:vm');
+const sources=['gas','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
+const code=sources.map(k=>fs.readFileSync(__dirname+'/'+k+'.js','utf8')).join('\n;\n');
+const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x27||k===\x27victory\x27)panel=k}function closePanel(){panel=\x27\x27}'+'\n;('+engine.toString()+')(roomSeed,hardMode)');
+function engine(seed,hard){
+ let picks=[null,null],speed=1,remainder=0,notification='',until=0;
+ function act(seat,a){
+  if(!s){
+   if(a.type!=='pick'||!Number.isInteger(a.look)||a.look<0||a.look>=6)return '请先选择开拓者';
+   if(picks[1-seat]===a.look)return '同伴已经选走这位居民';
+   picks[seat]=a.look;
+   if(picks.every(n=>n!==null)){
+    newGame(seed,hard,picks,seed%3);
+    Colony.enable();Colony.planning=s.colony.planning=true;reveal()
+   }
+   return ''
+  }
+  if(a.planet!==undefined&&a.planet!==w.planet)return '星球已切换，请重新下单';
+  if(a.type==='recover'&&panel==='death'&&!s.dead){recover(true);return ''}
+  if(a.type==='continue'&&panel==='victory'){closePanel();return ''}
+  if(panel)return '当前世界已暂停';
+  if(a.type==='speed'&&[0,1,2].includes(a.value)){speed=a.value;return ''}
+  if(a.type==='eat'){eat();return ''}
+  if(a.type==='gear'&&typeof a.key==='string'&&Object.hasOwn(gears,a.key)){craft(a.key);return ''}
+  if(a.type==='trait'&&typeof a.key==='string'&&Object.hasOwn(traits,a.key)){upgrade(a.key);return ''}
+  if(a.type==='feed'){feed();return ''}
+  let res=Decisions.apply(a);
+  if(!res&&['assign','starter','recruit'].includes(a.type)){
+   notification=(seat?'二号':'一号')+'伙伴'+({assign:'更新了工单',starter:'规划了寝室',recruit:'邀请新居民加入'})[a.type];until=s.elapsed+2
+  }
+  return res
+ }
+ function advance(seconds){
+  if(!s||panel||!speed)return;
+  remainder+=Math.min(.4,seconds)*speed;
+  while(remainder>=1/60&&!panel){tick(1/60);remainder-=1/60}
+ }
+ // Checkpoints are produced only by this server. Resume a simulation after
+ // a worker restart or eviction without starting a fresh planet or roster.
+ function restore(d){
+  picks=d.picks;
+  if(!d.s)return;
+  s=d.s;w=s.w;speed=d.speed;
+  begin();Colony.receive({...d,first:true});reveal();
+  panel=d.panel;killCause=d.killCause;numbers=d.numbers;
+  remainder=d.remainder||0
+ }
+ function snapshot(full=false){
+  if(!s)return {seed,hard,picks};
+  const active=Colony.active.map(r=>({...r,path:full?r.path:r.path.slice(0,1),order:s.colony.orders.indexOf(r.job)}));
+  return {seed,hard,picks,s,speed,active,panel,killCause,numbers,remainder,visible:Array.from(visible),
+   message:toastTime>0?toast:until>s.elapsed?notification:'',obstacle:Colony.obstacle,revision:Colony.revision}
+ }
+ return {act,advance,snapshot,restore}
+}
+module.exports.create=(roomSeed,hardMode)=>{
+ const noop=()=>{},scope={roomSeed,hardMode,Sound:{play:noop,scene:noop},visible:new Set(),redrawMap:false,
+  resetView:noop,startUI:noop,choose:noop,localStorage:{setItem:noop,removeItem:noop}};
+ scope.window=scope;
+ return simulation.runInNewContext(scope)
+};

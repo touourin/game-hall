@@ -1,6 +1,7 @@
 import { createPinia } from 'pinia'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { COMMUNITY_GAME_REGISTRATIONS } from '../communityGameRegistry'
+import { GAME_CATALOG } from '../gameCatalog'
 import { useArcadeStore } from '../stores/arcade'
 import GameHall from './GameHall.vue'
 
@@ -212,6 +213,23 @@ describe('GameHall', () => {
     await wrapper.get('.theme-toggle').trigger('click')
     expect(titles()).toEqual(batch)
     expect(wrapper.emitted('select')).toHaveLength(1)
+  })
+
+  it('opens Deepwild from quick play and the multiplayer room picker', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: '', playerName: '游客', isGuest: true, createdAt: '' } },
+      global: { plugins: [readyPinia()], stubs: { teleport: true } },
+    })
+    const shortcut = '.game-shortcut[aria-label="打开深境纪元"]'
+    for (let i = 0; i < GAME_CATALOG.length && !wrapper.find(shortcut).exists(); i += 4) {
+      await wrapper.get('.quick header button').trigger('click')
+    }
+    await wrapper.get(shortcut).trigger('click')
+    await wrapper.get('.lobby-room-panel header button').trigger('click')
+    await wrapper.get('input[type="search"]').setValue('深境')
+    expect(wrapper.get('.results button').text()).toContain('1–2 人 · 多人派对')
+    await wrapper.get('.results button').trigger('click')
+    expect(wrapper.emitted('select')).toMatchObject([[{ key: 'deepwild' }], [{ key: 'deepwild' }]])
   })
 
   it('shares the current game across the deck and console, with distinct create and join actions', async () => {

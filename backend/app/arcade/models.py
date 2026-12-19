@@ -104,6 +104,11 @@ class ArcadeRoom:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     lobby_id: str = field(default_factory=lambda: secrets.token_urlsafe(16))
 
+    def __getstate__(self) -> dict[str, Any]:
+        # A contended lock retains its event loop even after all waiters leave.
+        # Keep the existing snapshot shape without serializing those live tasks.
+        return {**vars(self), "lock": asyncio.Lock()}
+
     @property
     def human_players(self) -> list[ArcadePlayer]:
         return [player for player in self.players if player.is_seated_human]
