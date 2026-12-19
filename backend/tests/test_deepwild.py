@@ -186,6 +186,27 @@ def test_liquid_modes_belong_to_pumps_and_outlets_in_both_seats():
         assert room.state.actions[-1] == [seat, {**command, "value": mode}]
 
 
+def test_climate_blueprints_and_thermostat_allow_only_shared_controls():
+    _, manager, room, _ = expedition(listed=False, planet="frost")
+    command = {"type": "settemp", "x": 109, "y": 39, "value": 22, "planet": 2}
+    for change in (
+        {"value": 0}, {"value": 22.0}, {"value": 53}, {"value": "-10"},
+        {"value": False}, {"value": []}, {"x": -1}, {"y": 114}, {"planet": 3},
+        {"key": "cooler"}, {"active": True}, {"heat": [20]}, {"seat": 1},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**command, **change})
+    assert not room.state.actions
+    point = {"x": 109, "y": 39}
+    for seat, plan in enumerate(("insulated", "cooler")):
+        submit(manager, room, seat, "assign", key=plan, planet=2, **{"from": point, "to": point})
+        submit(manager, room, seat, "drop", key="build", plan=plan, planet=2, **point)
+    for index, target in enumerate((-10, 8, 22, 30)):
+        seat = index % 2
+        submit(manager, room, seat, "settemp", **point, value=target, planet=2)
+        assert room.state.actions[-1] == [seat, {**command, "value": target}]
+
+
 def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
     _, manager, room, _ = expedition()
     command = {"type": "talent", "id": 0, "key": "stride", "value": True}

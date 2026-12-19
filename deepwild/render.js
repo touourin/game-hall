@@ -27,7 +27,7 @@ function resetView(){
 }
 function aimTile(){
  let x=floor((cam.x+pointer.x*cw/innerWidth)/16),y=floor((cam.y+pointer.y*ch/innerHeight)/16);
- if(!Colony.planning&&plans[chosen]&&!Power.cable(chosen)&&!['ladder','torch','wall','pipe','outlet','duct',...Ducts.kinds].includes(chosen)&&block(x,y)&&!block(x,y-1))y--;
+ if(!Colony.planning&&plans[chosen]&&needsFloor(chosen)&&block(x,y)&&!block(x,y-1))y--;
  return {x,y}
 }
 function glow(c,x,y,r,rgb,a=.72){
@@ -60,6 +60,31 @@ function atmosphere(i,u,v,t){
  }
  ctx.restore()
 }
+// One sample per surveyed cell, interpolated in world space. Paint behind
+// the people and machinery so inspection never hides the workplace.
+const temperatureWash=(()=>{
+ const sheet=surface(1,1),c=sheet.getContext('2d');
+ let world,seen,epoch,left,top,right,bottom;
+ return (x0,y0,x1,y1)=>{
+  const tick=floor((w.heatTick||0)/3);
+  if(world!==w||seen!==s.seen||epoch!==tick||x0<left||y0<top||x1>right||y1>bottom){
+   if(sheet.width!==w.w||sheet.height!==w.h){sheet.width=w.w;sheet.height=w.h}
+   world=w;seen=s.seen;epoch=tick;
+   left=Math.max(0,x0-3);top=Math.max(0,y0-3);
+   right=Math.min(w.w,x1+3);bottom=Math.min(w.h,y1+3);
+   c.clearRect(0,0,sheet.width,sheet.height);
+   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+    const i=y*w.w+x;
+    if(!seen[i])continue;
+    const degrees=Thermal.at(w,i),tile=w.tiles[i];
+    const extreme=degrees>52||degrees<=0;
+    const alpha=tile===9||tile===11?'56':tile?(extreme?'8a':'55'):(extreme?'cd':'ae');
+    rect(c,Thermal.color(degrees)+alpha,x,y,1,1)
+   }
+  }
+  ctx.drawImage(sheet,left,top,right-left,bottom-top,px(left),py(top),16*(right-left),16*(bottom-top))
+ }
+})();
 function gasBlasts(){
  for(const {i,life,power} of w.blasts){
   if(!s.seen[i])continue;
@@ -190,7 +215,8 @@ function liquidCell(c,i,x,y,t,depth,falling){
   if(!n)continue;
   const v=surface+filled*2,h=n*2,top=!depth&&!filled;
   c.save();
-  if(!w.landing)c.globalAlpha=.65;
+  if(w.landing&&ColonyUI.thermal)c.globalAlpha=.22;
+  else if(!w.landing)c.globalAlpha=.65;
   else if(ColonyUI.plumbing)c.globalAlpha=.73;
   rect(c,gradient(c,v-(filled?0:offset),72,washes[key]),x,v,16.23,h+.24);
   c.restore();
@@ -286,14 +312,15 @@ function render(t,dt){
  }
  Landscape.ground(ctx,x0,y0,x1,y1,cam,view.width/cw);
  Habitat.paint(ctx,px,py,t,Colony.planning);
- const roof=w.landing?Gas.skyline(w):w.surface;
+ const thermal=w.landing&&ColonyUI.thermal;
+ const roof=w.landing&&!thermal?Gas.skyline(w):w.surface;
  let light=[],waterCells=[];
  for(let x=x0;x<x1;x++){
   let depth=0;
   while(depth<5&&w.water[(y0-depth-1)*w.w+x])depth++;
   for(let y=y0;y<y1;y++){
    let u=px(x),v=py(y),i=y*w.w+x,id=w.tiles[i];
-   if(w.landing&&s.seen[i]&&!id&&y>=roof[x]&&w.water[i]<6)atmosphere(i,u,v,t);
+   if(w.landing&&!thermal&&s.seen[i]&&!id&&y>=roof[x]&&w.water[i]<6)atmosphere(i,u,v,t);
    else if(!w.landing&&!id&&y>=roof[x]&&mapMode&&Geology.freshAir(w,x,y))rect(ctx,'#3cf1d252',u,v,16.2,16.2);
    if(s.chip?.i===i&&id){
     ctx.save();ctx.translate(u,v);
@@ -308,6 +335,7 @@ function render(t,dt){
    }else depth=0
   }
  }
+ if(thermal)temperatureWash(x0,y0,x1,y1);
  Orbit.base(t,light);
  if(!ColonyUI.plumbing)pipework();
  if(!ColonyUI.ducting)pipework(true);
@@ -330,6 +358,7 @@ function render(t,dt){
     InkIcons.icon(ctx,k==='farm'?'food':'coal',0,0);ctx.restore()
    }
    if(['camp','torch','fire','beacon','lamp'].includes(k)&&stage)light.push([u,v-15,k==='camp'?125:94,'255,174,73']);
+   if(k==='cooler'&&stage)light.push([u,v-8,45,'103,238,255']);
    if(['mushroom','relic','crystal'].includes(k))light.push([u,v-11,k==='relic'?68:36,'77,252,227'])
   }
  }
@@ -418,10 +447,11 @@ function cursorHint(t){
  let {x,y}=aimTile(),id=block(x,y),o=interactable(x,y);
  let text='',reason='',build=plans[chosen],col='#ffe297';
  if(build&&!keys.KeyX){
-  reason=chosen==='wall'?'':placeReason(chosen,x,y);
-  text=chosen==='wall'?'安排居民筑墙':reason||'建造'+names[chosen];
+  const wall=wallPlanKind(chosen);
+  reason=wall?'':placeReason(chosen,x,y);
+  text=wall?'安排居民建造'+names[chosen]:reason||'建造'+names[chosen];
   col=reason?'#ff7961':'#94ffc1';ctx.globalAlpha=.68;
-  if(chosen==='wall')ColonyUI.wallPlan(px(x),py(y));
+  if(wall)ColonyUI.wallPlan(px(x),py(y),false,0,chosen);
   else ColonyUI.prop(ctx,chosen,px(x+.5),py(y+1),t,1);
   ctx.globalAlpha=1
  }else if(o&&chosen!=='sword'){
@@ -429,8 +459,10 @@ function cursorHint(t){
   if(o.ready>s.elapsed)text+=' · 再生中';
   else if(s.buildings.includes(o))text+=keys.KeyX?' · 拆除':o.fuel!=null?' · '+Math.ceil(o.fuel)+' 秒 · 添煤':o.kind==='farm'?' · '+floor(o.age/95*100)+'%':' · 互动';
   else if(['tree','boulder','crystal'].includes(o.kind))text+=' · 按住采集';
-  else text+=' · 采集'
- }else if(id&&s.seen[y*w.w+x])text=tiles[id]+' · 按住挖掘';
+  else text+=' · 采集';
+  if(w.landing&&ColonyUI.thermal&&s.seen[y*w.w+x])text=Thermal.label(w,y*w.w+x)+' · '+text
+ }else if(w.landing&&s.seen[y*w.w+x]&&(ColonyUI.thermal||id===11||w.insulation?.[y*w.w+x]))text=Survey.readout(w,s,x,y);
+ else if(id&&s.seen[y*w.w+x])text=tiles[id]+' · 按住挖掘';
  else if(w.landing&&w.water[y*w.w+x]&&s.seen[y*w.w+x])text=Survey.readout(w,s,x,y);
  if(!text||chosen==='sword'&&!keys.KeyX||!s.seen[y*w.w+x]&&!build)return;
  if(!canReach(x,y)){col='#ff9778';if(!reason)text+=gap({x,y})>4.5?' · 太远':' · 有遮挡'}
@@ -448,16 +480,19 @@ function drawMap(el,full=false){
  let z=full?ww/w.w:ww/48,u=full?0:ww/2-p.x*z,v=full?0:hh/2-(p.y-1)*z;
  const x0=full?0:Math.max(0,Math.floor(p.x-26)),x1=full?w.w:Math.min(w.w,Math.ceil(p.x+26)),
  y0=full?0:Math.max(0,Math.floor(p.y-15)),y1=full?w.h:Math.min(w.h,Math.ceil(p.y+14));
- if(redrawMap||!cartography||cartography.full!==full){
+ const thermal=!!w.landing&&ColonyUI.thermal;
+ if(redrawMap||!cartography||cartography.full!==full||cartography.thermal!==thermal){
   const cut=predicate=>Landscape.outline(x0,y0,x1,y1,(x,y)=>s.seen[y*w.w+x]&&predicate(x,y));
-  const gases=new Map(),liquids=new Map(),pressure=new Path2D(),roof=w.landing?Gas.skyline(w):w.surface;
+  const gases=new Map(),liquids=new Map(),heat=new Map(),pressure=new Path2D(),roof=w.landing&&!thermal?Gas.skyline(w):w.surface;
   function tint(paths,key,x,y){
    if(!paths.has(key))paths.set(key,new Path2D());
    paths.get(key).rect(x*16,y*16,16,16)
   }
   for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
    const i=y*w.w+x;
-   if(!s.seen[i]||w.tiles[i])continue;
+   if(!s.seen[i])continue;
+   if(thermal){tint(heat,Thermal.color(Thermal.at(w,i)),x,y);continue}
+   if(w.tiles[i])continue;
    if(w.water[i])tint(liquids,Liquid.kind(w,i),x,y);
    if(!w.landing||y<roof[x]||w.water[i]>=6)continue;
    tint(gases,Gas.kind(w,i),x,y);
@@ -465,7 +500,8 @@ function drawMap(el,full=false){
     pressure.moveTo(x*16,y*16+16);pressure.lineTo(x*16+16,y*16)
    }
   }
-  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<roof[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),liquids,
+  cartography={full,thermal,heat,territory:cut(()=>true),sky:!thermal&&cut((x,y)=>y<roof[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),liquids,
+   ice:w.ice&&cut((x,y)=>w.tiles[y*w.w+x]===11),insulated:w.insulation&&cut((x,y)=>w.insulation[y*w.w+x]),
    gases,pressure,air:mapMode&&!w.landing?cut((x,y)=>y>=w.surface[x]&&Geology.freshAir(w,x,y)):null};
   redrawMap=false
  }
@@ -478,28 +514,37 @@ function drawMap(el,full=false){
  c.save();c.translate(u,v);c.scale(z/16,z/16);
  const q=cartography;
  brush(c,q.territory,w.landing?Gas.types.thin.map:'#203440','#b59b67',1.9);
- for(const [kind,path] of q.gases)brush(c,path,mapMode?Gas.types[kind].color:Gas.types[kind].map);
- brush(c,q.pressure,null,'#ffdb91',2.6);
- brush(c,q.sky,'#93b6ac');
- if(q.air)brush(c,q.air,mapMode?'#65ffd3':'#36b49c');
- brush(c,q.earth,mapMode&&w.landing?'#4b4652':'#956c4d','#503933',2.4);
- for(const [key,path] of q.liquids)brush(c,path,Liquid.types[key].map);
- let ridge=new Path2D(),started=false;
- for(let x=x0;x<x1;x++){
-  let y=w.surface[x];
-  if(!s.seen[y*w.w+x]||!block(x,y)){started=false;continue}
-  if(!started)ridge.moveTo(x*16,y*16);else ridge.lineTo(x*16,y*16);
-  ridge.lineTo(x*16+16,y*16);started=true
- }
- brush(c,ridge,null,'#72833d',8);
- const ores={3:'#332638',4:'#ffab5b',5:'#6ce5d8',8:'#ffe782'};
- for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
-  let i=y*w.w+x;
-  if(s.seen[i]&&ores[w.tiles[i]])ellipse(c,x*16+8,y*16+8,6.7,5.3,ores[w.tiles[i]],-.48)
- }
- for(let o of w.props)if(o.kind==='tree'&&o.x>=x0&&o.x<x1&&s.seen[o.y*w.w+o.x]&&!(o.ready>s.elapsed)){
-  c.save();c.translate(o.x*16+8,(o.y+1)*16);
-  brush(c,'M0 -52L-14 -26L-8 -28L-19 -10L-3 -13L-2 0L2 0L3 -13L19 -10L8 -28L14 -26Z','#285745','#25372b',1.2);c.restore()
+ if(thermal){
+  for(const [color,path] of q.heat)brush(c,path,color);
+  brush(c,q.earth,'#1624354f','#142138b8',2.6);
+  if(q.insulated)brush(c,q.insulated,null,'#e3ffff',4);
+  if(q.ice)brush(c,q.ice,null,'#e3ffff',3)
+ }else{
+  for(const [kind,path] of q.gases)brush(c,path,mapMode?Gas.types[kind].color:Gas.types[kind].map);
+  brush(c,q.pressure,null,'#ffdb91',2.6);
+  brush(c,q.sky,'#93b6ac');
+  if(q.air)brush(c,q.air,mapMode?'#65ffd3':'#36b49c');
+  brush(c,q.earth,mapMode&&w.landing?'#4b4652':'#956c4d','#503933',2.4);
+  if(q.ice)brush(c,q.ice,'#bff8ff','#67bde7',2.4);
+  if(q.insulated)brush(c,q.insulated,'#7adcd9','#164557',2.4);
+  for(const [key,path] of q.liquids)brush(c,path,Liquid.types[key].map);
+  let ridge=new Path2D(),started=false;
+  for(let x=x0;x<x1;x++){
+   let y=w.surface[x];
+   if(!s.seen[y*w.w+x]||!block(x,y)){started=false;continue}
+   if(!started)ridge.moveTo(x*16,y*16);else ridge.lineTo(x*16,y*16);
+   ridge.lineTo(x*16+16,y*16);started=true
+  }
+  brush(c,ridge,null,'#72833d',8);
+  const ores={3:'#332638',4:'#ffab5b',5:'#6ce5d8',8:'#ffe782'};
+  for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
+   let i=y*w.w+x;
+   if(s.seen[i]&&ores[w.tiles[i]])ellipse(c,x*16+8,y*16+8,6.7,5.3,ores[w.tiles[i]],-.48)
+  }
+  for(let o of w.props)if(o.kind==='tree'&&o.x>=x0&&o.x<x1&&s.seen[o.y*w.w+o.x]&&!(o.ready>s.elapsed)){
+   c.save();c.translate(o.x*16+8,(o.y+1)*16);
+   brush(c,'M0 -52L-14 -26L-8 -28L-19 -10L-3 -13L-2 0L2 0L3 -13L19 -10L8 -28L14 -26Z','#285745','#25372b',1.2);c.restore()
+  }
  }
  c.restore();
  let e=full?4.6:6;
@@ -510,7 +555,10 @@ function drawMap(el,full=false){
    brush(c,'M0 4L0 -9L12 -7L8 -4L12 -1L0 -2Z',color,'#221824',1.2);c.restore()
   }else ellipse(c,a,b,r,r,color,0,'#241e28',1.44)
  }
- for(let b of s.buildings)if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp');
+ for(let b of s.buildings){
+  if(b.kind==='cooler'&&s.seen[b.y*w.w+b.x])mark(b.x,b.y,b.active?'#b7ffff':'#87a7bf',e*.6);
+  else if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp')
+ }
  if(w.landing)for(const {x,y} of w.springs)if(s.seen[y*w.w+x]){
   c.save();c.translate(u+(x+.5)*z,v+(y+.5)*z);c.scale(e,e);
   brush(c,'M0 -1.3L1 0L0 1.3L-1 0Z','#89ffde','#112935',.32);c.restore()

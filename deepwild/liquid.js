@@ -68,6 +68,7 @@ const Liquid=window.Liquid=(()=>{
   const take=Math.min(n,w.water[from],capacity-w.water[to]);
   if(!w.liquid?.[from]){
    if(key&&key!=='water')return 0;
+   if(w.temp)Thermal.carryLiquid(w,from,to,take);
    w.water[from]-=take;w.water[to]+=take;return take
   }
   // Draw from the bottom when falling, from the surface on an overflow.
@@ -76,6 +77,7 @@ const Liquid=window.Liquid=(()=>{
   for(const k of order){
    const moved=Math.min(left,amount(w,from,k));
    if(!moved)continue;
+   if(w.temp)Thermal.carryLiquid(w,from,to,moved);
    change(w,from,k,-moved);change(w,to,k,moved);
    left-=moved;if(!left)break
   }
@@ -135,6 +137,7 @@ const Liquid=window.Liquid=(()=>{
  function vaporize(w,i,k,vent){
   if(vent===undefined||Gas.volume(w.gas[vent])>Gas.limit-12)return false;
   change(w,i,k,-1);
+  if(w.temp)Thermal.carryGas(w,i,vent,12);
   w.gas[vent]=Gas.add(w.gas[vent],STEAM,12);
   return true
  }
@@ -209,7 +212,7 @@ const Liquid=window.Liquid=(()=>{
   for(const id in w.liquid){
    const i=Number(id),v=w.liquid[i],cells=neighbors(w,i);
    if(v&0x000f)sewage(w,i,cells);
-   if(v&0x00f0){
+   if(!w.temp&&(v&0x00f0)){
     const steam=cells.find(j=>gasHas(w,j,STEAM,25)&&Gas.volume(w.gas[j])<=Gas.limit-12);
     if(steam!==undefined)vaporize(w,i,'brine',steam)
    }
@@ -219,5 +222,5 @@ const Liquid=window.Liquid=(()=>{
   for(const i of molten)if(quench(w,i,neighbors(w,i),buildings,actors))hardened=true;
   return hardened
  }
- return {types,keys,valid,set,kind,label,amount,transfer,flow,settle,hot,lavaContact,coolant,burnFuel,react}
+ return {types,keys,valid,set,kind,label,amount,transfer,flow,settle,hot,lavaContact,coolant,burnFuel,react,canHarden,vaporize}
 })();

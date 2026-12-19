@@ -164,7 +164,10 @@ const Ducts=(()=>{
      // The sky is an open reservoir. Account for each species released
      // outside rather than trying to overfill a surface tile at 100 O₂.
      const key='released'+species[k];out[key]=(out[key]||0)+1
-    }else g[dest]=Gas.add(g[dest],k,1);
+    }else{
+     if(w.temp)Thermal.carryGas(w,i,dest,1);
+     g[dest]=Gas.add(g[dest],k,1)
+    }
     available[k]--;total--;remaining--;
     sent.set(dest,Gas.add(sent.get(dest)||0,k,1))
    }

@@ -228,7 +228,7 @@
 
   // Atmospheric oxygen reaches 14 walkable cells from open sky, and 9 from a live ventilator.
   function refreshAir(world,buildings=[]) {
-    if(world.landing&&world.gas)return;
+    if(world.landing&&world.gas){window.Thermal?.init(world);return}
     const {w,h,tiles,water,surface} = world;
     const {air,queue,directions} = getBuffers(world);
     air.fill(0);
@@ -266,7 +266,7 @@
         queue[end++]=j;
       }
     }
-    if(world.landing)window.Gas.init(world,air);
+    if(world.landing){window.Gas.init(world,air);window.Thermal?.init(world)}
   }
   function freshAir(world,x,y) {
     if (x<0 || y<0 || x>=world.w || y>=world.h) return false;

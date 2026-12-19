@@ -119,6 +119,20 @@
         line('M24 26L37 22M24 38L28 37M34 35L46 31M25 50L35 47M43 44L55 40M8 16L20 12',2,'#f9f2d6');
         line('M9 26L12 23m1 5l3-3m-4 24l4-4m-1 6l4-4m17-7l3-4m1 3l3-4',1.4,'#3f5266');
         break;
+      case 'insulated':
+        shape('M4 16L42 5L59 12V48L21 59L4 51Z',steel(),3.5);
+        fill('M6 16L42 7L56 12L21 23Z','#eeffef');
+        fill('M6 18L21 24V57L6 50Z','#3f5267');
+        shape('M5 24L21 31L59 20V40L21 51L5 44Z',wash(26,23,31,49,'#2f7688','#80f7e1','#239ab0','#17566d'),2.9);
+        line('M6 17L21 24L58 13M21 24V58',2.6);
+        line('M23 41L31 31L40 36L49 26L57 31M7 35L12 31L18 39',2.8,'#155460');
+        line('M24 38L31 29L40 34L49 24L56 29',1.8,'#d4ffed');
+        for(const y of [25,53]){
+          oval(27,y,2.17,2.17,gold,1.36);
+          oval(53,y-7.31,2.17,2.17,gold,1.36)
+        }
+        flare(13,14,6);
+        break;
       case 'camp':
         shape('M44 26L43 8L53 8L53 30Z',bark());
         shape('M41 6L54 6L55 11L41 12Z','#839bb5',2.4);
@@ -411,6 +425,21 @@
         oval(44,37,15,15,brass(),3);oval(44,37,10,10,'#203d59',2);
         line('M35 37H53M44 28V46M38 31L50 43M38 43L50 31',2.3,gold);
         oval(44,37,4,4,gold,2);flare(53,14,6,gold);
+        break;
+      case 'cooler':
+        shape('M7 44H56L60 54H4Z',brass(),3.2);
+        shape('M8 20Q8 13 16 13H54Q60 13 60 20V42Q60 48 54 48H13Q8 48 8 43Z',steel(),3.3);
+        shape('M41 18H56V43H41Z','#20415b',2.4);
+        line('M46 23H52M46 28H52M46 33H52M46 38H52',2.66,'#9dfdfd');
+        oval(24,29,20,20,brass(),3.7);
+        oval(24,29,15.4,15.4,'#143f60',2.3);
+        for(let j=0;j<5;j++){
+          c.save();c.translate(24,29);c.rotate(j*Math.PI*.4);
+          shape('M-2 -2Q-11 -12 -2 -14Q4 -15 6 -11Q1 -9 2 -2Z',wash(0,-14,0,-1,'#effffd','#5de7ff','#2b94ce'),1.2);
+          c.restore()
+        }
+        oval(24,29,4.75,4.75,gold,2);
+        flare(51,12,8,'#caffff');flare(59,7,4);
         break;
       case 'gaspump':
         shape('M8 49H55L58 58H5Z',steel());

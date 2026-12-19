@@ -72,7 +72,7 @@
   const v=w.gas?.[i];
   if(!v||typeof v==='number'||!open(w,i))return '';
   if(v[4]>=6)return 'chlorine';
-  if(v[6]>=25)return 'steam';
+  if(v[6]>=25&&(!w.temp||Thermal.at(w,i)>Thermal.hot))return 'steam';
   if(volume(v)>125)return 'pressure';
   return v[7]>=8&&breathable(w,i)?'polluted':''
  }
@@ -165,8 +165,13 @@
    source[k]-=moved;dest[k]+=moved;prev=next
   }
  }
- function pair(g,i,j,top){
-  const left=g[i],right=g[j];
+ function pair(w,i,j,top){
+  const g=w.gas,left=g[i],right=g[j];
+  if(w.temp&&left!==right&&w.temp[i]!==w.temp[j]){
+   const delta=volume(left)-volume(right);
+   if(delta>1)Thermal.carryGas(w,i,j,delta>>1);
+   if(delta< -1)Thermal.carryGas(w,j,i,(-delta)>>1)
+  }
   if(typeof left==='number'&&typeof right==='number')return compactPair(g,i,j,top);
   const va=volume(left),vb=volume(right),diff=va-vb;
   if(!diff){
@@ -279,7 +284,7 @@
    const clean=min(4,v[7],v[4]*2);
    g[i]=add(add(add(v,4,-Math.ceil(clean/2)),7,-clean),0,clean)
   }
-  if(v[6]>=12&&w.gasTick%6===0){
+  if(!w.temp&&v[6]>=12&&w.gasTick%6===0){
    const cool=j=>w.liquid?Liquid.coolant(w,j):w.water[j];
    if((cool(i)||cool(i+W)||cool(i-W)||i%W&&cool(i-1)||(i+1)%W&&cool(i+1))&&drain(w,i))
     g[i]=add(g[i],6,-12)
@@ -333,6 +338,7 @@
    const n=min(remaining,limit-volume(g[j]));
    if(!n)continue;
    const dest=vector(g[j]);
+   if(w.temp)Thermal.carryGas(w,i,j,n);
    transfer(v,dest,n,remaining);
    g[j]=encode(dest);remaining-=n
   }
@@ -355,8 +361,8 @@
     g[i]=ambient;
     if(i<(sky[x]-1)*W&&(x+1===W||i<sky[x+1]*W))continue
    }
-   if(x+1<W&&open(w,i+1))pair(g,i,i+1,false);
-   if(i+W<N&&open(w,i+W))pair(g,i,i+W,true);
+   if(x+1<W&&open(w,i+1))pair(w,i,i+1,false);
+   if(i+W<N&&open(w,i+W))pair(w,i,i+W,true);
    if(typeof g[i]!=='number')react(w,i)
   }
   if(w.landing)oxygen(w,w.landing.y*W+w.landing.x,[17,10,14][w.planet]||14);
@@ -369,5 +375,5 @@
   return !!(w.liquid&&w.gasTick%6===0&&Liquid.react(w,buildings,actors))
  }
  window.Gas={species,types,pack,amount,combine,add,read,volume,valid,limit,kind,describe,label,
-  init,step,skyline,igniteAt,machinery,breathable,exhale,hazard,exposure,intake};
+  init,step,skyline,displace,igniteAt,machinery,breathable,exhale,hazard,exposure,intake};
 })();

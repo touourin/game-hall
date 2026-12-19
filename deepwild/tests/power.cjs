@@ -7,7 +7,7 @@ const vm=require('node:vm');
 const env={};
 env.window=env;
 vm.createContext(env);
-for(const file of ['liquid.js','gas.js','plumbing.js','ducts.js','power.js']){
+for(const file of ['liquid.js','gas.js','thermal.js','plumbing.js','ducts.js','power.js']){
   vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),env,{filename:file});
 }
 const Power=vm.runInContext('Power',env),{Gas}=env;

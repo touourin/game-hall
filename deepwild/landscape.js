@@ -215,6 +215,60 @@ const Landscape = (() => {
   }
   c.restore()
  }
+ // A band of quilted insulation sits between riveted metal caps. Keep the
+ // centre line clear enough that a conduit is legible on top of the block.
+ function insulated(c,u,v){
+  c.save();c.translate(u,v);
+  const panel=new Path2D();panel.roundRect(.1,.14,15.8,15.75,1.57);
+  brush(c,panel,gradient(c,0,16,['#677888','#293c52','#122939']),'#1f1b30',.75);
+  const quilt=new Path2D();quilt.roundRect(.9,3,14.2,10,1.14);
+  brush(c,quilt,gradient(c,3,10,['#2d6679','#86ded8','#4aadb4','#236376']),'#16243a',.55);
+  brush(c,'M1 9L4 5L8 9L12 5L15 9M1 11L4 8L8 12L12 8L15 11',null,'#174955a6',.66);
+  brush(c,'M1.3 8L4 4.4L8 8.3L12 4.4L14.7 8',null,'#d0fff3',.47);
+  for(const y of [.37,12.39]){
+   const cap=new Path2D();cap.roundRect(.37,y,15.26,3.22,.91);
+   brush(c,cap,gradient(c,y,3.2,['#e0f4e3','#9bbac3','#546882']),'#272139',.46);
+   for(const x of [2.54,13.46])ellipse(c,x,y+1.52,.79,.81,'#ffcc78',0,'#52353d',.46)
+  }
+  c.restore()
+ }
+ // Paint connected ice as one sheet. Cracks and inclusions cross cell edges,
+ // but the clip keeps them inside the contour next to stone and open water.
+ function glacier(c,left,top,right,bottom){
+  const ice=outline(left,top,right,bottom,(x,y)=>block(x,y)===11);
+  c.save();c.clip(ice);
+  brush(c,ice,'#61add5');
+  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+   if(block(x,y)!==11)continue;
+   c.save();c.translate(x*16,y*16);
+   const r=rng(x*5591+y*12457),u=r()*13+1,v=r()*10+3;
+   if(block(x,y-1)!==11){
+    const shine=c.createRadialGradient(8,0,1,8,0,21);
+    shine.addColorStop(0,'#e1fffee6');shine.addColorStop(1,'#96edff00');
+    rect(c,shine,-13,-21,42,42)
+   }
+   c.translate(u,v);if(r()<.46)c.scale(-1,1);
+   c.rotate(r()*1.1-.55);
+   brush(c,'M-13 -6L0 0L-3 10L4 4L14 -15L1 -4Z',r()<.5?'#f3ffff38':'#19509329');
+   brush(c,'M0 0L4 4L-3 10Z','#27629145');
+   if(r()<.59){
+    brush(c,'M-13 -6L0 0L-1 4L-3 10M0 0L1 -4L6 -8',null,'#285e9088',.58);
+    brush(c,'M-9 -4.55L.25 -.24L1.42 -4.14L4 -6.35',null,'#e1ffffd4',.38)
+   }
+   for(let j=0;j<3;j++){
+    const a=.28+.53*r();
+    ellipse(c,6*r()-7,5*r()-3,a,a*.85,'#35739988',.2,'#efffff94',.26)
+   }
+   if(r()<.16)brush(c,'M0 -3Q.36 -.26 2.48 0Q.4 .26 0 3Q-.45 .22 -2.48 0Q-.34 -.25 0 -3Z','#f3ffff');
+   c.restore()
+  }
+  brush(c,ice,null,'#31669391',4.1);
+  brush(c,ice,null,'#cdfaff',1.87);
+  c.restore();brush(c,ice,null,'#172e54',.51)
+ }
+ // A normal wall can be replaced by an insulated one between two frames.
+ // Both have the same collision tile, so the art cache also tracks the lining.
+ const material=i=>w.tiles[i]===9&&w.insulation?.[i]? -9:w.tiles[i];
  function drip(c,x,y){
   let r=rng(55177*x+631*y);
   let long=r()*1.7+.62;
@@ -250,7 +304,7 @@ const Landscape = (() => {
   }else{
    let i=0;
    for(let y=cache.top;y<cache.bottom;y++)for(let x=cache.left;x<cache.right;x++){
-    if(w.tiles[y*w.w+x]!==cache.values[i++]){
+    if(material(y*w.w+x)!==cache.values[i++]){
      cache=drawEarth(cache.left,cache.top,cache.right,cache.bottom,quality);
      y=cache.bottom;break
     }
@@ -280,18 +334,22 @@ const Landscape = (() => {
   rect(c,gradient(c,16*24,1200,['#2e1c2c0f','#1b192353','#39365e44','#004b5b36','#29263e55','#341b375e','#630d1964']),X,Y,W,H);
   brush(c,rim,null,'#100d1f61',6.5);brush(c,rim,null,'#2c1924a3',2.7);
   brush(c,rim,null,'#daab7cca',1.3);
+  let frozen=false;
   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-   let id=block(x,y);
+   let id=material(y*w.w+x);
    values.push(id);
-   if(id===9)wall(c,x*16,y*16);
+   if(id===11)frozen=true;
+   if(id===-9)insulated(c,x*16,y*16);
+   else if(id===9)wall(c,x*16,y*16);
    if(id===3||id===4||id===5||id===8)veins(c,x,y,id)
   }
+  if(frozen)glacier(c,left,top,right,bottom);
   c.restore();
   brush(c,rim,null,'#281b21',.74);
   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
    let id=block(x,y);if(!id)continue;
    if(id===10&&!block(x,y-1))grass(c,x,y,!block(x-1,y),!block(x+1,y));
-   else if(id!==9&&!block(x,y+1)&&noise(x,y)<.42)drip(c,x,y)
+   else if(id!==9&&id!==11&&!block(x,y+1)&&noise(x,y)<.42)drip(c,x,y)
   }
   return {left,top,right,bottom,quality,values,img,world:w,pending:!tex.naturalWidth}
  }

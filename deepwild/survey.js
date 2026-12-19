@@ -85,11 +85,6 @@
     air:{kind:'air',text:'氧气流',color:'#82f2c8'},
     heat:{kind:'heat',text:'地热信号',color:'#ff9173'}
   };
-  const baseTemp=[16,38,-26];
-  function temperature(w,x,y){
-    const ground=w.surface?.[x]??24;
-    return Math.round((baseTemp[w.planet]??16)+.25*(y-ground)+1.1*Math.max(0,y-70));
-  }
   function fresh(w,x,y){
     return window.Geology?.freshAir(w,x,y);
   }
@@ -124,7 +119,7 @@
           if(air<3&&fresh(w,u,v))air++;
         }else if(id===4||id===8)metal++;
         else if(id===3||id===5)mineral++;
-        else if(id===6&&temperature(w,u,v)>=48)hot++;
+        else if(id===6&&Thermal.at(w,j)>=48)hot++;
       }
     }
     // Ignore isolated drips and single holes. Report a broad nearby feature,
@@ -138,22 +133,23 @@
     return null;
   }
 
-  const fallback=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土'];
-  function readout(w,s,x,y){
+  const fallback=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'];
+  function readout(w,s,x,y,details=true){
     x=Math.floor(x);y=Math.floor(y);
     if(!(x>=0&&x<w.w&&y>=0&&y<w.h))return '星图边界';
     const i=y*w.w+x;
     if(!s.seen[i])return '未勘探 · '+(signal(w,s,x,y)?.text||'暂无信号');
-    const id=w.tiles[i], temp=temperature(w,x,y)+'℃';
+    const id=w.tiles[i], temp=Thermal.label(w,i);
     if(id){
-      const name=(typeof tiles==='undefined'?fallback:tiles)[id]||'岩层';
-      const hint=id===7?'不可开挖':id===9?'可回收':
+      const name=id===9&&w.insulation?.[i]?'隔热墙':(typeof tiles==='undefined'?fallback:tiles)[id]||'岩层';
+      const hint=id===7?'不可开挖':id===9?'可回收':id===11?'凿开化水':
         ((id===5||id===6||id===8)&&!s.gear?.axe)?'需铜芯镐':'可开挖';
-      return name+' · '+temp+' · '+hint;
+      const amount=id===11?' · '+w.ice[i]+'/8':'';
+      return name+(details?amount+' · '+temp:'')+' · '+hint;
     }
     const level=w.water[i], gas=level>=6?'淹没':w.gas?Gas.describe(w,i):fresh(w,x,y)?'氧气充足':'缺氧';
     const liquid=level?' · '+Liquid.label(w,i)+' · 液位 '+Math.round(level*12.5)+'%':'';
-    return gas+liquid+(level&&Liquid.amount(w,i,'lava')?' · 岩浆烫伤危险':' · 地温 '+temp);
+    return temp+' · '+gas+liquid+(level&&Liquid.amount(w,i,'lava')?' · 岩浆烫伤危险':'');
   }
   window.Survey={reveal,signal,readout};
 })();

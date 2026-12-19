@@ -44,6 +44,12 @@
   <button class="frame planOnly geo" data-op="v-water" id="plumbing">水利 <kbd>P</kbd></button>
   <button class="frame planOnly geo" data-op="v-ducts" id="airworks">气路 <kbd>L</kbd></button>
   <button class="frame planOnly geo" data-op="v-electric" id="electricity">电力 <kbd>K</kbd></button>
+  <button class="frame geo" id="thermalToggle" data-op="v-thermal" aria-pressed="false">温度图 <kbd>Y</kbd></button>
+  <button class="frame planOnly" data-op="v-starter" id="starter">规划寝室</button>
+  <div class="frame planOnly geo" id="thermalTools" hidden>
+   <button data-op="v-tool-insulated"><canvas data-icon="insulated"></canvas>隔热墙</button>
+   <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机</button>
+  </div>
   <div class="frame planOnly geo" id="powerTools" hidden>
    <button data-op="v-tool-mill"><canvas data-icon="mill"></canvas>踏轮</button>
    <button data-op="v-tool-gasgen"><canvas data-icon="gasgen"></canvas>多燃料机</button>
@@ -52,10 +58,9 @@
    <button data-op="v-tool-wire" title="普通电线 · 4 kW"><canvas data-icon="wire"></canvas>普通线<small>4 kW</small></button>
    <button data-op="v-tool-heavywire" title="重载电线 · 10 kW"><canvas data-icon="heavywire"></canvas>重载线<small>10 kW</small></button>
    <button data-op="v-tool-unwire"><b>×</b>拆线</button>
-   <button data-op="v-probe"><canvas data-icon="breaker"></canvas>检查</button>
+   <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机<small>3 kW</small></button>
    <button data-op="v-fault" id="powerState" disabled></button>
   </div>
-  <button class="frame planOnly" data-op="v-starter" id="starter">规划寝室</button>
   <div class="frame planOnly geo" id="ductTools" hidden>
    <button data-op="v-tool-gaspump"><canvas data-icon="gaspump"></canvas>气泵</button>
    <button data-op="v-tool-duct"><canvas data-icon="duct"></canvas>气管</button>
@@ -85,8 +90,13 @@
   <div id="liquidLegend"></div>
   <div id="gasLegend"></div>
  </div>
+ <aside class="frame geo" id="thermalLegend" hidden>
+  <div>温度分布 · ℃<b id="leaderTemp"></b></div>
+  <div id="thermalScale"></div>
+ </aside>
  <aside class="frame planOnly geo" id="meter" hidden>
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
+  <div id="meterTemperature" hidden><span id="temperatureMaterial"></span><b id="temperatureValue"></b></div>
   <div id="meterState"></div>
   <div id="depthLine" hidden><span id="depthName">液位</span><i><b id="depthBar"></b></i><em id="depthValue"></em></div>
   <div id="liquidMix" hidden></div>
@@ -95,6 +105,10 @@
   <section id="powerMeter" hidden>
    <div class="circuitHeading"><strong id="powerDevice"></strong><b id="powerStatus"></b></div>
    <small id="powerInfo"></small>
+   <div id="coolerControls" hidden>
+    <div id="targetLabel">目标温度 · ℃</div>
+    <div id="targetChoices" role="group" aria-labelledby="targetLabel"></div>
+   </div>
    <div class="powerData">负载 <b id="demandValue"></b></div>
    <div class="powerTrack"><i id="demandBar"></i></div>
    <div class="powerData">储电 <b id="storeValue"></b></div>

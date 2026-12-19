@@ -55,6 +55,7 @@ const Colony=(()=>{
   if(!c.candidates.length)return '下批旅人还有 '+Math.ceil(Math.max(0,c.nextRecruit-s.elapsed))+' 秒到达';
   if(!s.home)return '需要一处据点木屋';
   if(s.buildings.filter(b=>b.kind==='bed'&&!wet(b.x,b.y)).length<c.crew.length+1)return '需备齐 '+(c.crew.length+1)+' 张干燥的床';
+  if(w.landing&&Thermal.unsafe(w,s.home.y*w.w+s.home.x))return '木屋温度危险，先调节室温';
   if(!CrewPaths.standable(w,s.buildings,s.home.x,s.home.y,{safe:true}))return '木屋需要通风和立足点';
   return s.inv.food<4?'还需 '+(4-s.inv.food)+' 份口粮':''
  }
@@ -99,7 +100,7 @@ const Colony=(()=>{
   }
   if(kind==='build'){
    if(block(x,y)&&!((Power.cable(plan)||plan==='duct')&&block(x,y)===9))return '等待挖掘';
-   if(!Power.cable(plan)&&!['ladder','torch','wall','pipe','outlet','duct',...Ducts.kinds].includes(plan)&&s.colony.orders.some(q=>q.kind==='dig'&&q.x===x&&q.y===y+1))return '下方计划挖空';
+   if(needsFloor(plan)&&s.colony.orders.some(q=>q.kind==='dig'&&q.x===x&&q.y===y+1))return '下方计划挖空';
    return placeReason(plan,x,y,true)
   }
   return ''
@@ -114,7 +115,7 @@ const Colony=(()=>{
   if(j.plan==='duct')return Ducts.has(w,x,y)||Ducts.port(at(x,y));
   if(j.pipe)return !Plumbing.has(w,x,y);
   if(j.plan==='pipe')return Plumbing.has(w,x,y)||Plumbing.port(at(x,y));
-  if(kind==='build')return !!at(x,y)||block(x,y)===9&&j.plan==='wall';
+  if(kind==='build')return !!at(x,y)||block(x,y)===9&&wallPlanKind(j.plan);
   if(kind==='remove')return !at(x,y)||at(x,y).kind==='beacon';
   return false
  }
@@ -122,7 +123,7 @@ const Colony=(()=>{
  function reset(r){Object.assign(r,idle());r.wait=.08}
  function order(k,x,y,priority=0,parent){
   let list=s.colony.orders;
-  if(!w.landing&&['wire','heavywire','unwire','pipe','outlet','unpipe','duct','unduct',...Ducts.kinds].includes(k))return 0;
+  if(!w.landing&&['insulated','cooler','wire','heavywire','unwire','pipe','outlet','unpipe','duct','unduct',...Ducts.kinds].includes(k))return 0;
   if((!['wire','heavywire','unwire','pipe','unpipe','duct','unduct'].includes(k)&&Expedition.protectedCell(x,y))||x<1||x>=w.w-1||y<2||y>=w.h-1||list.length>=MAX)return 0;
   const add=(kind,plan)=>{
    if(list.length>=MAX||list.some(o=>o.kind===kind&&o.x===x&&o.y===y&&
@@ -152,7 +153,7 @@ const Colony=(()=>{
   }
   if(k==='pipe'){
    if(block(x,y)||Plumbing.has(w,x,y)||Plumbing.port(at(x,y))||
-      list.some(j=>j.x===x&&j.y===y&&['wall','pump','outlet'].includes(j.plan)))return 0;
+      list.some(j=>j.x===x&&j.y===y&&(wallPlanKind(j.plan)||j.plan==='pump'||j.plan==='outlet')))return 0;
    return add('build',k)
   }
   if(k==='dig'){
@@ -162,7 +163,7 @@ const Colony=(()=>{
    return add(k)
   }
   if(k==='gather'||k==='remove')return finished({kind:k,x,y})?0:add(k);
-  if(!plans[k]||at(x,y)||block(x,y)===7||k==='wall'&&block(x,y)||list.some(o=>o.kind==='build'&&o.x===x&&o.y===y&&!Power.cable(o.plan)&&o.plan!=='duct'&&(o.plan!=='pipe'||k==='wall')))return 0;
+  if(!plans[k]||at(x,y)||block(x,y)===7||wallPlanKind(k)&&block(x,y)||list.some(o=>o.kind==='build'&&o.x===x&&o.y===y&&!Power.cable(o.plan)&&o.plan!=='duct'&&(o.plan!=='pipe'||wallPlanKind(k))))return 0;
   if(list.length>MAX-6)return 0;
   let o=thing(x,y),owner=y*w.w+x;
   if(o&&!(o.ready>s.elapsed)){
@@ -249,7 +250,7 @@ const Colony=(()=>{
   if(j.kind==='dig')return (.88+.48*toughness[block(j.x,j.y)])*(s.gear.axe?.65:1);
   if(j.kind==='build'){
    if(['pipe','duct','wire','heavywire'].includes(j.plan))return .65;
-   return ['ladder','wall','torch'].includes(j.plan)?1.25:3.6
+   return wallPlanKind(j.plan)||j.plan==='ladder'||j.plan==='torch'?1.25:3.6
   }
   if(j.kind==='gather')return thing(j.x,j.y)?.kind==='tree'?3:1.75;
   return {remove:1.6,tend:1.5,eat:1.5,study:15,cook:4,power:6}[j.kind]||1
@@ -258,14 +259,17 @@ const Colony=(()=>{
   return ['sleep','power','escape','yield'].includes(j.kind)?0:
    ['study','cook','tend','gather'].includes(j.kind)?1.75:2.68
  }
- function opts(j){return {avoidTarget:j.kind==='dig'||j.plan==='wall'}}
+ function opts(j){return {avoidTarget:j.kind==='dig'||wallPlanKind(j.plan)}}
  function route(f,j){return CrewPaths.route(f,j.x,j.y,range(j),opts(j))}
  function claimed(j){
   return active.some(r=>r.job&&(r.job===j||r.job.x===j.x&&r.job.y===j.y&&r.job.kind===j.kind))
  }
- function safeCell(i){
+ function freshCell(i){
   const x=i%w.w,y=floor(i/w.w)-1;
   return !Liquid.lavaContact(w,i)&&Geology.freshAir(w,x,y)&&!wet(x,y)
+ }
+ function safeCell(i){
+  return freshCell(i)&&(!w.landing||!Thermal.unsafe(w,i))
  }
  function queue(a,r){
   const c=s.colony,list=c.orders,low=a.energy<18,hungry=a.food<38&&(c.meals||s.inv.food);
@@ -284,17 +288,22 @@ const Colony=(()=>{
    if(score<cost&&(!rival||bid<rival.bid)){best=j;cost=score;loser=rival;r.bid=bid}
   }
   if(!safe){
-   // Get back to air by the shortest walk, even if that means dropping the current order.
+   // Retreat by the shortest walk to breathable air at a safe temperature.
    let n=Infinity;
    for(let i=0;i<f.steps.length;i++)if(f.steps[i]&&f.steps[i]<n&&safeCell(i)){
     n=f.steps[i];best={kind:'escape',x:i%w.w,y:floor(i/w.w)}
    }
-   if(!best){r.alarm=Liquid.lavaContact(w,a.y*w.w+a.x)?'岩浆求援':wet(a.x,a.y-1)?'被淹求援':'缺氧求援';r.wait=.6;return}
-  }else if(list.some(o=>o.plan==='wall'&&o.x===a.x&&(o.y===a.y||o.y===a.y-1))){
+   if(!best){
+    const i=a.y*w.w+a.x;
+    r.alarm=Liquid.lavaContact(w,i)?'岩浆求援':wet(a.x,a.y-1)?'被淹求援':
+     w.landing&&Thermal.unsafe(w,i)?'温度危险 · 求援':'缺氧求援';
+    r.wait=.6;return
+   }
+  }else if(list.some(o=>wallPlanKind(o.plan)&&o.x===a.x&&(o.y===a.y||o.y===a.y-1))){
    // An idle worker must be able to vacate a future wall cell.
    for(let d=1;d<=5&&!best;d++)for(let dx=-d;dx<=d;dx++)for(let sign of [-1,1]){
     let x=a.x+dx,y=a.y+sign*(d-Math.abs(dx));
-    if(list.some(o=>o.plan==='wall'&&o.x===x&&(o.y===y||o.y===y-1)))continue;
+    if(list.some(o=>wallPlanKind(o.plan)&&o.x===x&&(o.y===y||o.y===y-1)))continue;
     consider({kind:'yield',x,y},0)
    }
   }else if(hungry)best={kind:'eat',x:a.x,y:a.y};
@@ -394,15 +403,16 @@ const Colony=(()=>{
   r.dy=0;return false
  }
  function advance(a,r,dt){
-  const feet=a.y*w.w+a.x,fresh=safeCell(feet);
+  const feet=a.y*w.w+a.x,fresh=freshCell(feet);
+  const extreme=w.landing&&Thermal.unsafe(w,feet),safe=fresh&&!extreme;
   const risk=w.landing?Liquid.lavaContact(w,feet)?'lava':Gas.hazard(w,feet-w.w):'';
   if(w.landing)Gas.exposure(a,risk,dt,fresh,r.job?.kind==='sleep'&&!r.path.length);
   const danger=risk&&risk!=='polluted';
-  if(danger)a.energy=Math.max(0,a.energy-dt*(risk==='lava'?18:3));
+  if(danger||extreme)a.energy=Math.max(0,a.energy-dt*(risk==='lava'?18:3));
   const airUse=(Residents.equipped(a,'breath')?3.9:6)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;
-  if((!fresh&&kind!=='escape'&&j)||(fresh&&kind==='escape')){reset(r);return}
+  if((!safe&&kind!=='escape'&&j)||(safe&&kind==='escape')){reset(r);return}
   let resting=kind==='sleep'||kind==='rest';
   const appetite=(Residents.food[a.trait]||1)*(Residents.equipped(a,'ration')?.85:1);
   a.food=Math.max(0,a.food-dt*(w.planet===2?1.2:1)*appetite*(s.hard?.4:.31)*(j&&!resting?1.2:.78));
@@ -545,7 +555,8 @@ const Colony=(()=>{
    let why=reason(o);if(why)return why;
    if(possible(fields,o))return '等待空闲居民';
    raw??=s.colony.crew.map(a=>CrewPaths.field(w,s.buildings,a.x,a.y));
-   return possible(raw,o)?'沿途缺氧 · 接续供氧机':'无通路 · 铺梯或打通两格高的路'
+   if(!possible(raw,o))return '无通路 · 铺梯或打通两格高的路';
+   return w.landing?'沿途缺氧或温度异常 · 按 Q 探测':'沿途缺氧 · 接续供氧机'
   }
  }
  function status(a){
@@ -553,7 +564,10 @@ const Colony=(()=>{
   if(r.alarm)return r.alarm;
   if(a.sick)return '生病 · 效率 −30%';
   if(!r.job)return s.colony.started?'待命':'待派工';
-  if(r.job.plan==='wall')return r.path.length?'前往筑墙':'筑墙 '+floor(r.progress*100)+'%';
+  if(wallPlanKind(r.job.plan)){
+   const name=r.job.plan==='insulated'?'建隔热墙':'筑墙';
+   return r.path.length?'前往'+name:name+' '+floor(r.progress*100)+'%'
+  }
   return r.path.length?'前往'+action[r.job.kind]:jobName(r.job)
  }
  function receive(data){

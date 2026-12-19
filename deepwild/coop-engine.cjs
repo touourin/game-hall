@@ -1,6 +1,6 @@
 // One isolated simulation per room. Browsers send orders, never inventories or world state.
 const fs=require('node:fs'),vm=require('node:vm');
-const sources=['liquid','gas','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
+const sources=['liquid','gas','thermal','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
 const code=sources.map(k=>fs.readFileSync(__dirname+'/'+k+'.js','utf8')).join('\n;\n');
 const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x27||k===\x27victory\x27)panel=k}function closePanel(){panel=\x27\x27}'+'\n;('+engine.toString()+')(roomSeed,hardMode)');
 function engine(seed,hard){
@@ -48,6 +48,7 @@ function engine(seed,hard){
   // begin() is the solo entry path. It resets ongoing strikes and rebuilds
   // power networks. A co-op checkpoint already has exact device/worker state.
   s=d.s;w=s.w;speed=d.speed;page='run';
+  if(w.landing)Thermal.init(w);
   Colony.resume(d);
   visible=new Set(d.visible);
   panel=d.panel;killCause=d.killCause;numbers=d.numbers;

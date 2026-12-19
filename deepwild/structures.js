@@ -541,6 +541,40 @@
     box(2.7,-4.1,8.8,2.8,.78,soot);
     for(let i=0;i<3;i++)box(3.6+i*2.57,-3.53,1.76,1.56,.3,on?'#ffd956':'#565777',null)
   }
+  function cooler(on){
+    const cool=on?'#97f7ff':'#607488';
+    // A low enamel compressor with a brass scroll and louvred cold outlet.
+    metal(-10.48,-2.63,20.96,2.62);
+    box(-10.08,-14.18,20.16,12.57,2.1,grad(0,-14,0,-2,'#f4fff6','#86cfd5','#43728a','#1e435f'),ink,.86);
+    pen('M-8.3 -13.15H7.7','#f6ffff',.71);
+    box(3.4,-12.34,5.52,9.4,1.1,soot,ink,.56);
+    for(let n=0;n<4;n++){
+      const y=-11.4+n*1.46;
+      pen('M4.44 '+y+'l3.32 -.25',cool,.72)
+    }
+    box(4.26,-5.37,3.77,1.51,.5,on?'#7fffd8':'#b4744a',null);
+    for(const x of [-8.66,8.77])rivet(x,-1.51,.59);
+    oval(-3.21,-8.27,6.93,6.93,grad(-9,-13,1,-3,'#fff6b7','#d48136','#754034','#f6b565'),ink,.8);
+    oval(-3.21,-8.27,5.62,5.62,on?'#124465':'#2b374a',ink,.57);
+    pen('M-9.2 -10.1Q-7.76 -14.6 -2.95 -14.48',pale,.54)
+  }
+  function chill(t,on){
+    local(-3.21,-8.27,on?t*147:14,1,1,()=>{
+      for(let j=0;j<5;j++)local(0,0,j*72,1,1,()=>{
+        path('M-.74 -.73Q-3.91 -4.11 -.58 -5.03Q.95 -5.4 2.17 -4.17Q.35 -3.28 .75 -.68Z',
+          on?grad(0,-5,0,0,'#f4ffff','#61e0fe','#1680bf'):'#7090a5',soot,.33)
+      })
+    });
+    oval(-3.21,-8.27,1.89,1.89,gold,ink,.41);rivet(-3.21,-8.27,.91);
+    if(!on)return;
+    glow(5.55,-8.82,7.2,'96,241,255',.28);
+    for(let j=0;j<6;j++){
+      const a=(t*.78+j/6)%1,x=4.4+j%3+4.4*sin(4*a+j*.4),y=-10-15*a;
+      const fade=sin(a*Math.PI);
+      glow(x,y,2.2+3.7*a,'157,241,255',.54*fade);
+      if(j%2===0)star(x,y,1.04*fade,'#ebfffe')
+    }
+  }
   function bench() {
     for(const x of [-10.46,10.45])beam('M'+x+' -1L'+x*.81+' -11',3.42);
     timber(-10.61,-5.87,21.38,2.52);
@@ -635,7 +669,7 @@
     })
   }
   const staticArt={
-    camp,berry,boulder,fern,mushroom,crystal,bench,turret,chest,scrubber,gasgen,outlet,pipe:waterPipe,
+    camp,berry,boulder,fern,mushroom,crystal,bench,turret,chest,scrubber,gasgen,cooler,outlet,pipe:waterPipe,
     gaspump:gasPump,duct:gasDuct,gasfilter:gasFilter,gasout:gasOut,
     wire:on=>wireSegment(on,false),heavywire:on=>wireSegment(on,true),
     relic:on=>shrine(on,false),beacon:on=>shrine(on,true),
@@ -645,6 +679,7 @@
   function effects(kind,t,on) {
     switch(kind){
       case 'camp':cottageLife(t,on);break;
+      case 'cooler':chill(t,on);break;
       case 'wire':
       case 'heavywire':
         if(on)glow(0,-8,4.2,kind==='wire'?'255,225,67':'255,147,42',.19+.14*sin(t*4.7));
@@ -779,6 +814,7 @@
     c=ctx;c.save();c.translate(x,y);c.lineJoin=c.lineCap='round';c.imageSmoothingEnabled=true;
     // Ports may be stacked without clearance, even on a vertical duct run.
     if(kind==='gaspump')c.scale(.75,.75);
+    if(kind==='cooler')c.scale(.82,.82);
     if(kind==='gasfilter')c.scale(1,.82);
     if(kind==='fern')c.transform(1,0,sin(t*1.73+x*.04)*.053,1,0,0);
     c.drawImage(sheet,-width/2,3-height,width,height);effects(kind,t,on);

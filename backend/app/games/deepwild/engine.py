@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 MAX_PENDING_PER_SEAT = 12
 MAX_FAILURES = 3
 PLANS = frozenset(
-    "camp ladder torch wall fire farm door bed kitchen locker wire heavywire "
+    "camp ladder torch wall insulated cooler fire farm door bed kitchen locker wire heavywire "
     "mill battery lamp desk bench vent scrubber gasgen gaspump duct gasfilter "
     "gasout pump pipe outlet turret beacon".split()
 )
@@ -115,6 +115,12 @@ def _valid_command(command: dict[str, Any]) -> bool:
         )
     if not _integer(command.get("x"), 224) or not _integer(command.get("y"), 114):
         return False
+    if kind == "settemp":
+        return (
+            fields == {"x", "y", "value"}
+            and type(value) is int
+            and value in {-10, 8, 22, 30}
+        )
     if kind in {"gasmode", "liquidmode"}:
         return (
             fields == {"x", "y", "value"}

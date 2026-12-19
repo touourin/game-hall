@@ -2,15 +2,20 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
-const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土'],
- loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone'],
- toughness=[0,1,2,2,3,4,4,999,4,1,1];
+const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
+const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'],
+ loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone',null],
+ toughness=[0,1,2,2,3,4,4,999,4,1,1,1];
+function wallPlanKind(k){return k==='wall'||k==='insulated'}
+function needsFloor(k){
+ return !wallPlanKind(k)&&!Power.cable(k)&&!Ducts.kinds.includes(k)&&!['ladder','torch','pipe','outlet','duct'].includes(k)
+}
 const plans={
  camp:[{wood:6,stone:4},'照明、休养和重生。落成后成为新的归还点，地表地下均可建。'],
  ladder:[{wood:1},'每份木材做 4 节。井里按 W 上爬，按 S 下行。'],
  torch:[{wood:1,coal:1},'照亮暗处，拓宽视野。明火可能引燃可燃气体。'],
  wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用镐回收。'],
+ insulated:[{stone:2,coal:1},'居民施工，阻隔气体和液体，减缓热量传递。用镐回收石料和煤炭。'],
  fire:[{wood:3,stone:3},'在火旁吃口粮，恢复更多体力和生命。明火可能引燃可燃气体。'],
  farm:[{wood:3,seed:1},'空气充足、光照良好的干地上，约 95 秒产出 3 份口粮。采完再长。'],
  door:[{wood:2},'占两格高。居民可自由穿过，隔出独立房间。门不挡水、气。'],
@@ -22,6 +27,7 @@ const plans={
  mill:[{wood:4,stone:3,copper:2},'居民自动踩踏发电 6 kW，消耗体力。自带 20 kJ 缓冲，电线接底座。'],
  battery:[{stone:4,copper:3},'存储本线路的余电，停发时自动放电。容量 100 kJ，断线保留电量。',1],
  lamp:[{copper:2,coal:1},'用电 1 kW，照亮附近五格，令田圃生长加快 35%。',1],
+ cooler:[{copper:4,stone:2},'接电后降低附近温度，按 Q 调节目标温度。运行需 3 kW，达到目标后自动待机。',1],
  desk:[{wood:4,copper:2},'居民在此研习建造与勘探，持续积累个人经验。',1],
  bench:[{wood:5,stone:5,copper:2},'在工坊旁制作铜镐、气瓶等装备，解锁机械建筑。'],
  vent:[{stone:4,copper:3,coal:1},'向通路补充氧气，自带 120 秒燃料。接线后用电 2 kW。',1],
@@ -41,7 +47,7 @@ const gears={
  axe:[{wood:3,copper:5},'铜芯镐','pick','能凿开玄武岩和深层矿脉，挖掘伤害翻倍。'],
  tank:[{copper:5,gem:2},'双气瓶','air','储氧上限增加 65，制作时立即补满。'],
  blade:[{copper:4,gem:2},'晶刃','sword','每次挥击多造成 14 点伤害。'],
- coat:[{gem:3,coal:4,copper:2},'隔热衣','heart','免疫深层地热，蒸汽烫伤降低 80%，受到的攻击减少 25%。'],
+ coat:[{gem:3,coal:4,copper:2},'隔热衣','heart','抵御环境高温和严寒，蒸汽烫伤降低 80%，受到的攻击减少 25%。'],
  compass:[{copper:3,gem:1},'寻迹仪','map','在地图和视野边缘指引最近的远古石碑。']
 };
 const traits={miner:['矿工','pick','凿击间隔缩短 28%，采掘矿脉偶尔多得 1 份。'],cook:['炊事员','food','饥饿速度减慢 23%，收获田圃多得 1 份。'],scout:['斥候','air','视野扩大 2 格，移动速度提高 18%。'],guard:['守护者','sword','生命上限增加 35，挥击伤害提高 6。']};
@@ -137,7 +143,7 @@ function canReach(x,y,r=4.45){
 }
 function homeAt(o){return s.home&&s.home.x===o.x&&s.home.y===o.y}
 function placeReason(k,x,y,worker=false){
- if(!plans[k]||!w.landing&&['wire','heavywire','scrubber','gasgen','pipe','outlet','duct',...Ducts.kinds].includes(k))return '未知建筑';
+ if(!plans[k]||!w.landing&&['insulated','cooler','wire','heavywire','scrubber','gasgen','pipe','outlet','duct',...Ducts.kinds].includes(k))return '未知建筑';
  if(!Power.cable(k)&&k!=='pipe'&&k!=='duct'&&Expedition.protectedCell(x,y))return '着陆舱和氧泉需要保留';
  if(y<2||x<=0||x>=w.w-1||y>=w.h-1||block(x,y)&&!((Power.cable(k)||k==='duct')&&block(x,y)===9))return '请选择空地';
  if(!worker&&!canReach(x,y))return '走近一些，或先挖开挡路的岩层';
@@ -155,17 +161,17 @@ function placeReason(k,x,y,worker=false){
   if(Plumbing.has(w,x,y)||Plumbing.port(at(x,y)))return '此处已有管线或接口';
   return canAfford(k)?'':'缺少石料'
  }
- if(k==='wall'&&w.landing){
+ if(wallPlanKind(k)&&w.landing){
   if(Plumbing.has(w,x,y))return '先拆除输水管';
   if(w.water[y*w.w+x]&&!Geology.displace(w,x,y))return '液体无处排出，先用泵抽走'
  }
  if(at(x,y+1)?.kind==='door')return '木门需要两格净高';
- if(k==='wall'&&Colony.occupied(x,y))return '居民正在通行';
+ if(wallPlanKind(k)&&Colony.occupied(x,y))return '居民正在通行';
  if(at(x,y)||thing(x,y)&&!(thing(x,y).ready>s.elapsed))return '这里已有物件，先采集或拆除';
  if(plans[k][2]&&!s.foundry)return '先建造一座工坊';
  let p=s.p;
- if(k==='wall'&&p.x+.34>x&&p.x-.34<x+1&&p.y>y&&p.y-1.66<y+1)return '不能堵住自己';
- if(k!=='wall'&&k!=='ladder'&&k!=='torch'&&k!=='outlet'&&!Ducts.kinds.includes(k)){
+ if(wallPlanKind(k)&&p.x+.34>x&&p.x-.34<x+1&&p.y>y&&p.y-1.66<y+1)return '不能堵住自己';
+ if(needsFloor(k)){
   if(!block(x,y+1))return '需要坚实地面';
   if(wet(x,y)&&k!=='pump')return '先排干液体';
   if(Colony.facilities.includes(k)&&k!=='bed'&&(block(x,y-1)||at(x,y-1)))return '这里需要两格净高';
@@ -178,7 +184,7 @@ function placeReason(k,x,y,worker=false){
 }
 function place(k,x,y,worker=false){
  // Only the resident completing a build order may turn a blueprint into terrain.
- if(k==='wall'&&!worker)return false;
+ if(wallPlanKind(k)&&!worker)return false;
  let reason=placeReason(k,x,y,worker);if(reason){if(!worker)tell(reason);return false}
  if(Power.cable(k)){
   const stock=k+'Stock';
@@ -199,13 +205,16 @@ function place(k,x,y,worker=false){
   w.pipeStock--; (w.pipes??={})[y*w.w+x]=0;
   sound('build');return true
  }
- if(k==='wall'&&w.landing&&w.water[y*w.w+x]&&!Geology.displace(w,x,y,true))return false;
+ if(wallPlanKind(k)&&w.landing&&w.water[y*w.w+x]&&!Geology.displace(w,x,y,true))return false;
  let remnant=thing(x,y);if(remnant)w.props.splice(w.props.indexOf(remnant),1);
  if(k==='ladder'){if(!s.stock){spend(plans[k][0]);s.stock=4}s.stock--}else spend(plans[k][0]);
- if(k==='wall'){
-  w.tiles[y*w.w+x]=9;w.water[y*w.w+x]=0
+ if(wallPlanKind(k)){
+  const i=y*w.w+x;
+  w.tiles[i]=9;w.water[i]=0;
+  if(k==='insulated')(w.insulation??={})[i]=1
  }else{
   let o={kind:k,x,y,active:true,age:0,fuel:['vent','pump','turret','scrubber','gaspump'].includes(k)?120:null,cd:0};
+  if(k==='cooler')o.target=22;
   if(w.landing&&Power.device(o)){
    if(Power.demand(o)&&Power.has(w,x,y))o.electric=true;
    if(Power.electrical(o)||!Power.demand(o))o.active=false
@@ -224,8 +233,8 @@ function place(k,x,y,worker=false){
   if(k==='camp'){s.home={x,y};tell('据点已建立 · 这里成为了重生点')}
   if(k==='beacon'&&!s.won){s.won=true;sound('win');openPanel('victory')}
  }
- syncAir();sound('build');drops(x+.5,y+.5,'#ffc574');if(!worker)learn(['ladder','wall','torch'].includes(k)?0:12);
- if(!worker&&!['ladder','wall','torch'].includes(k))choose('pick');
+ syncAir();sound('build');drops(x+.5,y+.5,'#ffc574');
+ if(!worker&&!['ladder','torch'].includes(k)){learn(12);choose('pick')}
  return true
 }
 function unwire(x,y){
@@ -273,7 +282,9 @@ function use(o){
  if(o.kind==='pump'&&w.landing&&o.fuel>=120)return tell('水泵 · '+Plumbing.status(o)+' · 规划时按 Q 可控制');
  if(w.landing&&Power.device(o)&&(!Power.demand(o)||Power.electrical(o))){
   const m=Power.inspect(w,s.buildings,o.x,o.y);
-  return tell(names[o.kind]+' · '+(m?.tripped?'已跳闸':o.active?'运行中':'待机')+' · 规划时按 Q 检查电路')
+  const status=m?.tripped?'已跳闸':o.off?'已关闭':o.active?'运行中':'待机';
+  if(o.kind==='cooler')return tell('制冷机 · '+status+' · 目标 '+(o.target??22)+'℃ · 规划时按 Q 调温');
+  return tell(names[o.kind]+' · '+status+' · 规划时按 Q 检查电路')
  }
  if(o.kind==='camp'){
   inspecting=o;sound('ui');openPanel('camp');return
@@ -328,12 +339,22 @@ function mine(x,y,worker=false){
  sound('pick');drops(x+.5,y+.5,['#b5805a','#d2ba90','#c7d4eb'][id%3]);
  if(!worker&&s.chip.n<toughness[id])return;
  if(above)w.props.splice(w.props.indexOf(above),1);
- if(s.chip?.i===i)s.chip=null;w.tiles[i]=0;
- let n=(id===3||id===4)?2:1;
- if(!worker&&s.skills.miner&&[3,4,5,8].includes(id)&&Math.random()<.32)n++;
- s.inv[loot[id]]+=n;
- if(![1,2,9,10].includes(id)||(!hasCamp()&&s.inv.stone<=4))float(x+.5,y,names[loot[id]]+' +'+n);
- if(!worker&&id!==9)learn([1,2,10].includes(id)?1:5);
+ if(s.chip?.i===i)s.chip=null;
+ if(id===11){
+  Thermal.thaw(w,i);
+  sound('splash');syncAir();return
+ }
+ w.tiles[i]=0;
+ if(id===9&&w.insulation?.[i]){
+  delete w.insulation[i];
+  gain(plans.insulated[0],x+.5,y)
+ }else{
+  let n=(id===3||id===4)?2:1;
+  if(!worker&&s.skills.miner&&[3,4,5,8].includes(id)&&Math.random()<.32)n++;
+  s.inv[loot[id]]+=n;
+  if(![1,2,9,10].includes(id)||(!hasCamp()&&s.inv.stone<=4))float(x+.5,y,names[loot[id]]+' +'+n);
+  if(!worker&&id!==9)learn([1,2,10].includes(id)?1:5)
+ }
  if(w.landing&&[i-w.w,i-1,i+1,i+w.w].some(u=>!w.tiles[u]&&w.water[u]<6&&Gas.volume(w.gas[u])>125)){
   sound('alert');tell('高压气室破口 · 远离气流，封墙或抽气减压',4)
  }
@@ -377,7 +398,7 @@ function hit(x,y,auto=false,secondary=false){
  }
  if(!auto&&!keys.KeyX){
   if(chosen==='sword')return strike();
-  if(chosen==='wall'){
+  if(wallPlanKind(chosen)){
    p.cool=.18;
    pointer.down=false;
    const cell={x,y};
@@ -579,7 +600,10 @@ function systems(dt){
  else if(risk==='pressure')hurt(2*dt,'高压冲击');
  else if(!p.air)hurt(8*dt,underwater?'溺水':'缺氧');
  else if(!p.food)hurt(3*dt,'饥饿');
- else if(p.y>87&&!s.gear.coat)hurt(2.6*dt,'地热灼伤');
+ else if(!s.gear.coat&&w.landing&&Thermal.unsafe(w,feet)){
+  const hot=Math.max(Thermal.at(w,feet),Thermal.at(w,feet-w.w))>Thermal.hot;
+  hurt(2.6*dt,hot?'高温灼伤':'严寒冻伤')
+ }else if(!w.landing&&p.y>87&&!s.gear.coat)hurt(2.6*dt,'地热灼伤');
  else if(p.food>42&&p.air>65&&near('camp',2.8)&&p.ifr<0)p.hp=Math.min(healthMax(),p.hp+dt*1.32);
  if(panel)return;
  s.deep=Math.max(s.deep,dep());s.spawnIn-=dt;
@@ -611,7 +635,9 @@ function systems(dt){
    const wasTripped=Object.keys(w.trips||{}).length;
    s.colony.power=Power.step(w,s.buildings);
    if(!wasTripped&&Object.keys(w.trips).length){tell('电路过载跳闸 · K 查线路，Q 关设备后合闸',5);sound('alert')}
-   if(Gas.step(w,s.buildings,actors,{network:true}))syncAir();
+   const rockChanged=Gas.step(w,s.buildings,actors,{network:true});
+   const iceChanged=Thermal.step(w,s.buildings,actors);
+   if(rockChanged||iceChanged)syncAir();
    Habitat.flood(w);
    if(w.blasts?.length)blastDamage(fy*w.w+fx);
    if(panel)return

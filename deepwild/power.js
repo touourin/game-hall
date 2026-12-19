@@ -2,7 +2,7 @@
 // tiles conduct. Storage and breaker latches survive splitting a circuit.
 const Power=(()=>{
  'use strict';
- const watts={lamp:1,vent:2,scrubber:2,turret:2,pump:2,gaspump:2};
+ const watts={lamp:1,cooler:3,vent:2,scrubber:2,turret:2,pump:2,gaspump:2};
  const storage={mill:20,gasgen:20,battery:100};
  const bundle={wire:12,heavywire:4};
  const cable=k=>k==='wire'||k==='heavywire';
@@ -12,7 +12,7 @@ const Power=(()=>{
  const rating=k=>k==='heavywire'?2:1;
  const index=(w,b)=>b.y*w.w+b.x;
  const wet=(w,b)=>b.kind!=='pump'&&w.water[index(w,b)]>=5;
- const electrical=b=>b.kind==='lamp'||b.electric&&!b.coalMode;
+ const electrical=b=>b.kind==='lamp'||b.kind==='cooler'||b.electric&&!b.coalMode;
  const demand=b=>watts[b.kind]||0;
  const capacity=buildings=>buildings.reduce((n,b)=>n+(storage[b.kind]||0),0);
  const total=buildings=>buildings.reduce((n,b)=>n+(b.charge||0),0);
@@ -30,6 +30,7 @@ const Power=(()=>{
    }
   }
   return Array.isArray(buildings)&&buildings.every(b=>
+   (b.kind!=='cooler'||(!b.coalMode&&b.fuel==null))&&
    (b.charge===undefined||Object.hasOwn(storage,b.kind)&&Number.isFinite(b.charge)&&b.charge>=0&&b.charge<=storage[b.kind])&&
    ['off','electric','coalMode'].every(k=>b[k]===undefined||typeof b[k]==='boolean'))
  }
@@ -75,12 +76,19 @@ const Power=(()=>{
     g.stores.push(b);m.capacity+=storage[b.kind];m.stored+=b.charge;
     if(b.kind!=='battery'&&!b.off){g.sources.push(b);m.sources++}
    }else if(wires[i]&&electrical(b)&&!b.off&&!b.closed&&(!pump(b)||ready.has(i))){
+    // The thermostat disconnects the compressor at its setpoint. A waiting
+    // unit neither consumes stored charge nor contributes to overload.
+    if(b.kind==='cooler'&&!Thermal.demand(w,b))continue;
     g.loads.push(b);m.load+=demand(b)
    }
   }
-  for(const {cells,m} of nets.values()){
+  for(const {cells,loads,m} of nets.values()){
    if(m.load>m.limit&&(m.sources||m.stored>0))m.tripped=true;
-   if(m.tripped)for(const i of cells)trips[i]=1;
+   if(m.tripped){
+    for(const i of cells)trips[i]=1;
+    // Changing a switch or setpoint can trip the line while time is paused.
+    for(const b of loads)b.active=false
+   }
    m.live=!m.tripped&&m.stored>0
   }
   return nets

@@ -4,7 +4,7 @@ let env={assert,console,visible:new Set(),redrawMap:false};
 env.window=env;
 const noop=()=>{};
 Object.assign(env,{startUI:noop,choose:noop,openPanel(k){assert.equal(k,'victory')},Sound:{scene:noop,play:noop},localStorage:{setItem:noop}});
-const sim=['liquid','gas','ducts','plumbing','power','world','paths','rooms','game','expedition','residents','ore','colony','vision','survey','decisions'].map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+const sim=['liquid','gas','thermal','ducts','plumbing','power','world','paths','rooms','game','expedition','residents','ore','colony','vision','survey','decisions'].map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
 vm.runInNewContext(sim+'\n;('+flight.toString()+')()',env);
 function flight(){
  function run(seconds){

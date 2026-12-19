@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const env={};
 env.window=env;
-const scripts=['liquid','gas','world','expedition','survey'].map(name=>
+const scripts=['liquid','gas','thermal','world','expedition','survey'].map(name=>
  fs.readFileSync(__dirname+'/../'+name+'.js','utf8')).join('\n;\n');
 const Expedition=vm.runInNewContext(scripts+'\n;Expedition',env);
 const {Geology,Liquid,Survey}=env;

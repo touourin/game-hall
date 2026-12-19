@@ -72,34 +72,37 @@ const Orbit=(()=>{
  let panels=[];
  // Measure the HUD at its own refresh rate, not for every animation frame.
  function hud(){
-  legend();
-  panels=['health','timeBox','minimap','colonyNav','crewList','planStock','planBar','speed','context','legend','meter','notice','warn']
+  if(!ColonyUI.thermal)legend();
+  panels=['health','timeBox','minimap','colonyNav','crewList','planStock','planBar','speed','context','legend','thermalLegend','meter','notice','warn']
    .map(id=>$(id).getBoundingClientRect()).filter(r=>r.width&&r.height)
  }
- // Limit the key to fluids present in the surveyed area currently in view.
+ // Only show fluids and ice in the surveyed area currently in view.
  function legend(){
   const x0=Math.max(0,floor(cam.x/16)),x1=Math.min(w.w,Math.ceil((cam.x+cw)/16));
   const y0=Math.max(0,floor(cam.y/16)),y1=Math.min(w.h,Math.ceil((cam.y+ch)/16));
   const visible=new Set(),liquids=new Set(),roof=Gas.skyline(w);
-  let high=false;
+  let high=false,ice=false;
   for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
    const i=y*w.w+x;
-   if(!s.seen[i]||w.tiles[i])continue;
+   if(!s.seen[i])continue;
+   if(w.tiles[i]===11)ice=true;
+   if(w.tiles[i])continue;
    if(w.water[i])for(const k of Liquid.keys)if(Liquid.amount(w,i,k))liquids.add(k);
    if(y<roof[x]||w.water[i]>=6)continue;
    visible.add(Gas.kind(w,i));if(Gas.volume(w.gas[i])>100)high=true
   }
   const pools=Liquid.keys.filter(k=>liquids.has(k));
   const keys=Object.keys(Gas.types).filter(key=>visible.has(key));
-  const root=$('gasLegend'),signature=pools.join()+'|'+keys.join()+high;
+  const root=$('gasLegend'),signature=pools.join()+'|'+keys.join()+high+ice;
   if(root.dataset.seen===signature)return;
   root.dataset.seen=signature;
-  $('liquidLegend').innerHTML=pools.map(k=>'<span style="--zone:'+Liquid.types[k].map+'">'+Liquid.types[k].name+'</span>').join('');
+  $('liquidLegend').innerHTML=pools.map(k=>'<span style="--zone:'+Liquid.types[k].map+'">'+Liquid.types[k].name+'</span>').join('')+
+    (ice?'<span style="--zone:#bff8ff">冰层</span>':'');
   root.innerHTML=keys.map(key=>'<span style="--zone:'+Gas.types[key].map+'">'+gasName(key,true)+'</span>').join('')+
     (high?'<span class="overpressure">高压</span>':'')
  }
  function labels(){
-  if(!w.landing||!Colony.planning)return;
+  if(!w.landing||!Colony.planning&&!ColonyUI.thermal)return;
   const c=window.document.getElementById('feedback').getContext('2d'),sx=innerWidth/cw,sy=innerHeight/ch;
   const small=innerWidth<680||innerHeight<550,cell=16*sx,compact=cell<17;
   c.save();c.font='600 '+(small?10:12)+'px "PingFang SC",sans-serif';c.textAlign='center';
@@ -127,14 +130,42 @@ const Orbit=(()=>{
   }
   // Pin annotations to live terrain. A cleared vein or a drained lake has no label.
   const known=(x,y)=>!!s.seen[y*w.w+x];
+  // Sample the same cell as the probe. The colour legend alone cannot
+  // distinguish a harmless warm pocket from a hot wall at its edge.
+  function degrees(x,y,name,offset=0){
+   const i=y*w.w+x;
+   if(!s.seen[i])return;
+   const t=Thermal.at(w,i),reading=compact?Math.round(t)+'℃':Thermal.label(w,i);
+   const ink=t>52?'#ff9083':t<=0?'#8ac4ff':Thermal.color(t);
+   tag(x+.5,y+.5-offset,(compact||!name?'':name+' · ')+reading,ink,offset*cell)
+  }
+  // Label the first solid layer below a lava pool, then any dangerously
+  // hot gas that has reached the landing chamber. Never sample blind cells.
+  function hotEdge(x,y){
+   for(let v=y+1;v<Math.min(y+7,w.h)&&known(x,v);v++){
+    const i=v*w.w+x,id=w.tiles[i];
+    if(id&&Thermal.at(w,i)>39)degrees(x,v,w.insulation?.[i]?'隔热墙':tiles[id]);
+    if(id||!Liquid.hot(w,i))break
+   }
+   if(cell<32)return;
+   let peak=52,air;
+   for(let v=Math.max(0,y-4);v<=Math.min(w.h-1,y+4);v++)for(let u=Math.max(0,x-4);u<=Math.min(w.w-1,x+4);u++){
+    const i=v*w.w+u;
+    if(!s.seen[i]||w.tiles[i]||w.water[i]||!w.gas[i])continue;
+    const t=Thermal.at(w,i);
+    if(t>peak){peak=t;air=[u,v]}
+   }
+   if(air)atmosphere(...air)
+  }
   function atmosphere(x,y,title=''){
    if(!known(x,y)||block(x,y)||wet(x,y)||at(x,y))return;
    const i=y*w.w+x,k=Gas.kind(w,i),high=Gas.volume(w.gas[i])>100;
    const name=high&&k==='air'?'氧气':gasName(k,compact);
+   if(ColonyUI.thermal)return degrees(x,y,title?'着陆舱':Gas.types[k].name);
    const status=(high?'高压 · ':'')+name;
    tag(x+.5,y+.45,(compact?'':title)+status,high?'#ffb387':Gas.types[k].color)
   }
-  if(powerPractice&&w.planet===0){
+  if(!ColonyUI.thermal&&powerPractice&&w.planet===0){
    const m=Power.inspect(w,s.buildings,116,39),gen=at(102,39),lamp=at(116,39);
    const water=at(107,43),air=at(120,39),good=Gas.breathable(w,44*w.w+123);
    if(gen?.kind==='gasgen')tag(102.6,36.6,compact?'多燃料机':'多燃料机 · '+(gen.off?'已关闭':gen.active?'6 kW':'待机'),'#ffdc93');
@@ -146,7 +177,7 @@ const Orbit=(()=>{
    tag(123.5,42.9,good?'工坊 · 可呼吸':'工坊 · 缺氧',good?'#95ffcf':'#ffb0bc');
    c.restore();return
   }
-  if(gasPractice&&w.planet===0){
+  if(!ColonyUI.thermal&&gasPractice&&w.planet===0){
    const dest=Gas.read(w,38*w.w+123);
    const breathable=Gas.breathable(w,38*w.w+123);
    const filter=at(106,39),pump=at(103,39);
@@ -163,30 +194,40 @@ const Orbit=(()=>{
    if(!compact)tag(126.6,40.8,'抽出 CO₂','#ffb1bd');
    c.restore();return
   }
+  if(ColonyUI.thermal)for(const b of s.buildings){
+   if(b.kind==='cooler')degrees(b.x,b.y,b.active?'制冷中':'制冷机',1.6)
+  }
   atmosphere(w.landing.x,w.landing.y-5,'着陆舱 · ');
   for(const spring of w.springs){
    const {x,y}=spring;
    if(!known(x,y))continue;
+   if(ColonyUI.thermal){degrees(x,y,'氧泉',2.2);continue}
    const state=w.springReached?'已连通':Gas.breathable(w,y*w.w+x)?'有氧':'缺氧';
    tag(x+.5,y-2.75,compact?'氧泉':'氧泉 · '+state,'#94ffe1')
   }
   function pool(x,y,inlet=false){
    const i=y*w.w+x;
-   if(!known(x,y)||!w.water[i])return;
-   const key=Liquid.kind(w,i),type=Liquid.types[key];
-   const name=Liquid.amount(w,i,key)<w.water[i]?'混合液':type.name;
+   const ice=w.tiles[i]===11;
+   if(!known(x,y)||!ice&&!w.water[i])return;
+   const key=Liquid.kind(w,i),type=ice?{name:'冰层',color:'#bbf6ff'}:Liquid.types[key];
+   const name=!ice&&Liquid.amount(w,i,key)<w.water[i]?'混合液':type.name;
+   if(ColonyUI.thermal){
+    degrees(x,y,name,inlet?1.7:0);
+    if(!compact&&Liquid.hot(w,i))hotEdge(x,y);
+    return
+   }
    if(inlet)tag(x+.5,y-1.2,name,type.color,cell*.85);
    else tag(x+.5,y+.5,name,type.color)
   }
   if(!compact){
-   const x=[104,105,103].find(x=>known(x,40)&&w.water[40*w.w+x]>0&&!w.water[39*w.w+x]);
+   const x=[104,105,103].find(x=>known(x,40)&&(w.water[40*w.w+x]||w.ice?.[40*w.w+x])&&!w.water[39*w.w+x]);
    if(x)pool(x,40,true)
   }
   for(const {x,y} of w.pools||[w.reservoir||{x:97,y:41}])pool(x,y);
   // Legacy saves have fixed landmarks. Contents are always measured live.
   for(const {x,y} of w.pockets||[{x:118,y:29},{x:97,y:36},{x:123,y:44}]){
    if(!known(x,y))continue;
-   if(w.water[y*w.w+x]>=5)pool(x,y);
+   if(w.water[y*w.w+x]>=5||w.ice?.[y*w.w+x])pool(x,y);
    else atmosphere(x,y)
   }
   function deposit(x,top,bottom,id){
@@ -196,7 +237,7 @@ const Orbit=(()=>{
     break
    }
   }
-  if(!compact||innerWidth>=620){
+  if(!ColonyUI.thermal&&(!compact||innerWidth>=620)){
    const left=w.springs[0]?.x<w.landing.x;
    deposit(left?102:121,37,40,4);deposit(left?121:102,37,40,3)
   }

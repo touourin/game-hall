@@ -5,7 +5,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const {create}=require('../coop-engine.cjs');
 const context={};
 context.window=context;
-for(const file of ['liquid','gas','world','paths']){
+for(const file of ['liquid','gas','thermal','world','paths']){
  vm.runInNewContext(fs.readFileSync(__dirname+'/../'+file+'.js','utf8'),context,{filename:file+'.js'})
 }
 const {Liquid,Gas,Geology,CrewPaths}=context;

@@ -1,5 +1,9 @@
 // Apply the same checked settlement commands in solo and co-op.
 const Decisions=(()=>{
+ function visibleCell(x,y){
+  return w.landing&&Number.isInteger(x)&&Number.isInteger(y)&&
+   x>=1&&y>=2&&x<w.w-1&&y<w.h-1&&s.seen[y*w.w+x]
+ }
  function apply(a){
   const c=s.colony,k=a.key;
   const who=Number.isInteger(a.id)?c.crew[a.id]:null;
@@ -29,14 +33,23 @@ const Decisions=(()=>{
    }
    case 'power':{
     const {x,y}=a;
-    if(!w.landing||!Number.isInteger(x)||!Number.isInteger(y)||x<1||y<2||x>=w.w-1||y>=w.h-1||!s.seen[y*w.w+x])break;
+    if(!visibleCell(x,y))break;
     if(k==='reset')return Power.reset(w,s.buildings,x,y)?'':'请先降低负载或升级整条电路，再合闸';
     const o=at(x,y);
     if(!Power.device(o)||typeof a.value!=='boolean')break;
     if(k==='off'&&!['pump','gaspump','battery'].includes(o.kind))o.off=a.value;
-    else if(k==='coal'&&o.fuel!==null&&Power.demand(o)){o.coalMode=a.value;o.electric=true}
+    else if(k==='coal'&&o.fuel!=null&&Power.demand(o)){o.coalMode=a.value;o.electric=true}
     else break;
     o.active=false;Power.init(w,s.buildings);return ''
+   }
+   case 'settemp':{
+    const {x,y,value}=a;
+    if(!visibleCell(x,y))break;
+    const o=at(x,y);
+    if(o?.kind!=='cooler'||!Thermal.targets.includes(value))return '请选择制冷机和目标温度';
+    if(o.target===value)return '';
+    o.target=value;o.active=false;
+    Power.init(w,s.buildings);return ''
    }
    case 'gasmode':{
     const o=w.landing&&s.buildings.find(b=>b.x===a.x&&b.y===a.y);
@@ -45,7 +58,7 @@ const Decisions=(()=>{
    }
    case 'liquidmode':{
     const {x,y,value}=a;
-    if(!w.landing||!Number.isInteger(x)||!Number.isInteger(y)||x<1||y<2||x>=w.w-1||y>=w.h-1||!s.seen[y*w.w+x])break;
+    if(!visibleCell(x,y))break;
     const o=at(x,y);
     if(!Plumbing.port(o)||!Plumbing.allowed(value))return '请检查水泵、出水口和液体类型';
     if(Plumbing.mode(o)===value)return '';

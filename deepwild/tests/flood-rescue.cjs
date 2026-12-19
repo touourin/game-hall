@@ -3,7 +3,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const noop=()=>{},env={assert,console,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},startUI:noop,choose:noop,localStorage:{setItem:noop}};
 env.window=env;
-const sources=['liquid','gas','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
+const sources=['liquid','gas','thermal','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
 let code=sources.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
 const scenario=vm.runInNewContext(code+'\n;('+rescue.toString()+')()',env);
 if(process.argv.includes('--demo'))fs.writeFileSync(__dirname+'/../水利演练.json',scenario);
@@ -11,7 +11,11 @@ function rescue(){
  // A western reservoir reaches the coal seam; a lower cavern can serve as the cistern.
  newGame(1455,false,[0],0);reveal();
  const index=(x,y)=>w.w*y+x;
- const volume=()=>w.water.reduce((a,b)=>a+b,0),total=volume();
+ // Remote steam pockets now condense as the world runs. Count the same
+ // water in all phases, in twelfths, while retaining the local flood checks.
+ const volume=()=>12*(w.water.reduce((a,b)=>a+b,0)+Object.values(w.ice||{}).reduce((a,b)=>a+b,0))+
+  w.gas.reduce((n,v)=>n+Gas.amount(v,6),0);
+ const total=volume();
  const run=n=>{for(let i=0;i<n*60;i++)tick(1/60);assert.equal(volume(),total)};
  const order=(key,x,y,u=x,v=y)=>assert.equal(Decisions.apply({type:'assign',key,from:{x,y},to:{x:u,y:v}}),'');
  function build(...args){
@@ -68,6 +72,6 @@ function rescue(){
  assert(at(108,39).active&&Habitat.benefit(108,39)==='shop');
  assert.equal(pump.state,'empty');
  assert(!s.colony.crew.some(a=>!a.air));
- console.log('Pipe repair, manual refueling, pump controls, room recovery and conserved '+total+' water units. Delivered '+out.sent+'.');
+ console.log('Pipe repair, manual refueling, pump controls, room recovery and conserved '+total+' water twelfths. Delivered '+out.sent+'.');
  return example
 }
