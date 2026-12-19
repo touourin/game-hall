@@ -12,7 +12,8 @@ function test(){
  const control=(x,y,value)=>assert.equal(Decisions.apply({type:'gaspump',key:'closed',x,y,value}),'');
  const mode=(x,y,value)=>assert.equal(Decisions.apply({type:'gasmode',x,y,value}),'');
  const i=(x,y)=>y*w.w+x;
- newGame(883,false,[0],0);reveal();
+ // A dry vacuum pocket lies directly under the eastern wall on this map.
+ newGame(6,false,[0],0);reveal();
  order('dig',121,38,122,39);run(18);
  order('bench',108,39);run(9);order('ladder',122,40,122,42);run(16);
  order('dig',123,40,126,40);run(13);

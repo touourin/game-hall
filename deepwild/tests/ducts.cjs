@@ -18,13 +18,13 @@ function mix(w,i){
   const {o2,co2,ch4}=Gas.read(w,i);
   return [o2,co2,ch4];
 }
+const amounts=v=>Array.from(Gas.species,(_,k)=>Gas.amount(v,k));
 function totals(w){
-  const sums=[0,0,0];
+  const sums=Array(Gas.species.length).fill(0);
   assert.equal(w.gas.length,W*H);
   for(let i=0;i<w.gas.length;i++){
     assert(Gas.valid(w.gas[i]),'invalid mixture or pressure at '+i);
-    const m=mix(w,i);
-    for(let k=0;k<3;k++)sums[k]+=m[k];
+    for(let k=0;k<sums.length;k++)sums[k]+=Gas.amount(w.gas[i],k);
   }
   return sums;
 }
@@ -58,7 +58,7 @@ function branch({w,buildings},mode,lower=false){
 // including the last partial delivery and frames where only one branch runs.
 function step({w,buildings,grid}){
   const pump=buildings[0],fuel=pump.fuel,power=grid.power,before=totals(w);
-  const sent=buildings.map(b=>b.sent??0),gas=w.gas.slice();
+  const sent=buildings.map(b=>b.sent??0),gas=w.gas.map(v=>Array.isArray(v)?v.slice():v);
   const pipes={...w.pipes},ductCells=Object.keys(w.ducts);
   Ducts.step(w,buildings,grid);
   assert.deepEqual(totals(w),before,'a species was lost, created or converted');
@@ -156,7 +156,7 @@ test('manual shutdown and flooding at any device stop the entire series circuit'
 
 test('no filter means no selected or residual gas, even on an intact line',()=>{
   const s=fixture(),out=s.buildings[1];
-  for(const mode of ['oxygen','carbon','methane','rest']){
+  for(const mode of [...Gas.species,'rest']){
     out.mode=mode;
     idle(s);
   }
@@ -309,4 +309,81 @@ test('only a sky-exposed surface port can exhaust into the open atmosphere',()=>
  w.tiles[at(out.x,out.y-1)]=9;
  idle(s);
  assert.equal(out.outdoors,false)
+});
+
+test('all eight filter modes isolate their component and preserve the other seven on reload',()=>{
+  const gases=['oxygen','carbon','methane','hydrogen','chlorine','natural','steam','polluted'];
+  assert.deepEqual(Array.from(Ducts.species),gases);
+  const sourceMix=[8,11,12,15,6,14,17,17];
+  for(const [k,mode] of gases.entries()){
+    const s=fixture(mode,sourceMix),{w,buildings}=s;
+    branch(s,'rest');
+    assert(Ducts.allowed('gasfilter',mode)&&Ducts.allowed('gasout',mode));
+    assert(Ducts.valid(w,buildings));
+    assert.equal(step(s),12);
+    const [pump,out,filter,other]=buildings;
+    assert.deepEqual(amounts(pump.flow),amounts(filter.flow));
+    assert.deepEqual(amounts(w.ductFlow[at(6,8)]),amounts(pump.flow));
+    assert.deepEqual(amounts(w.ductFlow[at(13,4)]),amounts(other.flow));
+    assert.equal(Ducts.color(out.flow),Ducts.colors[k]);
+    const restored=copy(s);
+    settle(s);settle(restored);
+    assert.deepEqual(copy(restored),copy(s));
+    assert.deepEqual(amounts(w.gas[target]),sourceMix.map((n,i)=>i===k?n:0),mode);
+    assert.deepEqual(amounts(w.gas[second]),sourceMix.map((n,i)=>i===k?0:n),mode);
+    assert.equal(Gas.volume(w.gas[source]),0);
+    assert.equal(out.sent,sourceMix[k]);
+    assert.equal(other.sent,100-sourceMix[k]);
+  }
+});
+
+test('a high-pressure cell can supply gas but never draws pump power as a destination',()=>{
+  const s=fixture('steam',[0,0,0,0,0,0,210,0]),{w,buildings}=s;
+  const [pump]=buildings,check=new Set();
+  pump.electric=true;
+  w.gas[target]=Gas.pack(0,0,0,120,0,0,0,60);
+  Ducts.step(w,buildings,{check});
+  assert.equal(check.size,0);
+  idle(s);
+  assert.equal(pump.state,'full');
+  assert.equal(Gas.volume(w.gas[source]),210);
+  w.gas[target]=Gas.pack(0,0,0,40,0,0,0,59);
+  Ducts.step(w,buildings,{check});
+  assert(check.has(at(pump.x,pump.y)));
+  assert.equal(step(s),1);
+  assert.deepEqual(amounts(w.gas[target]),[0,0,0,40,0,0,1,59]);
+  branch(s,'steam',true);
+  settle(s);
+  assert.equal(Gas.volume(w.gas[source]),109);
+  assert.equal(Gas.volume(w.gas[third]),100);
+  assert.equal(pump.sent,101);
+});
+
+test('a dedicated full outlet never spills its gas into the residual line',()=>{
+  const s=fixture('chlorine',[0,0,0,0,25,28,39,8]),{w}=s;
+  branch(s,'natural');branch(s,'rest',true);
+  w.gas[second]=Gas.pack(0,0,0,0,0,0,0,150);
+  settle(s);
+  assert.deepEqual(amounts(w.gas[target]),[0,0,0,0,25,0,0,0]);
+  assert.deepEqual(amounts(w.gas[third]),[0,0,0,0,0,0,39,8]);
+  assert.deepEqual(amounts(w.gas[source]),[0,0,0,0,0,28,0,0]);
+  w.gas[second]=0;
+  settle(s);
+  assert.deepEqual(amounts(w.gas[second]),[0,0,0,0,0,28,0,0]);
+});
+
+test('outdoor exhaust accounts for every species from a high-pressure source',()=>{
+  const sourceMix=[13,16,22,39,27,25,30,38];
+  const {w,buildings,grid}=fixture(null,sourceMix),out=buildings[1];
+  w.surface[out.x]=out.y+1;
+  w.gas[target]=Gas.pack(100,0,0);
+  for(let y=0;y<out.y;y++)w.tiles[at(out.x,y)]=0;
+  for(let n=0;n<20;n++)Ducts.step(w,buildings,grid);
+  assert.equal(out.sent,210);
+  assert.deepEqual(Array.from(Ducts.species,k=>out['released'+k]),sourceMix);
+  assert.equal(Gas.volume(w.gas[source]),0);
+  assert.equal(w.gas[target],100);
+  assert(Ducts.valid(w,buildings));
+  out.releasedpolluted=-1;
+  assert(!Ducts.valid(w,buildings));
 });

@@ -40,7 +40,11 @@ const PowerUI=(()=>{
    else if(b.off||b.closed)info='设备已关闭';
    else if(b.kind!=='pump'&&wet(x,y))info='受淹停用';
    else if(trip&&!Power.demand(b))info='跳闸保护 · 暂停发电';
-   else if(!Power.demand(b))info=b.active?'正在发电':b.charge>=20?'缓冲已满':b.kind==='mill'?'等待居民踩踏':'需要甲烷和氧气';
+   else if(!Power.demand(b)){
+    if(b.active)info=b.fuelKind?Ducts.names[b.fuelKind]+'发电中':'正在发电';
+    else if(b.charge>=20)info='缓冲已满';
+    else info=b.kind==='mill'?'等待居民踩踏':'需要蒸汽，或可燃气和氧气'
+   }
    else info=coal?'燃煤 · 余 '+Math.ceil(b.fuel)+' 秒':'用电 · 额定 '+Power.demand(b)+' kW'
   }
   $('powerInfo').textContent=info;
@@ -70,7 +74,7 @@ const PowerUI=(()=>{
    }
    if(at(102,39)?.off)return '储电耗尽 · 重新开启左侧发电机'
   }
-  return ({wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备、水管和气管'})[k]
+  return ({gasgen:'接入电网 · 供蒸汽，或供氢气、甲烷、天然气并补氧',wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备、水管和气管'})[k]
  }
  function preview(a,b,k){
   const route=Plumbing.path(w,s.seen,a,b,true);

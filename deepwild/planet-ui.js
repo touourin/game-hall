@@ -50,7 +50,9 @@ const Orbit=(()=>{
    if(o===w.landing)SpaceArt.pod(ctx,id,x,y,t);else SpaceArt.vent(ctx,id,x,y,t);
    light.push([x,y-19,o===w.landing?165:97,'93,245,231'])
   }
-  for(let [x,y,k] of [[103,40,0],[107,39,1],[108,39,2],[115,39,1],[118,39,0],[125,39,2],[128,39,1],[120,45,0]]){
+  const spring=w.springs[0],side=spring.x<w.landing.x?-1:1;
+  for(let [x,y,k] of [[103,40,0],[107,39,1],[108,39,2],[115,39,1],[118,39,0],
+   [spring.x-2*side,spring.y,2],[spring.x+side,spring.y,1],[120,45,0]]){
    if(s.seen[y*w.w+x]&&!block(x,y)&&block(x,y+1)&&!at(x,y)&&!wet(x,y))SpaceArt.plant(ctx,id,px(x+.5),py(y+1),t,k)
   }
  }
@@ -62,34 +64,76 @@ const Orbit=(()=>{
    if(!s.seen[floor((b+cam.y)/16)*w.w+floor((a+cam.x)/16)])ellipse(ctx,a,b,.34,.38,'#8fa9c33e')
   }
  }
+ function gasName(key,compact=false){
+  const type=Gas.types[key],name=key==='carbon'&&compact?'CO₂':type.name;
+  const dir=Math.sign(type.density-Gas.types.air.density);
+  return name+(dir>0?' ↓':dir<0?' ↑':'')
+ }
+ let panels=[];
+ // Measure the HUD at its own refresh rate, not for every animation frame.
+ function hud(){
+  legend();
+  panels=['health','timeBox','minimap','colonyNav','crewList','planStock','planBar','speed','context','legend','meter','notice','warn']
+   .map(id=>$(id).getBoundingClientRect()).filter(r=>r.width&&r.height)
+ }
+ // Limit the key to gases present in the surveyed area currently in view.
+ function legend(){
+  const x0=Math.max(0,floor(cam.x/16)),x1=Math.min(w.w,Math.ceil((cam.x+cw)/16));
+  const y0=Math.max(0,floor(cam.y/16)),y1=Math.min(w.h,Math.ceil((cam.y+ch)/16));
+  const visible=new Set(),roof=Gas.skyline(w);
+  let high=false;
+  for(let x=x0;x<x1;x++)for(let y=Math.max(roof[x],y0);y<y1;y++){
+   const i=y*w.w+x;
+   if(!s.seen[i]||w.tiles[i]||w.water[i]>=6)continue;
+   visible.add(Gas.kind(w,i));if(Gas.volume(w.gas[i])>100)high=true
+  }
+  const keys=Object.keys(Gas.types).filter(key=>visible.has(key));
+  const root=$('gasLegend'),signature=keys.join()+high;
+  if(root.dataset.seen===signature)return;
+  root.dataset.seen=signature;
+  root.innerHTML=keys.map(key=>'<span style="--zone:'+Gas.types[key].map+'">'+gasName(key,true)+'</span>').join('')+
+    (high?'<span class="overpressure">高压</span>':'')
+ }
  function labels(){
   if(!w.landing||!Colony.planning)return;
   const c=window.document.getElementById('feedback').getContext('2d'),sx=innerWidth/cw,sy=innerHeight/ch;
-  const small=innerWidth<680||innerHeight<550,portrait=innerHeight>innerWidth*1.18;
+  const small=innerWidth<680||innerHeight<550,cell=16*sx,compact=cell<17;
   c.save();c.font='600 '+(small?10:12)+'px "PingFang SC",sans-serif';c.textAlign='center';
+  const occupied=[];
   function tag(x,y,message,color,link=0){
-   let a=px(x)*sx,b=py(y)*sy,h=small?19:24,width=c.measureText(message).width+(small?12:20);
-   if(a<width*.5||a>innerWidth-width*.5||b<50||b>innerHeight-67)return;
-   if(portrait&&b<243&&a+width*.5>innerWidth-165)return;
-   if(!portrait&&Math.abs(a-innerWidth*.5)<110&&b<(small?88:160))return;
+   const u=px(x)*sx,v=py(y)*sy,h=small?19:24,width=c.measureText(message).width+(small?12:20);
+   const dx=width/2+4,dy=h/2+4;
+   if(u<dx||u>innerWidth-dx||v<dy||v>innerHeight-50)return;
+   let a=u,b=v;
+   const blocked=(x,y)=>panels.find(r=>x>r.left-dx&&x<r.right+dx&&y>r.top-dy&&y<r.bottom+dy);
+   const panel=blocked(u,v);
+   if(panel){
+    const room=[[panel.left-dx,v],[panel.right+dx,v],[u,panel.top-dy],[u,panel.bottom+dy]]
+     .find(([x,y])=>x>=dx&&x<=innerWidth-dx&&y>=dy&&y<=innerHeight-50&&
+       Math.abs(x-u)+Math.abs(y-v)<Math.min(47,2*cell)&&!blocked(x,y));
+    if(!room)return;
+    [a,b]=room
+   }
+   if(occupied.some(q=>Math.abs(a-q.a)<(width+q.width)/2+5&&Math.abs(b-q.b)<h+4))return;
+   occupied.push({a,b,width});
    c.lineWidth=1.2;
-   if(link){c.strokeStyle=color;c.beginPath();c.moveTo(a,b);c.lineTo(a,b+link);c.stroke()}
+   if(link){c.strokeStyle=color;c.beginPath();c.moveTo(a,b);c.lineTo(u,v+link);c.stroke()}
    c.beginPath();c.roundRect(a-width*.5,b-h/2,width,h,6);c.fillStyle='#0b1c2ae3';c.fill();c.strokeStyle=color+'80';c.stroke();
    c.fillStyle=color;c.fillText(message,a,b+4)
   }
-  const cell=16*sx,compact=cell<17;
   // Pin annotations to live terrain. A cleared vein or a drained lake has no label.
-  const oxygen=(x,y)=>!block(x,y)&&!wet(x,y)&&Geology.freshAir(w,x,y);
-  function atmosphere(x,y,title){
-   if(block(x,y)||wet(x,y)||at(x,y))return;
-   const k=Gas.kind(w,y*w.w+x),q=Gas.types[k];
-   const name=k==='carbon'?(compact?'CO₂':'二氧化碳 ↓'):k==='methane'?'甲烷 ↑':q.name;
-   tag(x+.5,y+.45,(compact?'':title)+name,q.color)
+  const known=(x,y)=>!!s.seen[y*w.w+x];
+  function atmosphere(x,y,title=''){
+   if(!known(x,y)||block(x,y)||wet(x,y)||at(x,y))return;
+   const i=y*w.w+x,k=Gas.kind(w,i),high=Gas.volume(w.gas[i])>100;
+   const name=high&&k==='air'?'氧气':gasName(k,compact);
+   const status=(high?'高压 · ':'')+name;
+   tag(x+.5,y+.45,(compact?'':title)+status,high?'#ffb387':Gas.types[k].color)
   }
   if(powerPractice&&w.planet===0){
    const m=Power.inspect(w,s.buildings,116,39),gen=at(102,39),lamp=at(116,39);
    const water=at(107,43),air=at(120,39),good=Gas.breathable(w,44*w.w+123);
-   if(gen?.kind==='gasgen')tag(102.6,36.6,compact?'甲烷机':'甲烷机 · '+(gen.off?'已关闭':gen.active?'6 kW':'待机'),'#ffdc93');
+   if(gen?.kind==='gasgen')tag(102.6,36.6,compact?'多燃料机':'多燃料机 · '+(gen.off?'已关闭':gen.active?'6 kW':'待机'),'#ffdc93');
    if(lamp?.kind==='lamp')tag(116.5,36.7,compact?'生长灯':lamp.off?'生长灯 · 已关':'生长灯 · 1 kW',lamp.off?'#cacbcc':'#ffe29b',9);
    if(air?.kind==='gaspump')tag(123.2,36.8,air.active?'送氧中':compact?'气泵':'气泵 · 2 kW','#9ff3d8');
    if(m?.limit)tag(112.5,34.7,'电网 '+m.load+' / '+m.limit+' kW',m.tripped?'#ff9787':'#ffe198');
@@ -113,29 +157,39 @@ const Orbit=(()=>{
    const co=at(122,44);
    tag(123,42.8,'CO₂ 收集室'+(co?.sent?' · '+co.sent:''),'#ffb1bd');
    if(!compact)tag(126.6,40.8,'抽出 CO₂','#ffb1bd');
-   return
+   c.restore();return
   }
-  atmosphere(112,34,'着陆舱 · ');
-  if(block(127,36)===0&&oxygen(127,39))tag(127.5,36.25,compact?'氧泉':w.springReached?'氧泉 · 已连通':'氧泉 · 有氧','#94ffe1');
-  if(!block(118,29))atmosphere(118,29,'');
-  if(!compact&&w.water[40*w.w+104]>0&&!w.water[39*w.w+104])tag(104.55,38.8,'浅水','#a5ddff',cell*.85);
-  let waterY=0;
-  for(let y=34;y<=41;y++)if(w.water[y*w.w+97]>=4){waterY=y;break}
-  if(waterY)tag(97.5,(waterY+42)/2,compact?'水':'地下水','#a7e1ff');
-  if(!compact&&(!waterY||waterY>=38))atmosphere(97,36,'');
-  if(w.water[44*w.w+123]>=5)tag(123.5,44.6,'积水','#a5ddff');
-  else atmosphere(123,44,'');
+  atmosphere(w.landing.x,w.landing.y-5,'着陆舱 · ');
+  for(const spring of w.springs){
+   const {x,y}=spring;
+   if(!known(x,y))continue;
+   const state=w.springReached?'已连通':Gas.breathable(w,y*w.w+x)?'有氧':'缺氧';
+   tag(x+.5,y-2.75,compact?'氧泉':'氧泉 · '+state,'#94ffe1')
+  }
+  if(!compact){
+   const pool=[104,105,103].find(x=>known(x,40)&&w.water[40*w.w+x]>0&&!w.water[39*w.w+x]);
+   if(pool)tag(pool+.5,38.8,'浅水','#a5ddff',cell*.85)
+  }
+  const lake=w.reservoir||{x:97,y:41};
+  if(known(lake.x,lake.y)&&w.water[lake.y*w.w+lake.x]>=4)tag(lake.x+.5,lake.y+.5,compact?'水':'地下水','#a7e1ff');
+  // Legacy saves have fixed landmarks. Contents are always measured live.
+  for(const {x,y} of w.pockets||[{x:118,y:29},{x:97,y:36},{x:123,y:44}]){
+   if(!known(x,y))continue;
+   if(w.water[y*w.w+x]>=5)tag(x+.5,y+.5,'积水','#a5ddff');
+   else atmosphere(x,y)
+  }
   function deposit(x,top,bottom,id){
-   for(let y=top;y<=bottom;y++)if(block(x,y)===id){
+   for(let y=top;y<=bottom;y++)if(known(x,y)&&block(x,y)===id){
     const coal=id===3;
     tag(x+.5,y-.75,coal?'煤层':'铜矿',coal?'#d5e1ff':'#ffca83',cell*1.15);
     break
    }
   }
   if(!compact||innerWidth>=620){
-   deposit(121,37,40,4);deposit(102,37,40,3)
+   const left=w.springs[0]?.x<w.landing.x;
+   deposit(left?102:121,37,40,4);deposit(left?121:102,37,40,3)
   }
   c.restore()
  }
- return {start,select,crew,recruit,draw,chart,labels,base,decorate,get selected(){return chosenPlanet}}
+ return {start,select,crew,recruit,draw,chart,labels,hud,gasName,base,decorate,get selected(){return chosenPlanet}}
 })();

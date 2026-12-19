@@ -17,6 +17,7 @@ function land(world, ids=[0,1,2,3]) {
 }
 const speed = value => ({type:'speed', value});
 const mark = (key,x,y,u=x,v=y) => ({type:'assign',key,from:{x,y},to:{x:u,y:v}});
+const tunnel = w => w.springSide === -1 ? mark('dig',101,38,102,39) : mark('dig',121,38,122,39);
 const pack = data => gzipSync(JSON.stringify(data)).toString('base64');
 const encode = world => pack(world.snapshot(true));
 const decode = frame => JSON.parse(gunzipSync(Buffer.from(frame.packet, 'base64')));
@@ -89,7 +90,7 @@ test('paused work, routes, assignments and turn scheduling survive a worker rest
   const world = create(seed, false);
   land(world, [0,2,1,3]);
   world.act(1,{type:'priority', id:0, key:'dig', value:5});
-  world.act(0,mark('dig',121,38,122,39));
+  world.act(0,tunnel(world.snapshot().s.w));
   world.act(0,mark('dig',115,40,116,40));
   advance(world,6);
   world.act(1,speed(0));
@@ -150,7 +151,7 @@ test('working grid, water, gas, stored planets and travel survive separate coope
     assert.equal(s.colony.orders.length, 0);
     advance(world,4);
   }
-  finish(mark('dig',121,38,122,39), mark('bench',108,39));
+  finish(tunnel(s.w), mark('bench',108,39));
   finish(mark('mill',110,39), mark('battery',116,39), mark('lamp',115,39),
     mark('wire',110,39,116,39), mark('pipe',109,38,115,38), mark('duct',109,38,115,38));
   advance(world,100);

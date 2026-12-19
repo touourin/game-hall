@@ -10,8 +10,20 @@ const ColonyUI=(()=>{
  function portraits(root){
   for(let b of root.querySelectorAll('[data-face]'))CrewArt.portrait(b.getContext('2d'),+b.dataset.face,72,72,138)
  }
+ function setupGasControls(){
+  // Keep the meter, selectors and pipe routing in the same species order.
+  $('meterMix').innerHTML=Ducts.species.map((key,k)=>{
+   const name=key==='oxygen'?'氧气':Orbit.gasName(key,true);
+   return '<div style="--gas:'+Ducts.colors[k]+'">'+name+'<i><b></b></i><em></em></div>'
+  }).join('');
+  $('gasChoices').innerHTML=[...Ducts.species,'auto','rest'].map((key,k)=>{
+   const name=key==='carbon'?'CO₂':Ducts.names[key];
+   return '<button data-op="v-gas-'+key+'" style="--gas:'+(Ducts.colors[k]||'#f7edd1')+'">'+name+'</button>'
+  }).join('')
+ }
  function init(){
   dragging=null;rate=1;tool='dig';probe=false;pin=null;
+  if(w.landing)setupGasControls();
   $('planBar').innerHTML=tools.map(([key,name,glyph],i)=>button(key==='build'||key==='orders'?key:'v-tool-'+key,
    '<kbd>'+(['1','2','B','3','4','5','6','7','O'][i])+'</kbd>'+(glyph.length===1?'<i>'+glyph+'</i>':icon(glyph,32))+'<span>'+name+'</span><b></b>','slot')).join('');
   $('planStock').innerHTML=['wood','stone','copper','coal','food'].map(k=>'<span>'+icon(k,18)+'<b id="cnt-'+k+'"></b></span>').join('');
@@ -49,7 +61,9 @@ const ColonyUI=(()=>{
   monitor();
   if(w.landing){
    $('mission').innerHTML='<strong>✧ '+Expedition.worlds[w.planet].name+' · 星图 <kbd>T</kbd></strong><small>'+Expedition.brief()+'</small>';
-   $('biome').textContent=Expedition.worlds[w.planet].name+' · '+(Geology.freshAir(w,floor(s.p.x),floor(s.p.y-1.28))&&!wet(s.p.x,s.p.y-1.28)?'有氧':'缺氧')
+   const x=floor(s.p.x),y=floor(s.p.y-1.28),i=y*w.w+x;
+   const zone=wet(x,y)?'水下':Gas.volume(w.gas[i])>100?'高压':Orbit.gasName(Gas.kind(w,i),true);
+   $('biome').textContent=Expedition.worlds[w.planet].name+' · '+zone;
   }
   if($('crewList').children.length!==c.crew.length)showMode();
   $('pointCount').textContent=c.crew.some(a=>a.points)?'●':'';
@@ -64,7 +78,8 @@ const ColonyUI=(()=>{
   }
   for(let k of ['wood','stone','copper','coal','food'])$('cnt-'+k).textContent=s.inv[k]+(k==='food'?c.meals:0);
   $('planBar').lastElementChild.querySelector('b').textContent=c.orders.length;
-  let guide=({dig:w.landing&&!w.springReached?'拖框开挖右侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
+  const side=w.springs?.[0]?.x<w.landing?.x?'左':'右';
+  let guide=({dig:w.landing&&!w.springReached?'拖框开挖'+side+'侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
    priority:'框选工单，优先执行',erase:'框选撤销未完工的指令',remove:'框选建筑，派居民拆除',pan:'拖动地图 · 点居民头像定位'})[tool];
   if(w.landing&&waterTool(tool)){
    const pumps=s.buildings.filter(b=>b.kind==='pump'),on=pumps.filter(b=>b.active);
@@ -90,7 +105,8 @@ const ColonyUI=(()=>{
   if(w.landing)guide=PowerUI.guide(tool,pin)||guide;
   let count=c.orders.length,stuck=count&&!Colony.active.some(r=>r.job);
   $('context').textContent=(rate===0?'已暂停　':'')+(guide||'放置'+names[tool]+'蓝图 · '+Object.entries(plans[tool][0]).map(([k,v])=>names[k]+'×'+v).join('　'))+
-    (stuck&&Colony.obstacle?'　·　'+Colony.obstacle:'')
+    (stuck&&Colony.obstacle?'　·　'+Colony.obstacle:'');
+  if(w.landing)Orbit.hud()
  }
  function monitor(){
   if(pin&&pin.planet!==w.planet)pin=null;
@@ -100,8 +116,10 @@ const ColonyUI=(()=>{
   let {x,y}=probe&&pointer.aim?(PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile()):pin||{x:floor(s.p.x),y:floor(s.p.y-1.28)};
   const i=y*w.w+x,known=x>=0&&x<w.w&&y>=0&&y<w.h&&s.seen[i];
   const mix=known&&!w.tiles[i]&&w.water[i]<6;
+  const pressure=mix?Gas.volume(w.gas[i]):0;
+  meter.classList.toggle('high-pressure',pressure>100);
   $('meterTitle').textContent=(probe?'环境探测':'定点监测')+'　'+x+' , '+y;
-  $('meterMix').hidden=!mix;
+  $('meterMix').hidden=!pressure;
   const o=known&&at(x,y),pump=o?.kind==='pump'||o?.kind==='gaspump';
   $('depthLine').hidden=!known||!!w.tiles[i];
   if(known){
@@ -124,7 +142,7 @@ const ColonyUI=(()=>{
    }else if(gas&&!probe){
     const filter=o.kind==='gasfilter',selected=Ducts.mode(o);
     $('gasRule').textContent=o.outdoors?'露天排放至大气':filter?'筛出气体 · 其他气体走余气口':selected==='auto'?'跟随过滤器 · 直连时混送':selected==='rest'?'接收过滤后剩余的气体':'只接收'+Ducts.names[selected]+' · 需过滤器';
-    for(const b of $('gasControls').querySelectorAll('button')){
+    for(const b of $('gasChoices').children){
      const key=b.dataset.op.slice(6);
      b.hidden=!Ducts.allowed(o.kind,key);
      b.classList.toggle('current',selected===key);
@@ -133,16 +151,17 @@ const ColonyUI=(()=>{
    }
   }else if(waterLine||gasLine){
    const v=w.ductFlow?.[i]||0;
-   const desc=Ducts.species.map((k,j)=>(v>>(j*7)&127)?Ducts.names[k]:'').filter(Boolean).join('、');
+   const desc=Gas.volume(v)?Gas.label(v):'';
    meterInfo.textContent=[gasLine?'气管 · '+(desc||'静止'):'',waterLine?'水管 · '+(w.pipes[i]?'流动中':'静止'):''].filter(Boolean).join('　')
   }
   if(!mix){$('meterState').textContent=Survey.readout(w,s,x,y);return}
-  const {o2,co2,ch4}=Gas.read(w,i);
-  const status=Geology.freshAir(w,x,y)?'可呼吸':o2+co2+ch4?'缺氧':'真空';
-  $('meterState').textContent=status+'　气量 '+(o2+co2+ch4)+' / 100';
-  for(const [i,n] of [o2,co2,ch4].entries()){
-   const row=$('meterMix').children[i];
-   row.querySelector('b').style.width=n+'%';row.querySelector('em').textContent=n
+  $('meterState').textContent=Gas.describe(w,i,false);
+  for(let k=0;k<Ducts.species.length;k++){
+   const row=$('meterMix').children[k],n=Gas.amount(w.gas[i],k);
+   row.hidden=!n;
+   if(!n)continue;
+   row.querySelector('b').style.width=n*100/Math.max(100,pressure)+'%';
+   row.querySelector('em').textContent=n
   }
  }
  function probeMode(value){
@@ -249,10 +268,10 @@ const ColonyUI=(()=>{
   return '<h3>聚落规划</h3><p>开局每人选择两名居民。着陆后，居民会备货并执行工单。单人按 G 可亲自冒险，居民仍会继续工作。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
   '<h3>筑墙 · 4</h3><p>在已探索的空格拖框。虚线代表蓝图，居民到场后会显示金色施工进度，完工才扣 1 石料并隔水隔气。按 R 设置建造优先级，按 O 查看工人和施工受阻的原因。</p>'+
   '<h3>亲手规划房间</h3><p>用「铺梯」从平地向下拖出竖井，再用「开挖」拖出房间。至少留两格高的通路。门洞高两格，按 B 选木门，点门洞底格。岩石或石墙围出 4 至 128 格的封闭空间，摆床变寝室，田圃变花园，工坊或研究台变工坊，灶台变餐室。先试试「规划寝室」。</p>'+
-  '<h3>电力工程 · K</h3><p>按 K 选电线，从发电机底格拖到电池和设备底格，居民会逐节铺设。电线可穿人工石墙，与水气管分层。相邻电线自动相连，交叉处也会合并。踏轮和甲烷机各发 6 kW，自存 20 kJ。电池另存 100 kJ，停机后自动接替。点线或按 Q 检查设备、切换电源。</p>'+
+  '<h3>电力工程 · K</h3><p>按 K 选电线，从发电机底格拖到电池和设备底格，居民会逐节铺设。电线可穿人工石墙，与水气管分层。相邻电线自动相连，交叉处也会合并。踏轮和多燃料机各发 6 kW，自存 20 kJ。电池另存 100 kJ，停机后自动接替。点线或按 Q 检查设备、切换电源。</p>'+
   '<p>普通线可带 4 kW，重载线 10 kW，混用取最低值。水泵、气泵运行各需 2 kW，生长灯需 1 kW。过载会让整条线路跳闸。关掉部分设备、拆线分网或将整条线升级后，点红线「合闸」。泵首次接线会切到电网，断线会停机，按 Q 可手动改回燃煤。</p>'+
   '<h3>气泵与分流 · L</h3><p>建好工坊，按 L 选择气路。将气泵放在气源旁，排气口放在目标房间，用气管拖动连接。气泵抽取通路 3 格内的混合气体，每秒最多 72 份。气管可以穿过人工石墙，不能穿原岩。室内出口达到 100 份时暂停，先排走废气才能继续补氧。把排气口放在露天地表可以直接排入大气。</p>'+
-  '<p>将过滤器串在气泵与排气口之间，按 Q 点它选择氧气、二氧化碳或甲烷。默认排气口跟随过滤器，直连气泵时输送混合气。过滤器后分支接第二个排气口，按 Q 点它设为「余气」或指定气体。没有去处的气体留在原处。气泵可加煤或接电，受淹、缺气、断管时暂停。</p>'+
+  '<p>将过滤器串在气泵与排气口之间，按 Q 点它，从八种气体中选一种分离。默认排气口跟随过滤器，直连气泵时输送混合气。过滤器后分支接第二个排气口，按 Q 点它设为「余气」或指定气体。没有去处的气体留在原处。气泵可加煤或接电，受淹、缺气、断管时暂停。</p>'+
   '<h3>防洪和输水 · P</h3><p>挖穿水层，水会顺着矿道流向低处。筑石墙拦水，木门挡不住水。水达到 5/8 时床和工坊等会停用。建好工坊后按 P，在水边放水泵，在蓄水池上方放出水口，选输水管从泵拖到出口。可分段铺设，遇到岩层先挖通。1 石料做 8 节，拆管可回收。按 Q 点水泵可启停或加煤，接线后改用电网。每秒最多送 6 份，8 份装满一格。管道断开或出水口满水时停机。</p>'+
   '<h3>管理居民 · R</h3><p>每人独立积累经验、选择分工和加点。居民会自己吃饭、睡觉。备足床和口粮后可以招人。居民要有路、有氧气才能干活，按 V 看通风。按 O 检查工单，木梯能打通竖井，供氧机可延伸作业范围。可开启自动采矿，居民会采集能安全够到的裸露矿脉。</p>'
  }
@@ -414,7 +433,7 @@ const ColonyUI=(()=>{
    ellipse(ctx,x,y,1,1,'#fffaf4')
   }
   if(probe){
-   $('context').textContent='点设备调节 · 点电线检查负载和合闸';
+   $('context').textContent='点气室监测气压与成分 · 点设备调节';
    if(panel||!pointer.aim||dragging?.pan)return;
    let {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();
    hint.textContent=PowerUI.hint(x,y)||(Ducts.port(at(x,y))?names[at(x,y).kind]+' · 点击设置':Survey.readout(w,s,x,y));hint.hidden=false;

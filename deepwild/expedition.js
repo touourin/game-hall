@@ -1,7 +1,7 @@
 // Every planet has a separate geology and survey record. The expedition travels together.
 const Expedition=(()=>{
  const worlds=[
-  {name:'苔海星',type:'温润 · 资源均衡',bio:'氧泉滋养着菌林。西侧有一汪浅水，东壁埋着铜矿。',color:'#89f2cb',air:16},
+  {name:'苔海星',type:'温润 · 资源均衡',bio:'浅水映着菌林，铜壁外是天然氧泉。',color:'#89f2cb',air:16},
   {name:'赤锈星',type:'炎热 · 富铜少水',bio:'氧气传播距离短，矿层含铜量高。离开通风区后储氧消耗快 35%。',color:'#ffb280',air:14},
   {name:'霜环星',type:'极寒 · 地下湖群',bio:'冰层下藏着煤矿和蓄水洞。保温需要能量，全队饱食消耗快 20%。',color:'#b6c8ff',air:15}
  ];
@@ -21,14 +21,133 @@ const Expedition=(()=>{
  }
  function surveyed(){return Number(!!w.seal)+s.outposts.filter(q=>q?.w.seal).length}
  const valid=i=>Number.isInteger(i)&&i>=0&&i<worlds.length;
+ // Independent streams keep a change to the shape of a cave from rerolling
+ // the atmosphere everywhere else. The geology seed already includes the planet.
+ function dice(seed,salt){
+  let state=Math.imul(seed^salt,2654435761)>>>0;
+  return (min,max)=>{
+   state=(Math.imul(state,1664525)+1013904223)>>>0;
+   return min+Math.floor(state/4294967296*(max-min+1))
+  }
+ }
+ // Grow lenses only where a natural rock shell fits around the whole cavity.
+ // Keep foundations for the bedroom and the first two mining approaches intact.
+ function lenses(z,roll){
+  const W=z.w,count=roll(3,5),points=[];
+  const available=(x,y)=>{
+   if(x<93||x>131||y<=z.surface[x]+1||y>47)return false;
+   if(y>=40&&y<=45&&x>=107&&x<=118)return false;
+   if(y===40&&x>=101||y===31&&x>=110&&x<=114)return false;
+   const i=y*W+x;
+   return z.tiles[i]&&z.tiles[i-1]&&z.tiles[i+1]&&z.tiles[i-W]&&z.tiles[i+W]
+  };
+  for(let attempt=0;attempt<240&&points.length<count;attempt++){
+   const x=roll(95,129),y=roll(28,45);
+   if(((x-112)/22)**2+((y-38)/12)**2>1)continue;
+   const rx=roll(2,5),ry=roll(1,3),cut=[];
+   for(let dx=-rx;dx<=rx;dx++){
+    const span=Math.round(ry*Math.sqrt(1-(dx/(rx+.25))**2));
+    const top=y-span+(span>1?roll(0,1):0);
+    for(let v=top;v<=y+span;v++)cut.push([x+dx,v])
+   }
+   if(!cut.every(([u,v])=>available(u,v)))continue;
+   for(const [u,v] of cut)z.tiles[v*W+u]=0;
+   points.push({x,y:y+ry})
+  }
+  const crystal=points.find(p=>p.y>=42)||points[0];
+  if(crystal)z.props.push({...crystal,kind:'crystal',alien:true})
+ }
+ // Discover the actual connected air spaces. A sealed chamber gets one
+ // composition, including when two karst lobes join via a winding tunnel.
+ function caves(w){
+  const W=w.w,n=w.tiles.length,visited=new Uint8Array(n);
+  const roomAt=i=>!visited[i]&&!w.tiles[i]&&w.water[i]<6;
+  const rooms=[];
+  for(let i=0;i<n;i++){
+   if(!roomAt(i))continue;
+   const cells=[i];visited[i]=1;
+   let top=Math.floor(i/W),bottom=top,sky=false;
+   for(let k=0;k<cells.length;k++){
+    const j=cells[k],x=j%W,y=Math.floor(j/W);
+    if(y<w.surface[x])sky=true;
+    bottom=Math.max(bottom,y);
+    for(const next of [j-W,j+W,j-1,j+1]){
+     if(next<0||next>=n||Math.abs(next%W-x)>1||!roomAt(next))continue;
+     visited[next]=1;cells.push(next)
+    }
+   }
+   rooms.push({cells,top,bottom,sky})
+  }
+  return rooms
+ }
+ function center(cells,W){
+  let cx=0,cy=0;
+  for(const i of cells){cx+=i%W;cy+=Math.floor(i/W)}
+  cx/=cells.length;cy/=cells.length;
+  let best=Infinity,point;
+  for(const i of cells){
+   const x=i%W,y=Math.floor(i/W),d=(x-cx)**2+(y-cy)**2;
+   if(d<best){best=d;point={x,y}}
+  }
+  return point
+ }
+ function seedGas(w,air){
+  const roll=dice(w.seed,0x47d21f6b),W=w.w;
+  const landing=w.landing.y*W+w.landing.x;
+  const spring=w.springs[0].y*W+w.springs[0].x;
+  // Deal a fresh shuffled set each cycle to distribute resources and hazards.
+  const profiles=[...Gas.species,'thin','vacuum','mixed','pressure'];
+  const component=()=>roll(0,Gas.species.length-1);
+  const springCap={oxygen:98,carbon:18,methane:28,hydrogen:28,chlorine:1,natural:28,steam:16,polluted:5};
+  const bag=[];
+  const draw=()=>{
+   if(!bag.length)bag.push(...profiles);
+   return bag.splice(roll(0,bag.length-1),1)[0]
+  };
+  const pure=(index,n)=>Gas.add(0,index,n);
+  w.pockets=[];
+  for(const {cells,top,bottom,sky} of caves(w)){
+   if(sky||cells.includes(landing)){
+    for(const i of cells)w.gas[i]=sky&&!air[i]?0:100;
+    continue
+   }
+   if(cells.includes(spring)){
+    // The spring itself is an oxygen source. Start the rest of the grotto
+    // with a random, dilute gas so opening the first tunnel remains viable.
+    const gas=component(),cap=springCap[Gas.species[gas]];
+    const n=roll(Math.ceil(cap*.6),cap);
+    const path=(w.springs[0].y-1)*W;
+    for(const i of cells)w.gas[i]=i>=path?100:pure(gas,n);
+    continue
+   }
+   // Ignore tiny cracks when dealing the main deposits or placing map labels.
+   const large=cells.length>=8&&bottom>top;
+   if(large)w.pockets.push(center(cells,W));
+   const profile=large?draw():Gas.species[component()];
+   const amount=roll(65,99);
+   if(profile==='mixed'){
+    const split=roll(top,bottom-1);
+    const light=Gas.species.indexOf(['methane','hydrogen','natural'][roll(0,2)]);
+    const heavy=Gas.species.indexOf(['carbon','chlorine','polluted'][roll(0,2)]);
+    for(const i of cells)w.gas[i]=pure(Math.floor(i/W)<=split?light:heavy,amount)
+   }else{
+    let gas=Gas.species.indexOf(profile),n=amount;
+    if(profile==='vacuum'){gas=0;n=0}
+    if(profile==='thin'){gas=0;n=roll(8,23)}
+    if(profile==='pressure'){gas=component();n=roll(150,225)}
+    for(const i of cells)w.gas[i]=pure(gas,n)
+   }
+  }
+ }
  function make(seed,id){
   const z=Geology.generate((seed+id*198919)>>>0),W=z.w;
-  z.planet=id;z.landing={x:112,y:39};z.springs=[{x:127,y:39}];z.springReached=false;
+  const roll=dice(z.seed,0x23b908cf);
+  z.planet=id;z.landing={x:112,y:39};z.springReached=false;
   const tile=(x,y,v,water=0)=>{z.tiles[y*W+x]=v;z.water[y*W+x]=water};
   const chamber=(x,a,b)=>{for(let y=a;y<=b;y++)tile(x,y,0)};
   // Leave the original surface, remote strata and deep ruins intact.
-  z.props=z.props.filter(o=>o.x<92||o.x>132||o.y<(o.x>=114&&o.x<=121?26:30)||o.y>46||o.kind==='relic');
-  for(let x=92;x<=132;x++)for(let y=30;y<=46;y++){
+  z.props=z.props.filter(o=>o.x<92||o.x>132||o.y<26||o.y>48||o.kind==='relic');
+  for(let x=92;x<=132;x++)for(let y=Math.max(26,z.surface[x]+1);y<=48;y++){
    let d=(Math.imul(x*31+y*991+seed,17712793)>>>15)%29;
    tile(x,y,d<2?3:d<(id===1?6:3)?4:d>16?1:2)
   }
@@ -39,40 +158,47 @@ const Expedition=(()=>{
    chamber(x,top,39);
    for(let y=top-1;y>=top-2;y--)tile(x,y,(x+y+seed)%4?2:1)
   }
-  // A light gas lens separated by a solid cap, above the eastern slope.
-  for(let x=115;x<=120;x++){
-   const top=x===115||x===120?28:27;
-   chamber(x,top,30);
-   for(let y=top-1;y>=26;y--)tile(x,y,2);
-   tile(x,31,2)
-  }
-  for(let y=27;y<=30;y++){tile(114,y,2);tile(121,y,2)}
   // A traversable shallow basin below grade, kept separate from the reservoir.
   for(let x=103;x<=(id===1?104:id===2?106:105);x++){
    tile(x,40,0,8);
    if(id===2&&x<=105)tile(x,41,0,8)
   }
-  for(let x=123;x<=130;x++){
-   chamber(x,34+Math.floor(Math.abs(126-x)*.75),39);
-   tile(x,40,2)
+  // Mirror the two flanks only. The shallow pool and foundations stay put.
+  // Mix all seed bits before picking one, even for consecutive world seeds.
+  let hash=Math.imul(z.seed^(z.seed>>>16),0x85ebca6b);
+  hash=Math.imul(hash^(hash>>>13),0xc2b2ae35);
+  z.springSide=(hash^(hash>>>16))&1?-1:1;
+  const sideX=x=>z.springSide===-1?W-1-x:x;
+  // Keep a two-cell throat behind the copper seam.
+  const springX=roll(126,130),east=roll(springX+1,131),rise=roll(3,7);
+  z.springs=[{x:sideX(springX),y:39}];
+  for(let x=123;x<=east;x++){
+   const height=Math.max(x===124?3:2,rise-Math.abs(springX-x)+roll(-1,1));
+   chamber(sideX(x),40-height,39);
+   tile(sideX(x),40,2)
   }
-  for(let x=94;x<=100;x++){
-   let top=34+Math.abs(x-97);
-   chamber(x,top,41);
-   for(let y=id===1?40:id===2?36:37;y<=41;y++)if(y>=top)tile(x,y,0,8)
+  // The opposite reservoir may be recessed behind several layers of shale.
+  // Its water line and dry gas cap vary separately, with more ice melt on Frost.
+  const left=roll(93,96),right=roll(98,100),middle=Math.floor((left+right)/2);
+  const floor=roll(41,44),level=[37,40,36][id]+roll(-1,1),roof=level-roll(3,6);
+  for(let x=left;x<=right;x++){
+   const top=roof+Math.floor(Math.abs(x-middle)*.8)+roll(-1,1);
+   chamber(sideX(x),top,floor);
+   for(let y=Math.max(level,top);y<=floor;y++)tile(sideX(x),y,0,8)
   }
-  for(let x=120;x<=126;x++)chamber(x,43+(x===120||x===126?1:0),45);
+  z.reservoir={x:sideX(middle),y:Math.floor((level+floor)/2)};
   // Distinct cap rocks make a good first two-cell tunnel. Both approaches are exposed.
   for(let y=36;y<=40;y++){
-   tile(121,y,y===36?2:4);tile(122,y,id===1?4:1);
-   tile(101,y,id===2?3:2);tile(102,y,y===36?2:3)
+   tile(sideX(121),y,y===36?2:4);tile(sideX(122),y,id===1?4:1);
+   tile(sideX(101),y,id===2?3:2);tile(sideX(102),y,y===36?2:3)
   }
   for(let x=106;x<=120;x++)tile(x,40,2);
   for(let x=108;x<=118;x++)for(let y=41;y<=45;y++)tile(x,y,(x+y)%5?1:2);
   for(let x=116;x<=119;x++)tile(x,41,id===1?4:3);
   for(let x=110;x<=114;x++)tile(x,31,id===2?3:4);
-  tile(122,39,4);
-  for(let [x,y,kind] of [[106,39,'tree'],[109,39,'mushroom'],[117,39,'berry'],[119,39,'tree'],[124,39,'tree'],[129,39,'mushroom'],[121,45,'crystal']])
+  tile(sideX(122),39,4);
+  lenses(z,roll);
+  for(let [x,y,kind] of [[106,39,'tree'],[109,39,'mushroom'],[117,39,'berry'],[119,39,'tree'],[sideX(124),39,'tree'],[sideX(east),39,'mushroom']])
    z.props.push({x,y,kind,alien:true});
   for(let o of z.props)if(o.kind==='relic')o.guard=true;
   Geology.refreshAir(z,[]);return z
@@ -89,7 +215,7 @@ const Expedition=(()=>{
  function brief(){
   if(!w.landing)return '';
   if(s.won)return '天穹信标已点亮 · 继续经营星球';
-  if(!w.springReached)return '向右挖通铜壁 · 连通氧泉';
+  if(!w.springReached)return (w.springSide===-1?'向左':'向右')+'挖通铜壁 · 连通氧泉';
   if(!s.foundry)return '建造工坊 · 为下一次航行备料';
   if(!w.seal)return '勘探 '+surveyed()+'/3 · '+goals[w.planet];
   if(surveyed()===3)return hasCamp()&&hasCamp(true)?'在木屋旁建造天穹信标':'在本星地表与地下各建一座木屋';
@@ -99,7 +225,7 @@ const Expedition=(()=>{
  function lock(id){
   if(!valid(id)||!w.landing||id===w.planet)return '正在此处';
   if(s.outposts[id])return '';
-  if(!w.springReached)return '先向右挖通铜壁，连通氧泉';
+  if(!w.springReached)return '先'+(w.springSide===-1?'向左':'向右')+'挖通铜壁，连通氧泉';
   if(!s.foundry)return '先建造工坊';
   if(s.inv.copper<4||s.inv.coal<2)return '需要 4 铜矿、2 煤炭';
   return ''
@@ -125,5 +251,5 @@ const Expedition=(()=>{
   }
   Colony.init();Colony.planning=true;reveal();save();tell('抵达'+worlds[id].name+' · 全队已着陆');return ''
  }
- return {worlds,goals,valid,make,protectedCell,start,brief,lock,travel,record,check,surveyed}
+ return {worlds,goals,valid,make,seedGas,protectedCell,start,brief,lock,travel,record,check,surveyed}
 })();

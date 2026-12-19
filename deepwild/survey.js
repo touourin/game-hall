@@ -149,7 +149,7 @@
       return name+' · '+temp+' · '+hint;
     }
     const water=w.water[i], gas=water>=6?'淹没':w.gas?Gas.describe(w,i):fresh(w,x,y)?'氧气充足':'缺氧';
-    return gas+(water?' · 水位 '+Math.round(water*12.5)+'%':'')+' · '+temp;
+    return gas+(water?' · 水位 '+Math.round(water*12.5)+'%':'')+' · 地温 '+temp;
   }
   window.Survey={reveal,signal,readout};
 })();

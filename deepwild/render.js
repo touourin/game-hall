@@ -36,28 +36,46 @@ function glow(c,x,y,r,rgb,a=.72){
  rect(c,g,x-r,y-r,r*2,r*2)
 }
 function atmosphere(i,u,v,t){
- const {o2,co2,ch4}=Gas.read(w,i),sum=o2+co2+ch4;
  const strong=ColonyUI.probing||mapMode;
  const kind=Gas.kind(w,i),type=Gas.types[kind];
- if(kind==='thin')rect(ctx,strong?'#836bc1c4':'#836bc177',u,v,16.1,16.1);
- else{
-  // Show gas mixtures between the nominal colors, with warmer hues for methane.
-  let r=round((21*o2+212*co2+245*ch4)/sum),g=round((201*o2+66*co2+152*ch4)/sum),b=round((165*o2+102*co2+31*ch4)/sum);
-  rect(ctx,'rgba('+r+','+g+','+b+','+(strong?.73:kind==='air'?.33:.63)+')',u,v,16.18,16.18)
+ const high=Gas.volume(w.gas[i])>100;
+ const alpha=strong?'cb':kind==='air'?'5e':kind==='vacuum'?'e0':'a6';
+ rect(ctx,type.map+alpha,u,v,16.18,16.18);
+ // Hatching marks high pressure without hiding the gas underneath.
+ if(high){
+  ctx.beginPath();ctx.moveTo(u,v+8);ctx.lineTo(u+8,v);
+  ctx.moveTo(u+8,v+16);ctx.lineTo(u+16,v+8);
+  ctx.strokeStyle=strong?'#ffd48da8':'#ffd48d6e';ctx.lineWidth=1.25;ctx.stroke()
  }
- if(kind==='thin'||(kind==='air'&&!strong))return;
+ if(!type.density||(kind==='air'&&!strong))return;
  const h=noise(i,51),phase=(h+t*.33)%1;
  if(h>.54)return;
- // Small moving flecks distinguish the buoyant and settling layers at a glance.
- const a=u+2+noise(i,22)*12+Math.sin(6*phase+h),b=v+2+12*(kind==='carbon'?phase:1-phase);
+ const dir=Math.sign(Gas.types.air.density-type.density);
+ const a=u+2+noise(i,22)*12+Math.sin(6*phase+h),b=v+2+12*(dir<0?phase:1-phase);
  ctx.save();ctx.globalAlpha=Math.sin(Math.PI*phase)*.77;
  ellipse(ctx,a,b,kind==='air'?.5:1.18,.45,type.color);
- if(strong&&kind!=='air'){
-  const dir=kind==='methane'?1:-1;
+ if(strong&&dir){
   ctx.beginPath();ctx.moveTo(a-1.4,b+1.7*dir);ctx.lineTo(a,b);ctx.lineTo(a+1.4,b+1.7*dir);
   ctx.strokeStyle=type.color;ctx.lineWidth=.55;ctx.stroke()
  }
  ctx.restore()
+}
+function gasBlasts(){
+ for(const {i,life,power} of w.blasts){
+  if(!s.seen[i])continue;
+  const x=px(i%w.w+.5),y=py(floor(i/w.w)+.5);
+  const age=clamp((5-life+s.well*6)/5,0,1),radius=(16+power*.32)*Math.sqrt(age+.05);
+  ctx.save();ctx.translate(x,y);ctx.globalAlpha=1-age;
+  glow(ctx,0,0,radius*1.9,'255,115,32',1);
+  glow(ctx,0,0,radius,'255,242,161',1);
+  ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);
+  ctx.strokeStyle='#ffc678';ctx.lineWidth=1.5*(1-age);ctx.stroke();
+  for(let j=0;j<14;j++){
+   const angle=noise(i,j)*Math.PI*2,r=radius*(.68+noise(i,j+20)*.85);
+   ellipse(ctx,r*Math.cos(angle),r*Math.sin(angle)+age*age*9,2.5,.7,j%2?'#ffe490':'#ff9753',angle)
+  }
+  ctx.restore()
+ }
 }
 // The pipe layer is behind the furniture. Each moving glint follows the
 // actual transfer, so a dry line or a disconnected branch stays still.
@@ -206,14 +224,15 @@ function render(t,dt){
  }
  Landscape.ground(ctx,x0,y0,x1,y1,cam,view.width/cw);
  Habitat.paint(ctx,px,py,t,Colony.planning);
+ const roof=w.landing?Gas.skyline(w):w.surface;
  let light=[],waterCells=[];
  for(let x=x0;x<x1;x++){
   let depth=0;
   while(depth<5&&w.water[(y0-depth-1)*w.w+x])depth++;
   for(let y=y0;y<y1;y++){
    let u=px(x),v=py(y),i=y*w.w+x,id=w.tiles[i];
-   if(w.landing&&(Colony.planning||mapMode)&&s.seen[i]&&!id&&y>=w.surface[x]&&w.water[i]<6)atmosphere(i,u,v,t);
-   else if(!id&&y>=w.surface[x]&&mapMode&&Geology.freshAir(w,x,y))rect(ctx,'#3cf1d252',u,v,16.2,16.2);
+   if(w.landing&&s.seen[i]&&!id&&y>=roof[x]&&w.water[i]<6)atmosphere(i,u,v,t);
+   else if(!w.landing&&!id&&y>=roof[x]&&mapMode&&Geology.freshAir(w,x,y))rect(ctx,'#3cf1d252',u,v,16.2,16.2);
    if(s.chip?.i===i&&id){
     ctx.save();ctx.translate(u,v);
     const crack='M-1 1L4 5L3 7L9 8L8 11L14 16M8 8L10 4L12 5L14 1M3 7L.5 10';
@@ -284,6 +303,7 @@ function render(t,dt){
    let hit=new Path2D();hit.moveTo(px(q.x),py(q.y));hit.lineTo(px(q.to.x),py(q.to.y)-8);brush(ctx,hit,null,q.col,1)
   }else ellipse(ctx,px(q.x),py(q.y),1.03,.66,q.col,t*3+q.u,'#39272a',.21)
  }
+ if(w.blasts?.length)gasBlasts();
  haze(x0,y0,x1,y1,night,d,light,ax,ay);
  for(let [u,v,rr,col] of light)if(visible.has(floor((v+cam.y)/16)*w.w+floor((u+cam.x)/16)))glow(ctx,u,v,rr*.58,col,.22);
  if(d>4||night>.4)glow(ctx,ax,ay-13,49,'255,199,102',.15);
@@ -366,10 +386,19 @@ function drawMap(el,full=false){
  y0=full?0:Math.max(0,Math.floor(p.y-15)),y1=full?w.h:Math.min(w.h,Math.ceil(p.y+14));
  if(redrawMap||!cartography||cartography.full!==full){
   const cut=predicate=>Landscape.outline(x0,y0,x1,y1,(x,y)=>s.seen[y*w.w+x]&&predicate(x,y));
-  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<w.surface[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),water:cut((x,y)=>w.water[y*w.w+x]>0),
-   methane:w.landing?cut((x,y)=>!block(x,y)&&Gas.kind(w,y*w.w+x)==='methane'):null,
-   carbon:w.landing?cut((x,y)=>!block(x,y)&&Gas.kind(w,y*w.w+x)==='carbon'):null,
-   air:mapMode||w.landing?cut((x,y)=>y>=w.surface[x]&&Geology.freshAir(w,x,y)):null};
+  const gases=new Map(),pressure=new Path2D(),roof=w.landing?Gas.skyline(w):w.surface;
+  if(w.landing)for(let x=x0;x<x1;x++)for(let y=Math.max(y0,roof[x]);y<y1;y++){
+   const i=y*w.w+x;
+   if(!s.seen[i]||w.tiles[i]||w.water[i]>=6)continue;
+   const kind=Gas.kind(w,i);
+   if(!gases.has(kind))gases.set(kind,new Path2D());
+   gases.get(kind).rect(x*16,y*16,16,16);
+   if(Gas.volume(w.gas[i])>100){
+    pressure.moveTo(x*16,y*16+16);pressure.lineTo(x*16+16,y*16)
+   }
+  }
+  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<roof[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),water:cut((x,y)=>w.water[y*w.w+x]>0),
+   gases,pressure,air:mapMode&&!w.landing?cut((x,y)=>y>=w.surface[x]&&Geology.freshAir(w,x,y)):null};
   redrawMap=false
  }
  c.save();c.lineJoin='round';c.lineCap='round';
@@ -381,11 +410,11 @@ function drawMap(el,full=false){
  c.save();c.translate(u,v);c.scale(z/16,z/16);
  const q=cartography;
  brush(c,q.territory,w.landing?Gas.types.thin.map:'#203440','#b59b67',1.9);
- if(q.methane)brush(c,q.methane,Gas.types.methane.map);
- if(q.carbon)brush(c,q.carbon,Gas.types.carbon.map);
+ for(const [kind,path] of q.gases)brush(c,path,mapMode?Gas.types[kind].color:Gas.types[kind].map);
+ brush(c,q.pressure,null,'#ffdb91',2.6);
  brush(c,q.sky,'#93b6ac');
  if(q.air)brush(c,q.air,mapMode?'#65ffd3':'#36b49c');
- brush(c,q.earth,'#956c4d','#503933',2.4);
+ brush(c,q.earth,mapMode&&w.landing?'#4b4652':'#956c4d','#503933',2.4);
  brush(c,q.water,'#429afa','#68e3ff',1.2);
  let ridge=new Path2D(),started=false;
  for(let x=x0;x<x1;x++){
@@ -414,6 +443,10 @@ function drawMap(el,full=false){
   }else ellipse(c,a,b,r,r,color,0,'#241e28',1.44)
  }
  for(let b of s.buildings)if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp');
+ if(w.landing)for(const {x,y} of w.springs)if(s.seen[y*w.w+x]){
+  c.save();c.translate(u+(x+.5)*z,v+(y+.5)*z);c.scale(e,e);
+  brush(c,'M0 -1.3L1 0L0 1.3L-1 0Z','#89ffde','#112935',.32);c.restore()
+ }
  for(let o of w.props)if(o.kind==='relic'&&(s.gear.compass||s.seen[o.y*w.w+o.x])||o.kind==='chest')mark(o.x,o.y,o.kind==='relic'?'#e5a1ff':'#ffdf80',e);
  for(let m of s.mobs)if(visible.has(floor(m.y-.5)*w.w+floor(m.x)))mark(m.x,m.y-1,'#ff645b',e-1);
  for(let a of s.colony.crew)mark(a.x,a.y,'#99ffe1',e*.79);

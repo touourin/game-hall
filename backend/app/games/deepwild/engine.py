@@ -35,6 +35,10 @@ PLANS = frozenset(
 ORDER_KEYS = PLANS.union(
     {"dig", "gather", "priority", "erase", "remove", "unpipe", "unduct", "unwire"}
 )
+# The simulation checks which of these modes the selected device accepts.
+GAS_MODES = frozenset(
+    "oxygen carbon methane hydrogen chlorine natural steam polluted rest auto".split()
+)
 
 
 def _integer(value: Any, upper: int) -> bool:
@@ -114,7 +118,7 @@ def _valid_command(command: dict[str, Any]) -> bool:
         return (
             fields == {"x", "y", "value"}
             and isinstance(value, str)
-            and value in {"oxygen", "carbon", "methane", "rest", "auto"}
+            and value in GAS_MODES
         )
     if "value" in fields and not isinstance(value, bool):
         return False

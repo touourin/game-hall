@@ -100,6 +100,13 @@ function updateHud(){
  $('status').textContent=(fresh?'空气充足':'消耗储氧')+'　'+(a>.5425?'距黎明 '+Math.ceil(DAY*(1-a)):'距夜幕 '+Math.ceil(DAY*(.5425-a)))+' 秒';
  let [title,desc]=objective();$('goal').textContent=title;$('goalDesc').textContent=desc;
  let danger=saveProblem?'本机存档不可用，请在暂停菜单导出':p.air<28?'储氧告急！尽快回到通风处':p.hp<22?'重伤 · 吃口粮或回木屋休养':p.food<24?'快饿坏了 · 按 F 进食':p.y>87&&!s.gear.coat?'地热灼伤 · 需要隔热衣':!fresh?'正在消耗储氧，建造供氧机或尽快返回':'';
+ if(w.landing&&!saveProblem){
+  const risk=Gas.hazard(w,floor(p.y-1.28)*w.w+floor(p.x));
+  const warnings={chlorine:'氯气中毒 · 向高处撤离，接通净化器',steam:'蒸汽烫伤 · 远离热源，穿上隔热衣',pressure:'气压危险 · 撤离并抽气减压'};
+  if(warnings[risk])danger=warnings[risk];
+  if(!danger&&risk==='polluted')danger='正在吸入污染氧 · 尽快净化空气';
+  if(!danger&&p.sick)danger='呼吸道不适 · 饱食消耗增加，回净氧区休养';
+ }
  if(w.landing&&!danger){
   const flood=Habitat.rooms().find(r=>r.flooded&&r.kind!=='empty');
   if(flood){
@@ -107,6 +114,7 @@ function updateHud(){
    const tip=pumps.some(b=>b.active)?'排水中，退水后恢复加成':pumps.length?'加成暂停，检查水泵':Colony.planning?'加成暂停，按 P 架设水泵':'加成暂停，按 G 规划排水';
    danger=flood.name+'进水 · '+tip
   }
+  if(!danger&&s.colony.crew.some(a=>a.sick))danger='居民生病 · 净化污染氧，睡眠可加快恢复';
   if(s.colony.crew.some(a=>wet(a.x,a.y-1)))danger='居民被淹 · 尽快封堵并抽水'
  }
  if(danger&&alertTimer<=0){sound('alert');alertTimer=14}
@@ -145,18 +153,21 @@ function bag(){
  grid(Object.entries(gears).map(([k,[cost,n,i,d]])=>choice(i,n,d,'gear-'+k,s.gear[k]?'已装备':costLabel(cost),s.gear[k]||!workshopReady()||shortage(cost).length)).join(''))
 }
 function book(){
- return '<h3>星球远征</h3><p>着陆舱会供氧。开局能看到附近地层。蓝色是积水，青绿表示可呼吸，金色代表甲烷，玫红代表二氧化碳，紫色代表气体稀薄。按 Q 再点一格持续监测气体，按 V 加深颜色。迷雾内只有模糊信号。先向右框选铜壁底部两格高的通道，打通氧泉。建造工坊后准备 4 铜矿和 2 煤炭，按 T 前往其他星球。队员与库存随行，原星球暂停模拟。</p><h3>三颗星球的古印</h3><p>每颗星球都要连通氧泉，再完成一项目标。苔海星在着陆舱六格内种田并收获。赤锈星建供氧机和踏轮发电机，运转供氧机并储电 8 点。霜环星建灶台，备好 1 煤炭和至少 3 份口粮。按 R 打开自动备货，居民会做饭、发电、收田。每颗星球首次完成可得一枚古印、两颗晶石和一块金矿。</p>'+ColonyUI.guide()+'<h3>单人冒险 · 地表建家</h3><p>长按树干和石块采集。攒够 6 木、4 石，按 6 在出生点附近的平地建木屋。别把井口选在屋子正下方。草皮往下四五格有橙色铜矿，矿道另一侧有煤。</p>'+
+ return '<h3>星球远征</h3><p>着陆舱会供氧。开局能看到附近地层。气室随星球和种子变化，先看 M 地图图例，再规划挖掘。按 Q 再点一格持续监测气体，按 V 加深颜色。迷雾内只有模糊信号。先在地图上找到氧泉，再框选同侧铜壁底部两格高的通道。建造工坊后准备 4 铜矿和 2 煤炭，按 T 前往其他星球。队员与库存随行，原星球暂停模拟。</p><h3>三颗星球的古印</h3><p>每颗星球都要连通氧泉，再完成一项目标。苔海星在着陆舱六格内种田并收获。赤锈星建供氧机和踏轮发电机，运转供氧机并储电 8 点。霜环星建灶台，备好 1 煤炭和至少 3 份口粮。按 R 打开自动备货，居民会做饭、发电、收田。每颗星球首次完成可得一枚古印、两颗晶石和一块金矿。</p>'+ColonyUI.guide()+'<h3>单人冒险 · 地表建家</h3><p>长按树干和石块采集。攒够 6 木、4 石，按 6 在出生点附近的平地建木屋。别把井口选在屋子正下方。草皮往下四五格有橙色铜矿，矿道另一侧有煤。</p>'+
  '<h3>挖掘与通行</h3><p>A / D 移动，空格跳跃。选 1 号镐，长按目标挖掘或采集。E 与最近的物件互动，S + E 挖脚下，W + E 挖头顶。按 3 在井内连续铺梯，W 上爬、S 下爬。水里按住 W 或空格上浮。井太深时要边挖边铺梯，长距离坠落会受伤。</p>'+
  '<h3>建设与成长</h3><p>B 打开建造，选好蓝图再点击空格。按 1 退出建造。按住 X 点建筑可拆除，部分材料会返还。木屋需三格净高。建工坊解锁机械设施，站在旁边按 C 打造装备。C 还可选择天赋、喂养小狐。F 吃口粮，靠近篝火时回复更多。</p>'+
  '<h3>据点运输</h3><p>木屋边按 E 管理据点。建过工坊后能将木屋改造成驿站。两站之间须有至少两格净高的干燥通道，竖井也可通行。每 55 格行程消耗一份煤，不足 55 格按一份计。若矿道淹没，修墙或排水来恢复通行。</p>'+
- '<h3>地下求生</h3><p>星球洞室的气体会混合。甲烷轻，往顶部积聚。二氧化碳重，在低处堆积。居民呼吸和篝火消耗氧气，产生二氧化碳。田圃能吸收少量二氧化碳并释放氧气。气量上限每格 100，氧气至少 28、二氧化碳低于 38 且甲烷低于 45 才能呼吸。用供氧机补气，低处放净化器，靠近顶部的甲烷可供发电机使用。岩壁、石墙和深水隔气，木门通气。水会自高处流下，用石墙封住缺口，按 P 铺管抽水。机械每份煤运行 120 秒，选镐点击或靠近按 E 补煤。木屋与照明设施可让通风良好的地下田圃生长。</p>'+
+ '<h3>气压与流动</h3><p>每格常压为 100。挖通真空室会带走氧气。高压气体会涌向低压区，超过 125 会造成伤害。氢气和甲烷上浮，二氧化碳和氯气下沉。石墙、岩石和深水隔气，木门通气。</p>'+
+ '<h3>呼吸与净化</h3><p>氧气和污染氧合计至少 28 才能呼吸。二氧化碳达到 38、可燃气体合计达到 45、氯气达到 6 或蒸汽达到 25 时也无法呼吸。吸入污染氧会生病，居民工作变慢，队长更快饥饿。回到洁净空气中可恢复。氯气能消毒污染氧，残留过多会中毒。净化器能处理污染氧、氯气和二氧化碳。田圃吸收二氧化碳并释放氧气。</p>'+
+ '<h3>明火与蒸汽</h3><p>氢气、天然气或甲烷混入氧气后，靠近长明灯或篝火可能燃爆。密闭区优先使用电力驱动的生长灯。蒸汽接触水会凝结，隔热衣可减轻烫伤。多燃料机可用蒸汽直接发电并排水，或消耗氧气燃烧可燃气体。按 L 分流，按 Q 设置过滤器，按 P 抽水。</p>'+
  '<h3>黑夜与战斗</h3><p>按住 J 或鼠标右键挥剑，也可以选剑后长按。敌人身上出现红光时后退躲开。险境模式倒下后在已绑定的木屋重生，丢失约半数物资，沿地图上的金色标记找回背包。绝境模式死亡后该局存档终结。</p>'+
  '<h3>远征 · 点亮天穹信标</h3><p>在同一颗星球的地表和深度 12 格以下各建至少一座木屋。集齐三枚古印。单人也可以在工坊做寻迹仪，沿标记找到石碑，击败守卫后按 E 取得古印。超过 63 格深的地热带需要隔热衣。最后在据点旁建造信标，之后可继续经营。</p>'+
  '<h3>地图与操控</h3><p>按 M 或点小地图查看已探明的区域，点击地图放置路标。滚轮缩放，Esc 暂停。触屏可长按地块，左下移动与下爬，右下采集、挥剑和跳跃。单人打开菜单会暂停，联机请使用画面上方的暂停按钮。</p>'
 }
 function atlas(){
  return '<p>点击任意位置设置路标。暗色区域尚未探索。'+(s.gear.compass?' 紫色标记指向未取走的古印。':'')+'</p><canvas id="big" width="896" height="456"></canvas>'+
- (w.landing?'<p style="color:#cce9ed"><b style="color:#63eec8">■ 有氧</b>　<b style="color:#fe97a8">■ CO₂</b>　<b style="color:#ffda7a">■ 甲烷</b>　<b style="color:#c7b2ff">■ 低氧</b>　<b style="color:#71b9ff">■ 水域</b>　<b style="color:#ffae67">● 铜矿</b>　● 煤层</p>':'')+
+ (w.landing?'<p>'+Object.values(Gas.types).map(g=>'<b style="color:'+g.color+'">■ '+g.name+'</b>').join('　')+
+  '　<b style="color:#71b9ff">■ 水域</b>　<b style="color:#ffae67">● 铜矿</b>　● 煤层　<b style="color:#89ffde">◆ 氧泉</b>　<b style="color:#ffdb91">▨ 高压</b></p>':'')+
  '<p><b style="color:#fffde3">■ 自己</b>　<b style="color:#ffb33d">⚑ 据点</b>　<b class="good">■ 供氧机</b>　<b style="color:#ffdf80">■ 背包</b>　<b class="bad">■ 敌人</b>　<b style="color:#fc8ab2">⚑ 路标</b></p>'+
  row(button('air',w.landing?(mapMode?'恢复地层配色':'高亮气体分布'):(mapMode?'隐藏通风范围':'查看通风范围'))+button('unpin','清除路标'))+
  '<p>世界种子 '+s.seed+'　最深 '+s.deep+' 格　已击败 '+s.kills+' 只敌人</p>'
@@ -249,6 +260,29 @@ function exportSave(){
  let blob=new Blob([JSON.stringify(state)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download='深境纪元-'+state.seed+'-'+(1+floor(state.elapsed/DAY))+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
+// Validate each visited planet before importing, including its dormant atmosphere.
+function validatePlanet(data,buildings){
+ const cell=p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<data.w&&p.y<data.h;
+ const markers=points=>Array.isArray(points)&&points.length<=data.w*data.h&&points.every(cell);
+ if(!data||data.w!==224||data.h!==114||!Expedition.valid(data.planet)||!cell(data.landing)||
+    !markers(data.springs)||!data.springs.length||!Array.isArray(buildings))throw Error();
+ if(data.pockets!==undefined&&!markers(data.pockets))throw Error();
+ if(data.reservoir!==undefined&&!cell(data.reservoir))throw Error();
+ if(data.springSide!==undefined&&![1,-1].includes(data.springSide))throw Error();
+ if(data.springReached!==undefined&&typeof data.springReached!=='boolean')throw Error();
+ const length=data.w*data.h;
+ if(data.gas!==undefined&&(!Array.isArray(data.gas)||data.gas.length!==length||!data.gas.every(Gas.valid)))throw Error();
+ if(data.blasts!==undefined&&(!Array.isArray(data.blasts)||data.blasts.length>length||
+   !data.blasts.every(e=>e&&Number.isInteger(e.i)&&e.i>=0&&e.i<length&&Number.isInteger(e.life)&&e.life>=1&&e.life<=5&&
+    Number.isInteger(e.power)&&e.power>0&&e.power<=60)))throw Error();
+ for(const b of buildings)if(b.kind==='gasgen'){
+  if(b.reserve!==undefined&&![0,1].includes(b.reserve))throw Error();
+  if(b.condensate!==undefined&&![0,4,8].includes(b.condensate))throw Error();
+  if(b.fuelKind!==undefined&&!['methane','natural','hydrogen','steam'].includes(b.fuelKind))throw Error()
+ }
+ if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data))throw Error();
+ if(!Array.isArray(data.water)||data.water.length!==length||data.water.some((v,i)=>!Number.isInteger(v)||v<0||v>8||v&&data.tiles[i]))throw Error()
+}
 function cleanSave(z){
  if(!z||z.version!==1||z.dead||z.w?.w!==224||z.w.h!==114||!Array.isArray(z.seen)||z.seen.length!==25536)throw Error();
  function inspect(obj,depth=0){
@@ -262,16 +296,15 @@ function cleanSave(z){
  }
  inspect(z);if(!Colony.validate(z.colony))throw Error();
  if(z.w.landing){
-  for(let data of [z.w,...(Array.isArray(z.outposts)?z.outposts:[]).filter(Boolean).map(site=>site.w)]){
-   if(!data||data.gas!==undefined&&(!Array.isArray(data.gas)||data.gas.length!==25536||!data.gas.every(Gas.valid)))throw Error();
-   if(!Power.valid(data,data===z.w?z.buildings:z.outposts[data.planet].buildings))throw Error();
-   if(!Ducts.valid(data,data===z.w?z.buildings:z.outposts[data.planet].buildings))throw Error();
-   if(!Plumbing.valid(data)||!Array.isArray(data.water)||data.water.length!==25536||data.water.some((v,i)=>!Number.isInteger(v)||v<0||v>8||v&&data.tiles[i]))throw Error();
-   if(data.springReached!==undefined&&typeof data.springReached!=='boolean')throw Error()
+  if(!Array.isArray(z.outposts)||z.outposts.length!==3)throw Error();
+  validatePlanet(z.w,z.buildings);
+  for(const a of [z.p,...(z.colony?.crew||[])]){
+   if(a.exposure!==undefined&&(!Number.isFinite(a.exposure)||a.exposure<0||a.exposure>15))throw Error();
+   if(a.sick!==undefined&&typeof a.sick!=='boolean')throw Error()
   }
-  if(!Expedition.valid(z.w.planet)||!Array.isArray(z.outposts)||z.outposts.length!==3||!Array.isArray(z.w.springs))throw Error();
   for(let [i,site] of z.outposts.entries())if(site){
-   if(site.w?.planet!==i||site.w?.w!==224||site.w.h!==114||!Array.isArray(site.w.springs)||!Array.isArray(site.orders)||!Array.isArray(site.buildings)||!Array.isArray(site.mobs)||![site.w.tiles,site.w.water,site.seen].every(v=>Array.isArray(v)&&v.length===25536))throw Error()
+   validatePlanet(site.w,site.buildings);
+   if(site.w.planet!==i||!Array.isArray(site.orders)||!Array.isArray(site.mobs)||![site.w.tiles,site.w.water,site.seen].every(v=>Array.isArray(v)&&v.length===25536))throw Error()
   }
  }
  if(![z.elapsed,z.seed,z.level,z.xp,z.p.x,z.p.y,z.p.hp,z.fox.bond,...packKeys.map(k=>z.inv[k])].every(Number.isFinite))throw Error();
@@ -352,7 +385,7 @@ function act(op){
   case 'export':exportSave();break;
   case 'unpin':s.pin=null;openPanel('map');break;
   case 'sound':setAudio(muted);break;
-  case 'air':mapMode=!mapMode;redrawMap=true;if(panel==='map')openPanel('map');else{closePanel();tell(mapMode?'青绿色显示通风区域':w.landing?'恢复地层配色':'通风显示已关闭')}break;
+  case 'air':mapMode=!mapMode;redrawMap=true;if(panel==='map')openPanel('map');else{closePanel();tell(mapMode?(w.landing?'气体分布 · 按 Q 检查气压与成分':'青绿色显示通风区域'):w.landing?'恢复地层配色':'通风显示已关闭')}break;
   case 'overview':zoomBy(.93/zoom);ColonyUI.focus();break;
   case 'out':zoomBy(.86);break;
   case 'in':zoomBy(1.16);break;

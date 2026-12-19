@@ -80,18 +80,23 @@ async function run(){
     assert.deepEqual(initial.colony.crew.map(nameOf),['砾火','弦尺','桑露','逐风']);
     assert.deepEqual(initial.colony.crew.map(c=>c.owner),[0,1,0,1]);
     const index=(x,y)=>y*initial.w.w+x;
-    const wall=[index(121,38),index(121,39),index(122,38),index(122,39)];
-    const spring=index(127,39);
+    const sideX=x=>initial.w.springSide===-1?initial.w.w-1-x:x;
+    const wall=[121,122].flatMap(x=>[index(sideX(x),38),index(sideX(x),39)]);
+    const {springs:[source],reservoir,pockets}=initial.w;
+    const spring=index(source.x,source.y);
+    const remote=Array.from({length:17},(_,i)=>104+i).find(x=>initial.w.tiles[index(x,28)]);
+    const pocket=pockets.find(p=>initial.seen[index(p.x,p.y)]&&!browser.Geology.freshAir(initial.w,p.x,p.y));
+    assert.ok(pocket,'The survey reveals an unbreathable gas chamber');
     assert.ok(wall.every(i=>initial.seen[i] && initial.w.tiles[i]));
     function assertLanding({s,visible}){
-      for(const [x,y] of [[97,41],[127,39],[123,44],[112,31],[110,28]]){
+      for(const [x,y] of [[reservoir.x,reservoir.y],[source.x,source.y],[pocket.x,pocket.y],[112,31],[remote,28]]){
         assert.equal(s.seen[index(x,y)],1,'Missing survey data at '+x+','+y);
       }
       browser.Geology.refreshAir(s.w,s.buildings);
-      assert.ok(s.w.water[index(97,41)]>0);
-      assert.ok(browser.Geology.freshAir(s.w,127,39));
-      assert.equal(s.w.tiles[index(123,44)],0);
-      assert.equal(browser.Geology.freshAir(s.w,123,44),false);
+      assert.ok(s.w.water[index(reservoir.x,reservoir.y)]>0);
+      assert.ok(browser.Geology.freshAir(s.w,source.x,source.y));
+      assert.equal(s.w.tiles[index(pocket.x,pocket.y)],0);
+      assert.equal(browser.Geology.freshAir(s.w,pocket.x,pocket.y),false);
       assert.ok([3,4].includes(s.w.tiles[index(112,31)]));
       assert.equal(s.seen[index(72,77)],0);
       assert.ok(!visible.includes(spring)&&!visible.includes(index(72,77)));
@@ -123,9 +128,9 @@ async function run(){
     assert.deepEqual((await b.sync()).state.s.inv,responses[0].state.s.inv);
 
     // The map allows planning in surveyed rock without allowing remote mining.
-    const ceiling=index(110,28);
+    const ceiling=index(remote,28);
     assert.ok(initial.w.tiles[ceiling]);
-    const early=await a.sync([assign('dig',110,28)]);
+    const early=await a.sync([assign('dig',remote,28)]);
     assert.deepEqual(early.errors,[]);
     const fog=await b.sync([assign('dig',72,77)]);
     assert.equal(fog.errors.length,1);
@@ -135,12 +140,12 @@ async function run(){
     const waiting=await b.sync();
     assert.equal(waiting.state.s.w.tiles[ceiling],initial.w.tiles[ceiling]);
     assert.equal(waiting.state.s.w.springReached,false);
-    assert.deepEqual(waiting.state.s.colony.orders.map(j=>[j.kind,j.x,j.y]),[['dig',110,28]]);
-    assert.deepEqual((await b.sync([assign('erase',110,28)])).errors,[]);
+    assert.deepEqual(waiting.state.s.colony.orders.map(j=>[j.kind,j.x,j.y]),[['dig',remote,28]]);
+    assert.deepEqual((await b.sync([assign('erase',remote,28)])).errors,[]);
     assert.deepEqual((await a.sync()).state.s.colony.orders,[]);
 
     // Distinct, simultaneous submissions for the same area create four orders.
-    const dig=assign('dig',121,38,122,39);
+    const dig=assign('dig',sideX(121),38,sideX(122),39);
     const jobs=await Promise.all([a.sync([dig]),b.sync([dig])]);
     assert.deepEqual(jobs.map(j=>j.errors.length).sort(),[0,1]);
     const plan=await b.sync([assign('bed',115,39)]);

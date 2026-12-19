@@ -39,12 +39,18 @@
 #speed .geo{color:var(--teal);width:38px}
 #speed [data-op=v-far],#speed [data-op=v-near]{font:600 17px Arial;width:29px}
 #speed [data-op=v-far]{margin-left:3px;border-left:1px solid #ceaf7655;border-radius:0}
-#legend{position:absolute;left:var(--edge);bottom:47px;display:flex;align-items:center;gap:12px;padding:9px 12px;font-size:12px;font-weight:600}
+#legend{position:absolute;left:var(--edge);bottom:47px;display:grid;grid-template-columns:repeat(3,max-content);align-items:center;gap:6px 10px;padding:9px 12px;font-size:12px;font-weight:600}
+#gasLegend{display:contents}
 #legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #legend span:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--zone);box-shadow:inset 0 0 0 1px #f4ffff5c}
-#legend span:nth-child(-n+2):before{background:var(--ore);box-shadow:inset 0 0 0 1px #f4ffff80,inset 2px 2px 0 #ffffff45,inset -2px -2px 0 #170e2660;transform:rotate(36deg);border-radius:3px}
+#legend>span:nth-child(-n+2):before{background:var(--ore);box-shadow:inset 0 0 0 1px #f4ffff80,inset 2px 2px 0 #ffffff45,inset -2px -2px 0 #170e2660;transform:rotate(36deg);border-radius:3px}
+#legend .overpressure:before{background:repeating-linear-gradient(135deg,#ffdb91 0 2px,transparent 2px 4px);border-radius:2px}
+#hud:has(#meter:not([hidden])) #legend{display:none}
 @media(max-width:1430px){
- #legend{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 9px;font-size:11px;padding:7px 9px}
+ #legend{gap:6px 9px;font-size:11px;padding:7px 9px}
+}
+@media(min-width:951px) and (max-width:1130px){
+ #legend{bottom:134px}
 }
 @media(max-width:1350px) and (min-width:671px) and (min-height:511px){
  #hud.surveying.planning #colonyNav{width:190px;gap:6px}
@@ -63,32 +69,30 @@
  .surveying #speed button{width:24px;font-size:10px}
  #speed [data-op=v-far],#speed [data-op=v-near]{font-size:15px;width:22px}
  #speed [data-op=overview]{width:28px}
- #legend{display:flex;left:50%;transform:translateX(-50%);bottom:159px;padding:5px 8px;gap:10px;font-size:10px}
+ #legend{display:flex;flex-wrap:wrap;width:max-content;max-width:94vw;justify-content:center;left:50%;transform:translateX(-50%);bottom:159px;padding:5px 8px;gap:4px 9px;font-size:10px}
  #legend span:before{width:8px;height:8px}
  #notice:not([hidden])~#legend{display:none}
 }
-#meter{position:absolute;left:var(--edge);bottom:103px;width:220px;padding:10px 13px;border-color:#89b6ae}
+#meter{position:absolute;left:var(--edge);bottom:103px;width:220px;padding:10px 13px;border-color:#89b6ae;max-height:calc(100vh - 235px);overflow-y:auto;pointer-events:auto;touch-action:pan-y}
 #meter header{display:flex;align-items:center;justify-content:space-between;height:auto;margin:0;padding:0;border:none;background:transparent}
 #meter strong{font-size:13px;color:#ffdc9c}
 #meter header button{color:#b9dcd6;font-size:21px;width:27px;height:23px;background:#07192475;border-radius:6px}
 #meterState{font-size:12px;line-height:1.6;color:#c3dfdb;margin:4px 0 0}
-#meterMix div{display:grid;grid-template-columns:45px 1fr 28px;align-items:center;gap:4px;font-size:12px;color:var(--gas);font-weight:700;margin-top:7px}
+#meter.high-pressure #meterState{color:#ffcf92}
+#meterMix div{display:grid;grid-template-columns:58px 1fr 28px;align-items:center;gap:4px;font-size:12px;color:var(--gas);font-weight:700;margin-top:7px}
 #meterMix i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
 #meterMix b{display:block;height:100%;background:var(--gas);transition:width .12s;border-radius:inherit}
 #meterMix em{font-style:normal;text-align:right}
-#hint{max-width:calc(100vw - 12px);white-space:normal}
+#hint{max-width:min(342px,calc(100vw - 12px));white-space:normal}
 @media(min-width:951px) and (max-width:1430px){#meter{bottom:115px}}
 @media(max-height:510px),(max-width:950px){
- #meter{width:155px;padding:5px 7px;bottom:95px}
+ #meter{width:192px;padding:5px 7px;bottom:95px;max-height:calc(100vh - 170px)}
  #meter strong,#meterState{font-size:10px}
- #meterMix div{font-size:10px;grid-template-columns:35px 1fr 20px;margin-top:2px}
+ #meterMix div{font-size:10px;grid-template-columns:47px 1fr 20px;margin-top:2px}
 }
 @media(max-width:670px) and (min-height:511px){
- #meter{width:calc(100% - var(--edge)*2);bottom:157px}
- #meterMix{display:flex;gap:9px}
- #meterMix div{flex:1;grid-template-columns:30px 1fr 16px}
- #meterState{position:absolute;top:5px;right:42px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
- #hud:has(#meter:not([hidden])) #legend{display:none}
+ #meter{width:calc(100% - var(--edge)*2);bottom:157px;max-height:calc(100vh - 305px)}
+ #meterMix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
 }
 
 /* The construction palette is narrow enough to leave the inlet in view. */
@@ -128,7 +132,12 @@
  #depthLine{margin:3px 0}
  #meter:has(#pumpControls:not([hidden])) #meterMix{display:none}
  #meter:has(#pumpControls:not([hidden])) #pipeInfo{margin:0;padding-top:4px}
- #hud:has(#meter:not([hidden])) #notice{bottom:268px}
+ #hud:has(#meter:not([hidden])) #notice{bottom:116px;padding:4px 6px}
+ #hud:has(#meter:not([hidden])) #notice:not([hidden])~#planStock{display:none}
+}
+@media(max-width:670px) and (min-height:511px) and (max-height:735px){
+ #hud:has(#meter:not([hidden]) #gasControls:not([hidden])) #ductTools{display:none}
+ #meter:has(#gasControls:not([hidden])){max-height:max(139px,calc(100vh - 395px))}
 }
 
 #airworks{grid-column:span 1;color:#9bf7d5}
@@ -141,11 +150,9 @@
 #ductState{grid-column:span 5;font-size:11px;text-align:center;color:#a6ffe3;padding:5px 0 2px;border-top:1px solid #99e1e331}
 #gasControls{margin-top:6px}
 #gasRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
-#gasControls>div{display:flex;gap:3px;margin-top:5px}
-#gasControls button{border-radius:5px;background:#183f48;color:#f7edd1;min-height:28px;flex:1;font-size:11px;border:1px solid #98c4ad5c}
-#gasControls [data-op=v-gas-oxygen]{color:#8df1cd}
-#gasControls [data-op=v-gas-carbon]{color:#ffafc0}
-#gasControls [data-op=v-gas-methane]{color:#ffdc82}
+#gasChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
+#gasChoices :is([data-op=v-gas-auto],[data-op=v-gas-rest]){grid-column:span 2}
+#gasControls button{border-radius:5px;background:#183f48;color:var(--gas);min-height:28px;padding:2px;font-size:11px;border:1px solid #98c4ad5c}
 #gasControls button.current{color:#171c24}
 @media(max-width:1350px),(max-height:650px){
  #colonyNav #ductTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
@@ -156,7 +163,7 @@
 }
 @media(max-width:950px),(max-height:510px){
  #colonyNav:has(#ductTools:not([hidden])) #mission,#colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
- #gasControls>div{gap:2px}
+ #gasChoices{gap:2px}
  #gasControls button,#gasRule{font-size:10px}
  #meter:has(#gasControls:not([hidden])) #depthLine{display:none}
 }

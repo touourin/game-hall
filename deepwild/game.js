@@ -2,16 +2,16 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'二氧化碳净化器',gasgen:'甲烷发电机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
+const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
 const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土'],
  loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone'],
  toughness=[0,1,2,2,3,4,4,999,4,1,1];
 const plans={
  camp:[{wood:6,stone:4},'照明、休养和重生。落成后成为新的归还点，地表地下均可建。'],
  ladder:[{wood:1},'每份木材做 4 节。井里按 W 上爬，按 S 下行。'],
- torch:[{wood:1,coal:1},'照亮暗处，拓宽视野。适合沿矿道布置。'],
+ torch:[{wood:1,coal:1},'照亮暗处，拓宽视野。明火可能引燃可燃气体。'],
  wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用镐回收。'],
- fire:[{wood:3,stone:3},'照亮营地，在火旁吃口粮，恢复更多体力和生命。'],
+ fire:[{wood:3,stone:3},'在火旁吃口粮，恢复更多体力和生命。明火可能引燃可燃气体。'],
  farm:[{wood:3,seed:1},'空气充足、光照良好的干地上，约 95 秒产出 3 份口粮。采完再长。'],
  door:[{wood:2},'占两格高。居民可自由穿过，隔出独立房间。门不挡水、气。'],
  bed:[{wood:3},'供一位居民睡觉。室内有床可成为寝室，休息加快 60%。'],
@@ -25,8 +25,8 @@ const plans={
  desk:[{wood:4,copper:2},'居民在此研习建造与勘探，持续积累个人经验。',1],
  bench:[{wood:5,stone:5,copper:2},'在工坊旁制作铜镐、气瓶等装备，解锁机械建筑。'],
  vent:[{stone:4,copper:3,coal:1},'向通路补充氧气，自带 120 秒燃料。接线后用电 2 kW。',1],
- scrubber:[{stone:3,copper:2,coal:1},'吸除相连 3 格内的二氧化碳，适合装在低处。接电消耗 2 kW。',1],
- gasgen:[{stone:4,copper:3},'取 4 格通路内的甲烷与氧气发电，排出二氧化碳。输出 6 kW，内存 20 kJ，满电待机。',1],
+ scrubber:[{stone:3,copper:2,coal:1},'净化 3 格内的污染氧，吸收氯气和二氧化碳。需 2 kW 电力或燃煤。',1],
+ gasgen:[{stone:4,copper:3},'自动取用 4 格内的氢气、甲烷或天然气与氧气发电，也可单用蒸汽并排出冷凝水。6 kW，储电 20 kJ，满电停机。',1],
  gaspump:[{stone:2,copper:2,coal:1},'抽取通路 3 格内的气体。接线后优先用电 2 kW，空闲不耗电。',1],
  duct:[{stone:1},'拖动铺设密封气管，1 石做 8 节。可穿石墙，与水管分层。',1],
  gasfilter:[{stone:2,copper:1},'串在气泵与排气口之间，按 Q 选择要分出的气体，默认氧气。',1],
@@ -41,7 +41,7 @@ const gears={
  axe:[{wood:3,copper:5},'铜芯镐','pick','能凿开玄武岩和深层矿脉，挖掘伤害翻倍。'],
  tank:[{copper:5,gem:2},'双气瓶','air','储氧上限增加 65，制作时立即补满。'],
  blade:[{copper:4,gem:2},'晶刃','sword','每次挥击多造成 14 点伤害。'],
- coat:[{gem:3,coal:4,copper:2},'隔热衣','heart','免疫深层地热，受到的攻击减少 25%。'],
+ coat:[{gem:3,coal:4,copper:2},'隔热衣','heart','免疫深层地热，蒸汽烫伤降低 80%，受到的攻击减少 25%。'],
  compass:[{copper:3,gem:1},'寻迹仪','map','在地图和视野边缘指引最近的远古石碑。']
 };
 const traits={miner:['矿工','pick','凿击间隔缩短 28%，采掘矿脉偶尔多得 1 份。'],cook:['炊事员','food','饥饿速度减慢 23%，收获田圃多得 1 份。'],scout:['斥候','air','视野扩大 2 格，移动速度提高 18%。'],guard:['守护者','sword','生命上限增加 35，挥击伤害提高 6。']};
@@ -332,6 +332,9 @@ function mine(x,y,worker=false){
  s.inv[loot[id]]+=n;
  if(![1,2,9,10].includes(id)||(!hasCamp()&&s.inv.stone<=4))float(x+.5,y,names[loot[id]]+' +'+n);
  if(!worker&&id!==9)learn([1,2,10].includes(id)?1:5);
+ if(w.landing&&[i-w.w,i-1,i+1,i+w.w].some(u=>!w.tiles[u]&&w.water[u]<6&&Gas.volume(w.gas[u])>125)){
+  sound('alert');tell('高压气室破口 · 远离气流，封墙或抽气减压',4)
+ }
  if([i-w.w,i-1,i+1].some(u=>w.water[u]>=5)){sound('splash');tell(w.landing?'岩壁破口进水 · 筑墙封堵或按 P 架设水泵':'岩壁渗水！可用石墙封堵缺口',4)}
  syncAir();sound('dig')
 }
@@ -537,12 +540,34 @@ function spawn(){
   summon(dep()>7?'bat':'wolf',x+.5,y);break
  }
 }
+// Damage follows connected gas cells. Stone and deep water shield the crew.
+function blastDamage(playerCell){
+ for(const blast of w.blasts||[]){
+  if(blast.life!==5)continue;
+  const affected=Gas.intake(w,blast.i,blast.power>=24?3:2,1);
+  const x=blast.i%w.w,y=floor(blast.i/w.w);
+  if(s.seen[blast.i]){
+   float(x+.5,y,'燃爆！','#ff9065');drops(x+.5,y+.5,'#ffbb52',16);
+   sound('alert');tell('气体燃爆 · 切断明火，抽走可燃气体',3)
+  }
+  for(const a of s.colony.crew)if(affected.includes((a.y-1)*w.w+a.x)){
+   a.energy=Math.max(0,a.energy-blast.power*.7);
+   a.air=Math.max(0,a.air-blast.power*.6)
+  }
+  if(affected.includes(playerCell))hurt(8+blast.power*.45,'气体燃爆',true)
+ }
+}
 function systems(dt){
  let p=s.p,fx=floor(p.x),fy=floor(p.y-1.28);
  const underwater=wet(fx,fy),air=!underwater&&Geology.freshAir(w,fx,fy);
+ const risk=w.landing&&!underwater?Gas.hazard(w,fy*w.w+fx):'';
+ if(w.landing)Gas.exposure(p,risk,dt,air);
  p.air=Math.min(airMax(),Math.max(0,p.air+(air?15:underwater?-7:-2.45)*(s.hard&&!air?1.32:1)*(w.planet===1&&!air?1.35:1)*dt));
- p.food=Math.max(0,p.food-dt*(w.planet===2?1.2:1)*(.434+(p.dx?.074:0)+(p.anim>0?.13:0))*(s.skills.cook?.77:1)*(s.hard?1.3:1));
- if(!p.air)hurt(8*dt,underwater?'溺水':'缺氧');
+ p.food=Math.max(0,p.food-dt*(w.planet===2?1.2:1)*(p.sick?1.45:1)*(.434+(p.dx?.074:0)+(p.anim>0?.13:0))*(s.skills.cook?.77:1)*(s.hard?1.3:1));
+ if(risk==='chlorine')hurt(4*dt,'氯气中毒');
+ else if(risk==='steam')hurt((s.gear.coat?1:5)*dt,'蒸汽烫伤');
+ else if(risk==='pressure')hurt(2*dt,'高压冲击');
+ else if(!p.air)hurt(8*dt,underwater?'溺水':'缺氧');
  else if(!p.food)hurt(3*dt,'饥饿');
  else if(p.y>87&&!s.gear.coat)hurt(2.6*dt,'地热灼伤');
  else if(p.food>42&&p.air>65&&near('camp',2.8)&&p.ifr<0)p.hp=Math.min(healthMax(),p.hp+dt*1.32);
@@ -576,8 +601,10 @@ function systems(dt){
    const wasTripped=Object.keys(w.trips||{}).length;
    s.colony.power=Power.step(w,s.buildings);
    if(!wasTripped&&Object.keys(w.trips).length){tell('电路过载跳闸 · K 查线路，Q 关设备后合闸',5);sound('alert')}
+   Gas.step(w,s.buildings,actors,{network:true});
    Habitat.flood(w);
-   Gas.step(w,s.buildings,actors,{network:true})
+   if(w.blasts?.length)blastDamage(fy*w.w+fx);
+   if(panel)return
   }
   reveal();Expedition.check();spawn();
   if(!w.landing&&phase()>=.46&&s.nightCount<day()){

@@ -46,7 +46,7 @@
   <button class="frame planOnly geo" data-op="v-electric" id="electricity">电力 <kbd>K</kbd></button>
   <div class="frame planOnly geo" id="powerTools" hidden>
    <button data-op="v-tool-mill"><canvas data-icon="mill"></canvas>踏轮</button>
-   <button data-op="v-tool-gasgen"><canvas data-icon="gasgen"></canvas>甲烷机</button>
+   <button data-op="v-tool-gasgen"><canvas data-icon="gasgen"></canvas>多燃料机</button>
    <button data-op="v-tool-battery"><canvas data-icon="battery"></canvas>电池</button>
    <button data-op="v-tool-lamp"><canvas data-icon="lamp"></canvas>生长灯</button>
    <button data-op="v-tool-wire" title="普通电线 · 4 kW"><canvas data-icon="wire"></canvas>普通线<small>4 kW</small></button>
@@ -82,18 +82,14 @@
  </div>
  <div id="legend" class="frame planOnly geo">
   <span style="--ore:#ff9951">铜矿</span><span style="--ore:#333649">煤层</span>
-  <span style="--zone:#3298ff">水域</span><span style="--zone:#29c4a5">有氧</span>
-  <span style="--zone:#bd637e">CO₂ ↓</span><span style="--zone:#f4ae43">甲烷 ↑</span>
+  <span style="--zone:#3298ff">水域</span>
+  <div id="gasLegend"></div>
  </div>
  <aside class="frame planOnly geo" id="meter" hidden>
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
   <div id="meterState"></div>
   <div id="depthLine" hidden>水位<i><b id="depthBar"></b></i><em id="depthValue"></em></div>
-  <div id="meterMix">
-   <div style="--gas:#63ebce">氧气<i><b></b></i><em></em></div>
-   <div style="--gas:#ff95ae">CO₂ ↓<i><b></b></i><em></em></div>
-   <div style="--gas:#ffd272">甲烷 ↑<i><b></b></i><em></em></div>
-  </div>
+  <div id="meterMix"></div>
   <div id="pipeInfo" hidden></div>
   <section id="powerMeter" hidden>
    <div class="circuitHeading"><strong id="powerDevice"></strong><b id="powerStatus"></b></div>
@@ -112,13 +108,7 @@
   </section>
   <div id="gasControls" hidden>
    <small id="gasRule"></small>
-   <div>
-    <button data-op="v-gas-auto">默认</button>
-    <button data-op="v-gas-oxygen">氧气</button>
-    <button data-op="v-gas-carbon">CO₂</button>
-    <button data-op="v-gas-methane">甲烷</button>
-    <button data-op="v-gas-rest">余气</button>
-   </div>
+   <div id="gasChoices"></div>
   </div>
   <div id="pumpControls" hidden>
    <button data-op="v-pump-switch" id="pumpSwitch"></button>

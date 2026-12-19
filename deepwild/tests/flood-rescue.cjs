@@ -8,7 +8,8 @@ let code=sources.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('
 const scenario=vm.runInNewContext(code+'\n;('+rescue.toString()+')()',env);
 if(process.argv.includes('--demo'))fs.writeFileSync(__dirname+'/../水利演练.json',scenario);
 function rescue(){
- newGame(883,false,[0],0);reveal();
+ // A western reservoir reaches the coal seam; a lower cavern can serve as the cistern.
+ newGame(1455,false,[0],0);reveal();
  const index=(x,y)=>w.w*y+x;
  const volume=()=>w.water.reduce((a,b)=>a+b,0),total=volume();
  const run=n=>{for(let i=0;i<n*60;i++)tick(1/60);assert.equal(volume(),total)};

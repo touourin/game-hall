@@ -149,6 +149,26 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     assert room.state.actions[-1] == [second.seat, {"type": "pick", "look": 0}]
 
 
+def test_private_room_gas_commands_allow_species_and_outlet_modes_only():
+    _, manager, room, _ = expedition(listed=False, planet="rust")
+    command = {"type": "gasmode", "x": 117, "y": 38, "value": "steam", "planet": 1}
+    for change in (
+        {"value": "vacuum"}, {"value": "pressure"}, {"value": "smoke"}, {"value": []},
+        {"value": True}, {"value": None}, {"x": 224}, {"y": -1}, {"planet": True},
+        {"flow": 72}, {"gas": [100, 0, 0]}, {"seat": 1},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**command, **change})
+    assert not room.state.actions
+    for index, mode in enumerate((
+        "oxygen", "carbon", "methane", "hydrogen", "chlorine", "natural", "steam", "polluted",
+        "auto", "rest",
+    )):
+        seat = index % 2
+        submit(manager, room, seat, "gasmode", x=117, y=38, value=mode, planet=1)
+        assert room.state.actions[-1] == [seat, {**command, "value": mode}]
+
+
 def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
     _, manager, room, _ = expedition()
     command = {"type": "talent", "id": 0, "key": "stride", "value": True}
@@ -230,8 +250,9 @@ async def test_worker_pick_conflict_view_isolation_shared_orders_pause_and_recon
         assert not engine.view(room, second)["error"]
         assert room.state.tick == 2 and room.state.speed == 0
         submit(manager, room, 0, "priority", id=0, key="build", value=5)
+        copper = 101 if start["w"]["springs"][0]["x"] < start["w"]["landing"]["x"] else 121
         submit(manager, room, 1, "assign", key="dig", planet=1,
-               **{"from": {"x": 121, "y": 38}, "to": {"x": 122, "y": 39}})
+               **{"from": {"x": copper, "y": 38}, "to": {"x": copper + 1, "y": 39}})
         assert await engine.tick(room)
         paused = packet(room)["s"]
         assert paused["elapsed"] == start["elapsed"]

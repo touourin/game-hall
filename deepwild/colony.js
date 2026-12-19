@@ -391,7 +391,11 @@ const Colony=(()=>{
  }
  function advance(a,r,dt){
   let fresh=Geology.freshAir(w,a.x,a.y-1)&&!wet(a.x,a.y-1);
-  const airUse=Residents.equipped(a,'breath')?3.9:6;
+  const risk=w.landing?Gas.hazard(w,(a.y-1)*w.w+a.x):'';
+  if(w.landing)Gas.exposure(a,risk,dt,fresh,r.job?.kind==='sleep'&&!r.path.length);
+  const danger=risk&&risk!=='polluted';
+  if(danger)a.energy=Math.max(0,a.energy-dt*3);
+  const airUse=(Residents.equipped(a,'breath')?3.9:6)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;
   if((!fresh&&kind!=='escape'&&j)||(fresh&&kind==='escape')){reset(r);return}
@@ -446,6 +450,7 @@ const Colony=(()=>{
     if(b.off||m?.tripped||m&&m.stored>=m.capacity-1e-8){reset(r);return}
    }else s.colony.power=Math.min(capacity(),s.colony.power+dt*6*bonus)
   }
+  if(a.sick)bonus*=.7;
   r.progress+=dt*bonus/r.effort*(a.food<12?.5:1);
   if(r.progress>=1){
    if(kind==='eat'||CrewPaths.standable(w,s.buildings,a.x,a.y))complete(a,j);
@@ -542,6 +547,7 @@ const Colony=(()=>{
  function status(a){
   let r=active[a.id];
   if(r.alarm)return r.alarm;
+  if(a.sick)return '生病 · 效率 −30%';
   if(!r.job)return s.colony.started?'待命':'待派工';
   if(r.job.plan==='wall')return r.path.length?'前往筑墙':'筑墙 '+floor(r.progress*100)+'%';
   return r.path.length?'前往'+action[r.job.kind]:jobName(r.job)

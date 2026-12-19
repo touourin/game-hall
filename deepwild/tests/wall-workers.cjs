@@ -140,13 +140,15 @@ function solo(){
  assert.equal(place('wall',108,39),false);
  assert.equal(block(108,39),0);
  assert.equal(s.inv.stone,2);
- assert.equal(drag(123,44),1,'surveyed but inaccessible lower chamber');
+ const sealed=w.pockets.find(p=>p.y>41&&s.seen[p.x+p.y*w.w]);
+ assert.ok(sealed);
+ assert.equal(drag(sealed.x,sealed.y),1,'surveyed but inaccessible lower chamber');
  run(10);
  assert.equal(block(108,39),9);
- assert.equal(block(123,44),0);
+ assert.equal(block(sealed.x,sealed.y),0);
  assert.equal(s.inv.stone,1);
  assert.equal(s.colony.orders.length,1);
- assert.equal(s.colony.orders[0].x,123);
+ assert.equal(s.colony.orders[0].x,sealed.x);
  assert.match(Colony.diagnostics()(s.colony.orders[0]),/通路|可达|路径/);
  assert(!Colony.active.some(r=>r.job?.plan==='wall'));
 }
