@@ -4,7 +4,8 @@ const scripts = [
   'liquid','gas','thermal','heat','ducts','plumbing','power','world','actors','structures','icons','score','audio',
   'space-art','paths','rooms','workers-art','facilities','game','expedition',
   'survey','residents','ore','colony','decisions','vision','landscape','power-view',
-  'render','gas-trial','power-trial','heat-trial','power-ui','planet-ui','people-ui','resident-book','colony-ui','coop','ui',
+  'render','gas-trial','power-trial','heat-trial','power-ui','planet-ui','people-ui','resident-book',
+  'fluid-art','strata-art','fluid-guide','strata-guide','field-guide','colony-ui','coop','ui',
 ];
 function buildPage(hall=false) {
   const plates = {};
@@ -18,7 +19,7 @@ function buildPage(hall=false) {
   const example = name => JSON.stringify(JSON.parse(read(name+'.json'))).replaceAll('<','\\u003c');
   const game = 'const plates='+JSON.stringify(plates)+';\nconst villageExample='+example('开拓队示例')
     +',planetExample='+example('苔海星据点示例')+',waterExample='+example('水利演练')+';\n'+code;
-  const style = ['theme','colony','people','planet'].map(k=>read(k+'.css')).join('\n');
+  const style = ['theme','colony','people','planet','field-guide'].map(k=>read(k+'.css')).join('\n');
   return read('shell.html').replace('/*STYLE*/',()=>style).replace('/*GAME*/',()=>game);
 }
 module.exports = {buildPage};

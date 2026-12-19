@@ -17,7 +17,7 @@
   <p>穿过星海，在陌生的地底建立家园。</p>
   <div id="welcome"></div>
  </div>
- <div id="titleFoot"><button data-op="sound" class="sound"></button><span>星球探险 · 单人 / 双人</span></div>
+ <div id="titleFoot"><button data-op="sound" class="sound"></button><button data-op="atlas"><canvas data-icon="book"></canvas>星球图鉴</button></div>
 </main>
 <div id="hud" hidden>
  <section class="frame" id="health">
@@ -36,6 +36,7 @@
  <div id="warn" hidden></div>
  <div id="colonyNav">
   <button class="frame" data-op="crew">居民 <kbd>R</kbd><b id="pointCount"></b></button>
+  <button class="frame" data-op="atlas">图鉴 <kbd>I</kbd></button>
   <button class="frame" id="mission" data-op="chart" hidden></button>
   <button class="frame planOnly" data-op="v-probe" id="probe">环境探测 <kbd>Q</kbd></button>
   <button class="frame planOnly geo" data-op="v-water" id="plumbing">水利 <kbd>P</kbd></button>
@@ -147,7 +148,7 @@
 </div>
 <div id="overlay" hidden>
  <section id="window" class="frame" role="dialog" aria-modal="true" aria-labelledby="heading">
-  <header><h2 id="heading"></h2><button id="bookLink" data-op="book" hidden>居民图鉴</button><button id="close" data-op="back" aria-label="关闭">×</button></header>
+  <header><h2 id="heading"></h2><button id="bookLink" data-op="book" hidden>星球图鉴</button><button id="close" data-op="back" aria-label="关闭">×</button></header>
   <div id="content"></div>
  </section>
 </div>

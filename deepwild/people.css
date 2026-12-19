@@ -285,7 +285,6 @@
 /* Full-body guide, available before landing and from the crew panel. */
 #bookLink{margin-left:auto;flex:none;border:1px solid #b5ddcf6b;background:#183333;border-radius:7px;
  color:var(--teal);padding:6px 12px;font-size:14px;font-weight:600}
-#window:has(.rb-book){width:min(1030px,96vw)}
 .rb-book{--accent:#ffcf77;--halo:#bd6d22;--shade:#51352c;--rim:#edc47b70;
  display:grid;grid-template-columns:1.9fr 1fr;align-items:start;gap:22px;line-height:1.45}
 .rb-rare{--accent:#edc5ff;--halo:#9059b2;--shade:#3a3155;--rim:#c69af18a}

@@ -109,7 +109,7 @@ const Colony=(()=>{
   if(kind==='dig'){
    let b=block(x,y),o=at(x,y-1),a=thing(x,y-1);
    if(!b||b===7)return '已清空';
-   if([5,6,8].includes(b)&&!s.gear.axe)return '需要铜芯镐';
+   if(needsCopperPick(b)&&!s.gear.axe)return '需要铜芯镐';
    if(o&&needsFloor(o.kind))return '先拆除上方建筑';
    if(a&&!(a.ready>s.elapsed))return '先采集上方资源';
    // A descending shaft needs the upper rung before removing its floor.

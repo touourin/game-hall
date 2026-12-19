@@ -6,6 +6,12 @@ const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤
 const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'],
  loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone',null],
  toughness=[0,1,2,2,3,4,4,999,4,1,1,1];
+const gatherLoot={
+ tree:{wood:5,seed:1},berry:{food:2,seed:1},fern:{seed:1,wood:1},mushroom:{food:2},
+ boulder:{stone:4,coal:1},crystal:{gem:2}
+};
+function needsCopperPick(id){return id===5||id===6||id===8}
+function baseYield(id){return id===3||id===4?2:loot[id]?1:0}
 function wallPlanKind(k){return k==='wall'||k==='insulated'}
 // A grid cell can carry one order per conduit layer in addition to a building.
 // Wire upgrades replace the ordinary wire, while heat pipes keep their own slot.
@@ -367,8 +373,7 @@ function collect(o,worker=false){
   o.chip=worker?hits:(o.chip||0)+(s.gear.axe?2:1);
   sound(k==='tree'?'chop':'pick');drops(x+.5,y+.4,k==='tree'?'#c38952':'#becfbd');
   if(o.chip<hits)return;
-  let give={tree:{wood:5,seed:1},berry:{food:2,seed:1},fern:{seed:1,wood:1},mushroom:{food:2},boulder:{stone:4,coal:1},crystal:{gem:2}}[k];
-  gain(give,x+.5,y);if(!worker)learn(5);
+  gain(gatherLoot[k],x+.5,y);if(!worker)learn(5);
   if(['berry','mushroom','tree'].includes(k)){o.ready=s.elapsed+(o.alien?(k==='tree'?95:120):k==='tree'?420:170);o.chip=0;return}
  }
  w.props.splice(w.props.indexOf(o),1)
@@ -378,7 +383,7 @@ function mine(x,y,worker=false){
  if(!id)return;
  if(Expedition.protectedCell(x,y))return tell('这里支撑着着陆舱或氧泉');
  if(id===7)return tell('基岩无法挖穿');
- if([5,6,8].includes(id)&&!s.gear.axe)return tell('需要铜芯镐 · 按 C 制作');
+ if(needsCopperPick(id)&&!s.gear.axe)return tell('需要铜芯镐 · 按 C 制作');
  let o=at(x,y-1);
  if(o&&needsFloor(o.kind))return tell('这是建筑地基 · 按住 X 点击建筑拆除');
  let above=thing(x,y-1);
@@ -399,7 +404,7 @@ function mine(x,y,worker=false){
   delete w.insulation[i];
   gain(plans.insulated[0],x+.5,y)
  }else{
-  let n=(id===3||id===4)?2:1;
+  let n=baseYield(id);
   if(!worker&&s.skills.miner&&[3,4,5,8].includes(id)&&Math.random()<.32)n++;
   s.inv[loot[id]]+=n;
   if(![1,2,9,10].includes(id)||(!hasCamp()&&s.inv.stone<=4))float(x+.5,y,names[loot[id]]+' +'+n);

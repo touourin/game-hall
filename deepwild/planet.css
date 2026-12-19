@@ -9,7 +9,7 @@
 .planet em{font-style:normal;text-align:center;border-radius:6px;background:var(--planet);color:#13252b;width:100%;padding:9px 3px;font-weight:bold;margin-top:8px}
 .planet:disabled{opacity:.82}.planet:disabled em{background:#253944;color:#f3d197}
 #mission{grid-column:span 2;font-size:12px!important;color:#aef1e2;line-height:1.45;text-align:left;display:grid;justify-items:start;gap:1px!important;padding:6px 10px!important}
-#colonyNav>[data-op=crew]{grid-column:1/-1}
+#colonyNav>[data-op=atlas]{color:var(--gold)}
 #mission strong{color:#ffda8a;font-size:13px}#mission small{font-size:11px}
 #mission kbd{margin-left:8px}
 #crewList{max-height:48vh;overflow:auto;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#637777 transparent;touch-action:pan-y;padding:3px}
@@ -227,7 +227,7 @@
 }
 @media(max-height:510px){
  #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])){top:85px;gap:3px;max-height:calc(100vh - 153px);overflow:auto}
- #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) [data-op=crew]{display:none}
+ #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) :is([data-op=crew],[data-op=atlas]){display:none}
  :is(#powerTools,#thermalTools) canvas{width:16px;height:16px}
  #powerMeter .powerTrack{height:4px}
  #meter:has(#powerMeter:not([hidden])){max-height:calc(100vh - 146px)}

@@ -7,7 +7,7 @@ function icons(root=document){
   a.width=a.height=96;const c=a.getContext('2d');c.scale(6,6);(Colony.facilities.includes(a.dataset.icon)?FacilityArt:InkIcons).icon(c,a.dataset.icon,8,8)
  }
 }
-let formHard=false,returnPanel='',storedSeed=0;
+let formHard=false,returnPanel='',bookOrigin='',storedSeed=0;
 function clearInput(){ColonyUI.cancel();keys={};pointer.down=false;pointer.aim=false}
 let musicLevel=62,lastLevel=62;
 function audioControls(){
@@ -193,7 +193,7 @@ function pauseMenu(){
 }
 function openPanel(k){
  if(k==='pause'&&Coop.live)k='net';
- if(k==='book'&&panel!=='book')returnPanel=panel;
+ if(k==='book'&&panel!=='book')bookOrigin=panel;
  if(k==='guide')returnPanel=panel==='pause'?'pause':'';
  if(k==='pause'&&page==='run')save();
  let scroll=panel===k?$('content').scrollTop:0;
@@ -212,7 +212,7 @@ function openPanel(k){
    break;
   case 'planets':title='选择降落星球';pic='map';body=Orbit.chart(false);break;
   case 'chart':title='航行星图';pic='map';body=Orbit.chart(true);break;
-  case 'book':title='居民图鉴';body=ResidentBook.body();break;
+  case 'book':title='星球图鉴';body=FieldGuide.body();break;
   case 'founder':title=Expedition.worlds[Orbit.selected].name+' · 选择居民';pic='camp';body=Orbit.crew();break;
   case 'net':title='双人共建';pic='camp';body=Coop.panelBody();break;
   case 'confirm':title='替换本机世界？';body='<p>当前世界的本机进度会被替换。你可以先返回导出原存档。</p>'+row(button('world','返回')+button('replace','确认替换','go'));break;
@@ -229,11 +229,11 @@ function openPanel(k){
   default:title='生存手册';body=book()
  }
  if(['pause','net','planets','founder'].includes(k))body+=audioControls();
- $('bookLink').hidden=!(k==='crew'||k==='founder'||k==='net'&&page==='title'&&Coop.live);
+ $('bookLink').hidden=!['crew','founder','planets'].includes(k)&&!(k==='net'&&page==='title'&&Coop.live);
  $('heading').innerHTML=icon(pic,28)+title;$('content').innerHTML=body;$('window').classList.toggle('compact',!['build','bag','map','guide','crew','orders','net','planets','chart','founder','book'].includes(k));
  $('overlay').hidden=false;$('close').hidden=k==='death';$('content').scrollTop=scroll;icons($('window'));
  if(['crew','founder','net','book'].includes(k))ColonyUI.portraits($('window'));
- if(k==='book')ResidentBook.draw(0);
+ if(k==='book')FieldGuide.draw(0);
  if(k==='crew')PeopleUI.prepare();
  if(k==='chart'||k==='planets')Orbit.draw();
  if(k==='net'&&$('networkStatus'))$('networkStatus').textContent=Coop.error;
@@ -245,7 +245,10 @@ function closePanel(){
  if(page==='run')updateHud()
 }
 function back(){
- if(panel==='book')return openPanel(returnPanel);
+ if(panel==='book'){
+  if(Coop.live&&page==='title')return openPanel('net');
+  return bookOrigin?openPanel(bookOrigin):closePanel()
+ }
  if(Coop.live&&page==='title'){Coop.leave();return}
  if(panel==='founder')return openPanel('planets');
  if(Coop.live&&panel==='victory')return Coop.submit({type:'continue'});
@@ -342,8 +345,9 @@ function zoomBy(f,anchor=null){
 function act(op){
  if(op==='music')return setMusic(musicLevel?0:lastLevel);
  if(op!=='sound')sound('ui');
- if(op==='book')return openPanel('book');
- if(op.startsWith('book-'))return ResidentBook.choose(op);
+ if(op==='atlas')return FieldGuide.open();
+ if(op==='book')return FieldGuide.open(panel==='planets'?'gas':'resident');
+ if(op.startsWith('book-'))return FieldGuide.choose(op);
  if(op.startsWith('net-'))return Coop.act(op);
  if(op.startsWith('pick-'))return Orbit.recruit({type:'pick',look:+op.slice(5)});
  if(op.startsWith('draft-'))return Orbit.recruit({type:op.slice(6)});
@@ -433,6 +437,13 @@ window.addEventListener('keydown',e=>{
   if(!e.repeat){if(panel)back();else if(page==='run')openPanel('pause')}
   return
  }
+ if(k==='KeyI'&&!e.repeat){
+  if(panel==='book')return back();
+  // A duo frame has no visible menu until its first room snapshot arrives.
+  const visible=panel?!$('bookLink').hidden:page==='run'||!$('title').hidden;
+  if(visible)FieldGuide.open();
+  return
+ }
  if(page!=='run')return;
  let dest=({KeyM:'map',KeyR:'crew',KeyO:'orders',KeyC:'bag',KeyB:'build',KeyH:'guide'})[k];
  if(panel){
@@ -481,7 +492,7 @@ function loop(now){
   render(realT,dt);
   uiClock-=dt;if(uiClock<=0){updateHud();uiClock=.12}
  }
- if(panel==='book')ResidentBook.draw(now);
+ if(panel==='book')FieldGuide.draw(now);
  if(now>=nextAudio){scoreScene();nextAudio=now+90}
  requestAnimationFrame(loop)
 }
