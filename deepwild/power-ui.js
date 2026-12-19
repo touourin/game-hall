@@ -10,10 +10,11 @@ const PowerUI=(()=>{
  }
  function hint(x,y){
   if(!s.seen[y*w.w+x])return '';
-  const b=at(x,y),wire=Power.has(w,x,y);
-  if(!wire&&!Power.device(b))return '';
+  const b=at(x,y),wire=Power.has(w,x,y),device=Power.device(b);
+  if(!wire&&!device)return '';
   const m=Power.inspect(w,s.buildings,x,y);
-  return (Power.device(b)?names[b.kind]:strip(wire))+' · '+(!wire?'未接线':m?.tripped?'已跳闸':m?m.load+' / '+m.limit+' kW':'接线中')+' · Q 查看'
+  const status=device&&b.overheated?'过热停机':!wire?'未接线':m?.tripped?'已跳闸':m?m.load+' / '+m.limit+' kW':'接线中';
+  return (device?names[b.kind]:strip(wire))+' · '+status+' · Q 查看'
  }
  function init(){
   $('targetChoices').innerHTML=Thermal.targets.map((t,i)=>{
@@ -56,7 +57,7 @@ const PowerUI=(()=>{
   const m=Power.inspect(w,s.buildings,x,y)||{},trip=!!m.tripped;
   const mode=device&&Power.demand(b)&&b.fuel!=null,coal=mode&&!Power.electrical(b);
   const label=device?names[b.kind]:strip(wire);
-  let message=trip?'已跳闸':!wire?'未接线':!m.live?(m.sources?'待发电':'无电力'):m.draw<m.load?'电量不足':'线路带电';
+  const message=trip?'已跳闸':device&&b.overheated?'已停机':!wire?'未接线':!m.live?(m.sources?'待发电':'无电力'):m.draw<m.load?'电量不足':'线路带电';
   box.classList.toggle('fault',trip);
   box.classList.toggle('isolated',!wire&&!m.capacity);
   $('powerDevice').textContent=label;
@@ -71,12 +72,13 @@ const PowerUI=(()=>{
   if(device){
    if(b.kind==='battery')info='本机储电 '+Math.floor((b.charge||0)+1e-7)+' / 100 kJ';
    else if(b.off||b.closed)info='设备已关闭';
+   else if(b.overheated)info='降温后自动解除过热保护';
    else if(b.kind!=='pump'&&wet(x,y))info='受淹停用';
    else if(b.kind==='cooler')info=coolerStatus(b,wire,trip);
    else if(trip&&!Power.demand(b))info='跳闸保护 · 暂停发电';
    else if(b.kind==='turbine')info=turbineStatus(b);
    else if(!Power.demand(b)){
-    if(b.active)info=b.fuelKind?(b.fuelKind==='oil'?'石油':Ducts.names[b.fuelKind])+'发电中':'正在发电';
+    if(Thermal.running(b))info=b.fuelKind?(b.fuelKind==='oil'?'石油':Ducts.names[b.fuelKind])+'发电中':'正在发电';
     else if(b.charge>=20)info='缓冲已满';
     else info=b.kind==='mill'?'等待居民踩踏':'需要蒸汽，或燃料和氧气'
    }

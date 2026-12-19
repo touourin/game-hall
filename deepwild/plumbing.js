@@ -85,6 +85,7 @@ const Plumbing=(()=>{
  const states={paused:'手动停泵',unlinked:'待接出水口',full:'出口已满',empty:'附近无液体',power:'需要煤或电',
   nomatch:'未找到指定液体',unmatched:'无匹配出水口',waiting:'等待输送'};
  function status(o){
+  if(o.overheated)return '过热停机';
   if(o.state==='power'&&o.electric&&!o.coalMode)return '等待供电';
   if(o.state==='flow')return '输送中 · '+names[o.liquid||'water'];
   return states[o.state]||(o.kind==='outlet'?'等待水泵':'待接出水口')
@@ -136,6 +137,7 @@ const Plumbing=(()=>{
   for(const key in pipes)pipes[key]=0;
   for(const b of pumps){
    const start=b.y*W+b.x;
+   if(b.overheated){b.state='paused';continue}
    if(b.closed){b.state='paused';continue}
    if(!outputs.size){b.state='unlinked';continue}
    const q=[start],prev=new Map([[start,-1]]),ends=[];

@@ -37,6 +37,7 @@ const ColonyUI=(()=>{
  }
  function init(){
   dragging=null;rate=1;tool='dig';probe=false;pin=null;
+  $('crewList').style.removeProperty('--meter-space');
   thermal=false;
   if(w.landing){setupFluidControls();setupThermal()}
   $('planBar').innerHTML=tools.map(([key,name,glyph],i)=>button(key==='build'||key==='orders'?key:'v-tool-'+key,
@@ -185,11 +186,26 @@ const ColonyUI=(()=>{
  function heatReadout(b){
   return Heat.status(w,b)+(b.heatRate>0?' · '+heatRate(b.heatRate):'')
  }
+ function overheatHint(b){
+  return names[b.kind]+' · 过热停机 · 降至 '+Thermal.machine(b.kind).resume+'℃ 恢复'
+ }
  function inspectHeat(x,y,b,known){
+  const spec=b&&Thermal.machine(b.kind),heat=$('machineHeat');
+  heat.hidden=!spec;
+  heat.classList.toggle('overheated',!!b?.overheated);
+  if(spec){
+   const crafting=spec.joules&&!b.overheated;
+   const label=b.overheated?'过热停机':crafting?'每次制作':'本格发热';
+   $('machineHeatLabel').textContent=names[b.kind]+' · '+label;
+   $('machineHeatValue').textContent=crafting?'+'+spec.joules+' J':(Thermal.running(b)?spec.watts:0)+' W';
+   const limits=$('machineLimits');
+   limits.hidden=spec.stop==null;
+   if(!limits.hidden)limits.textContent='停机 '+spec.stop+'℃ · 恢复 '+spec.resume+'℃'
+  }
   const note=$('heatInfo');
   const device=Heat.device(b);
-  note.hidden=!known||!device&&!Heat.hasPipe(w,x,y);
-  $('meter').classList.toggle('heat',!note.hidden||b?.kind==='turbine');
+  note.hidden=!known||(device?b.overheated:!Heat.hasPipe(w,x,y));
+  $('meter').classList.toggle('heat',device||!note.hidden||b?.kind==='turbine');
   if(!note.hidden)note.textContent=device?(b.kind==='cooler'?'排热':names[b.kind])+' · '+heatReadout(b):heatLine(y*w.w+x)
  }
  function monitor(){
@@ -205,8 +221,10 @@ const ColonyUI=(()=>{
   $('meterTitle').textContent=(probe?'环境探测':'定点监测')+'　'+x+', '+y;
   $('meterMix').hidden=!pressure;
   $('meterTemperature').hidden=!known;
+  $('meterConduction').hidden=!known;
   if(known){
    const amount=w.ice?.[i],t=Thermal.at(w,i);
+   $('conductivityValue').textContent=Thermal.conductivity(w,i).toFixed(3);
    $('temperatureMaterial').textContent=amount?'冰层 '+amount+'/8':t>Thermal.hot?'高温危险':t<Thermal.cold?'严寒危险':'当前温度';
    $('temperatureValue').textContent=Thermal.label(w,i);
    $('temperatureValue').style.setProperty('--heat',Thermal.color(t))
@@ -233,7 +251,8 @@ const ColonyUI=(()=>{
   meter.classList.toggle('routing',!$('liquidControls').hidden||!$('gasControls').hidden);
   if(!$('liquidControls').hidden)liquidOptions(o);
   if(gas||Plumbing.port(o)){
-   meterInfo.textContent=(o.kind==='gasfilter'?'过滤器':names[o.kind])+' · '+(gas?Ducts:Plumbing).status(o)+' · '+(o.sent||0)+' 份';
+   const sent=(o.sent||0)+' 份';
+   meterInfo.textContent=o.overheated?'累计输送 '+sent:(o.kind==='gasfilter'?'过滤器':names[o.kind])+' · '+(gas?Ducts:Plumbing).status(o)+' · '+sent;
    if(pump){
     $('pumpSwitch').textContent=o.closed?'启泵':'停泵';
    }else if(gas&&!probe){
@@ -586,7 +605,7 @@ const ColonyUI=(()=>{
    if(panel||!pointer.aim||dragging?.pan)return;
    let {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();
    const o=s.seen[y*w.w+x]&&at(x,y);
-   hint.textContent=Heat.device(o)?names[o.kind]+' · '+heatReadout(o):PowerUI.hint(x,y)||(Ducts.port(o)?names[o.kind]+' · 点击设置':Survey.readout(w,s,x,y));hint.hidden=false;
+   hint.textContent=o?.overheated?overheatHint(o):Heat.device(o)?names[o.kind]+' · '+heatReadout(o):PowerUI.hint(x,y)||(Ducts.port(o)?names[o.kind]+' · 点击设置':Survey.readout(w,s,x,y));hint.hidden=false;
    hint.style.left=clamp(pointer.x,Math.min(180,innerWidth/2),Math.max(innerWidth-180,innerWidth/2))+'px';hint.style.top=Math.max(54,pointer.y-28)+'px';
    ctx.save();ctx.lineWidth=.7;ctx.strokeStyle='#a7ffe3';ctx.strokeRect(px(x),py(y),16,16);ctx.restore();return
   }
@@ -627,7 +646,8 @@ const ColonyUI=(()=>{
    info=Expedition.protectedCell(x,y)?(w.springs.some(q=>q.x===x)?'天然氧泉':'着陆舱 · 供氧核心'):target?.alien&&target.kind==='tree'?'木珊瑚 · 采集木材':o||target?info:Survey.readout(w,s,x,y)
   }
   if(!dragging&&w.landing&&explored){
-   if(tool==='unheatpipe')info=Heat.hasPipe(w,x,y)?'回收热管 · 其他设施保留':'此处没有热管';
+   if(o?.overheated)info=overheatHint(o);
+   else if(tool==='unheatpipe')info=Heat.hasPipe(w,x,y)?'回收热管 · 其他设施保留':'此处没有热管';
    else if(Heat.device(o)&&!waterTool(tool)&&!gasTool(tool)&&tool!=='unwire')info=names[o.kind]+' · '+heatReadout(o)+' · Q 查看';
    else if(Power.device(o)&&!waterTool(tool)&&!gasTool(tool)||tool==='unwire')info=PowerUI.hint(x,y)||'此处没有电线';
    else if(!o&&Heat.hasPipe(w,x,y)&&(thermal||heatTool(tool)))info=heatLine(y*w.w+x);

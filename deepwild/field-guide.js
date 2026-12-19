@@ -49,6 +49,17 @@ const FieldGuide=(()=>{
   if(current==='facility')return FacilityGuide.body(pages.facility.selected);
   return specimens(pages[current])
  }
+ function conductivity(key){
+  const rate=Thermal.materialRate(current,key);
+  if(rate==null)return '<div class="fg-transfer">地面采集物与所在格共用温度，没有独立的导热系数。</div>';
+  const reference=Thermal.materialRate('rock','2');
+  const ratio=Number((rate/reference).toFixed(2));
+  const compare=rate===reference?'普通岩石基准':'约为岩石的 '+ratio+' 倍';
+  return `<div class="fg-transfer">
+   <div>导热系数 <b>${rate.toFixed(3)}</b><i style="--rate:${rate*200}%"></i>${compare}</div>
+   <small>相邻格按较小的系数传热，热容量越大，升温越慢。${current==='rock'?'':'混合物按各成分占比计算，同格有液体时以液体为准。'}</small>
+  </div>`
+ }
  function specimens({entries,selected}){
   const rock=current==='rock',item=lookup.get(current+':'+selected);
   const cards=entries.map(e=>`<button class="fg-card" data-op="book-entry-${current}:${e.key}"
@@ -75,6 +86,7 @@ const FieldGuide=(()=>{
       ${rock?'':`<small><i style="background:${item.map}"></i>地图颜色</small>`}
      </div>
     </div>
+    ${conductivity(item.key)}
     <p class="fg-intro">${item.summary}</p>
     <div class="fg-notes">
      <div><strong>${rock?'基础产出':'物质交互'}</strong>${item.interaction}</div>

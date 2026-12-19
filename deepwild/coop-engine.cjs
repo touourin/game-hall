@@ -49,7 +49,11 @@ function engine(seed,hard){
   // begin() is the solo entry path. It resets ongoing strikes and rebuilds
   // power networks. A co-op checkpoint already has exact device/worker state.
   s=d.s;w=s.w;speed=d.speed;page='run';
-  if(w.landing)Thermal.init(w);
+  if(w.landing){
+   Thermal.init(w);
+   // A legacy checkpoint may already be hot when a paused room receives its first order.
+   Thermal.protect(w,s.buildings)
+  }
   Colony.resume(d);
   visible=new Set(d.visible);
   panel=d.panel;killCause=d.killCause;numbers=d.numbers;

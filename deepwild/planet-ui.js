@@ -73,6 +73,11 @@ const Orbit=(()=>{
  // Measure the HUD at its own refresh rate, not for every animation frame.
  function hud(){
   if(!ColonyUI.thermal)legend();
+  // A pinned machine can grow as the mix of gases in its cell changes.
+  // Only leave room for portraits that fit above the instrument panel.
+  const crew=$('crewList'),meter=$('meter').getBoundingClientRect();
+  const room=meter.height?meter.top-crew.getBoundingClientRect().top-8:Infinity;
+  crew.style.setProperty('--meter-space',meter.height?(room<54?0:Math.floor(room))+'px':'');
   panels=['health','timeBox','minimap','colonyNav','thermalTools','crewList','planStock','planBar','speed','context','legend','thermalLegend','meter','notice','warn']
    .map(id=>$(id).getBoundingClientRect()).filter(r=>r.width&&r.height)
  }
@@ -166,14 +171,26 @@ const Orbit=(()=>{
    const status=(toxic?'有毒 · ':high?'高压 · ':'')+name;
    tag(x+.5,y+.45,(compact?'':title)+status,toxic?'#ffcd91':high?'#ffb387':Gas.types[k].color)
   }
+  // Reserve warning labels before normal readings. The outline still marks
+  // the exact cell when two nearby machines cannot both fit a caption.
+  for(const b of s.buildings){
+   if(!b.overheated||!known(b.x,b.y))continue;
+   const u=px(b.x)*sx,v=py(b.y)*sy;
+   if(u+cell<0||u>innerWidth||v+cell<0||v>innerHeight)continue;
+   c.beginPath();c.roundRect(u,v,cell,cell,3);
+   c.lineWidth=4;c.strokeStyle='#401926';c.stroke();
+   c.lineWidth=2;c.strokeStyle='#ff8768';c.stroke();
+   const text=compact?'过热':'过热停机 · '+Thermal.label(w,b.y*w.w+b.x);
+   tag(b.x+.5,b.y-1.25,text,'#ff9e83',1.5*cell)
+  }
   if(!ColonyUI.thermal&&powerPractice&&w.planet===0){
    const m=Power.inspect(w,s.buildings,116,39),gen=at(102,39),lamp=at(116,39);
    const water=at(107,43),air=at(120,39),good=Gas.breathable(w,44*w.w+123);
-   if(gen?.kind==='gasgen')tag(102.6,36.6,compact?'多燃料机':'多燃料机 · '+(gen.off?'已关闭':gen.active?'6 kW':'待机'),'#ffdc93');
-   if(lamp?.kind==='lamp')tag(116.5,36.7,compact?'生长灯':lamp.off?'生长灯 · 已关':'生长灯 · 1 kW',lamp.off?'#cacbcc':'#ffe29b',9);
-   if(air?.kind==='gaspump')tag(123.2,36.8,air.active?'送氧中':compact?'气泵':'气泵 · 2 kW','#9ff3d8');
+   if(gen?.kind==='gasgen'&&!gen.overheated)tag(102.6,36.6,compact?'多燃料机':'多燃料机 · '+(gen.off?'已关闭':gen.active?'6 kW':'待机'),'#ffdc93');
+   if(lamp?.kind==='lamp'&&!lamp.overheated)tag(116.5,36.7,compact?'生长灯':lamp.off?'生长灯 · 已关':'生长灯 · 1 kW',lamp.off?'#cacbcc':'#ffe29b',9);
+   if(air?.kind==='gaspump'&&!air.overheated)tag(123.2,36.8,air.active?'送氧中':compact?'气泵':'气泵 · 2 kW','#9ff3d8');
    if(m?.limit)tag(112.5,34.7,'电网 '+m.load+' / '+m.limit+' kW',m.tripped?'#ff9787':'#ffe198');
-   if(water?.kind==='pump')tag(103.6,43.2,water.active?'抽水中':'水泵 · 2 kW','#8ee2ff');
+   if(water?.kind==='pump'&&!water.overheated)tag(103.6,43.2,water.active?'抽水中':'水泵 · 2 kW','#8ee2ff');
    if(!compact)tag(115.1,45.6,'蓄水池 · '+(water?.sent||0),'#9ddfff');
    tag(123.5,42.9,good?'工坊 · 可呼吸':'工坊 · 缺氧',good?'#95ffcf':'#ffb0bc');
    c.restore();return
@@ -184,8 +201,8 @@ const Orbit=(()=>{
    const filter=at(106,39),pump=at(103,39);
    tag(103.7,34.7,'混合气源','#c8fff0');
    tag(112.6,33.6,'着陆舱','#fff1be');
-   if(!compact&&filter?.kind==='gasfilter')tag(106.1,37.9,'分离'+Ducts.names[Ducts.mode(filter)],Ducts.colors[Ducts.species.indexOf(Ducts.mode(filter))],8);
-   if(!compact&&pump?.kind==='gaspump')tag(102.4,37.9,pump.closed?'气泵 · 已关闭':Ducts.status(pump),'#b7f7f2',8);
+   if(!compact&&filter?.kind==='gasfilter'&&!filter.overheated)tag(106.1,37.9,'分离'+Ducts.names[Ducts.mode(filter)],Ducts.colors[Ducts.species.indexOf(Ducts.mode(filter))],8);
+   if(!compact&&pump?.kind==='gaspump'&&!pump.overheated)tag(102.4,37.9,pump.closed?'气泵 · 已关闭':Ducts.status(pump),'#b7f7f2',8);
    tag(123.5,34.4,breathable?'工坊 · 可呼吸':'工坊 · 缺氧',breathable?'#95ffcf':'#ffb0bc');
    tag(123.5,37.2,'氧 '+dest.o2+'　CO₂ '+dest.co2,'#d6fff3');
    const by=at(106,44);
@@ -203,7 +220,7 @@ const Orbit=(()=>{
    }
   }
   if(ColonyUI.thermal||ColonyUI.heating)for(const b of s.buildings){
-   if(!known(b.x,b.y))continue;
+   if(b.overheated||!known(b.x,b.y))continue;
    if(b.kind==='cooler')degrees(b.x,b.y,b.active?(Thermal.cryogen(b.target)?'深冷中':'制冷中'):'制冷机',1.6);
    if(b.kind==='turbine'){
     // Leave a second row for a radiator mounted beside the steam inlet.

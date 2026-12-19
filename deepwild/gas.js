@@ -298,6 +298,7 @@
   grid.power=min(grid.limit,grid.power+1);b.active=true
  }
  function machinery(w,b,grid){
+  if(b.overheated){b.active=false;return}
   const i=b.y*w.w+b.x,g=w.gas;
   if(!open(w,i)){
    if(b.kind==='gasgen'||b.kind==='turbine')b.active=false;

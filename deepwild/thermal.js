@@ -15,7 +15,109 @@ const Thermal=window.Thermal=(()=>{
  ];
  const targets=[-10,8,22,30,...cryogens.map(c=>c.target)];
  const cryogen=target=>cryogens.find(c=>c.target===target);
+ // In-game conductivity in thousandths. Keep the numerator integral when
+ // averaging mixtures. Four faces exchange heat at once, so a gas with
+ // unit heat capacity must stay below 250 per face.
+ const rates={
+  rock:{
+   1:52,2:75,3:40,4:300,5:140,6:90,7:110,8:260,9:200,10:45,11:280,insulated:2
+  },
+  liquid:{
+   water:380,sewage:320,brine:350,oil:170,lava:340,lox:220,lhydrogen:190,acid:280,metal:460
+  },
+  gas:{
+   oxygen:120,carbon:85,methane:140,hydrogen:220,chlorine:75,natural:135,steam:145,
+   polluted:90,nitrogen:115,sulfide:95,ammonia:105,vacuum:1
+  }
+ };
+ const gasRates=Gas.species.map(key=>rates.gas[key]),gasAmount=Gas.amount;
+ function materialRate(category,key){
+  const n=rates[category]?.[key];
+  return typeof n==='number'?n/1000:null
+ }
+ function conductivity(w,i){
+  const id=w.tiles[i];
+  if(id)return (id===wall&&w.insulation?.[i]?rates.rock.insulated:rates.rock[id])/1000;
+  // As for capacity, use the liquid phase when it shares a cell with gas.
+  if(w.water[i]){
+   if(!w.liquid?.[i])return rates.liquid.water/1000;
+   let sum=0;
+   for(const key of Liquid.keys)sum+=Liquid.amount(w,i,key)*rates.liquid[key];
+   return sum/(1000*w.water[i])
+  }
+  const v=w.gas[i];
+  if(!v)return rates.gas.vacuum/1000;
+  // Compact and legacy vector cells can contain fewer than all species.
+  const count=typeof v==='number'?3:v.length;
+  let sum=0,total=0;
+  for(let k=0;k<count;k++){
+   const n=gasAmount(v,k);
+   sum+=n*gasRates[k];total+=n
+  }
+  return total?sum/(1000*total):rates.gas.vacuum/1000
+ }
  const buffers=new WeakMap();
+ // Local waste heat in W. Trip and restart are two different temperatures in °C.
+ // A thermal circuit already accounts for the compressor's entire power draw.
+ const machines={
+  torch:{watts:72,stop:null,resume:null},
+  fire:{watts:420,stop:null,resume:null},
+  bench:{watts:0,joules:600,stop:75,resume:55},
+  desk:{watts:36,stop:70,resume:50},
+  kitchen:{watts:180,stop:95,resume:75},
+  mill:{watts:66,stop:85,resume:65},
+  battery:{watts:24,stop:85,resume:65},
+  lamp:{watts:48,stop:80,resume:60},
+  vent:{watts:108,stop:80,resume:60},
+  scrubber:{watts:132,stop:90,resume:70},
+  turret:{watts:60,stop:95,resume:75},
+  pump:{watts:84,stop:145,resume:120},
+  gaspump:{watts:96,stop:145,resume:120},
+  gasfilter:{watts:24,stop:145,resume:120},
+  gasgen:{watts:270,stop:180,resume:150},
+  turbine:{watts:120,stop:360,resume:300},
+  cooler:{watts:0,stop:95,resume:75},
+  collector:{watts:0,stop:950,resume:850},
+  radiator:{watts:0,stop:500,resume:440}
+ };
+ const machine=key=>Object.hasOwn(machines,key)?machines[key]:null;
+ const metered=b=>b.kind==='battery'||b.kind==='mill';
+ const running=b=>!b.overheated&&!b.off&&!b.closed&&!!(metered(b)?b.exchanging:b.active);
+ function interlock(w,b){
+  const spec=machine(b.kind);
+  if(spec?.stop==null||!w.temp)return;
+  const t=w.temp[b.y*w.w+b.x];
+  if(t>=spec.stop*100)b.overheated=true;
+  else if(b.overheated&&t<=spec.resume*100)delete b.overheated;
+  if(!b.overheated)return;
+  b.active=false;
+  if(metered(b))b.exchanging=false;
+  if(b.heatRate)b.heatRate=0;
+  if(b.steamState)b.steamState='idle'
+ }
+ function protect(w,buildings){
+  for(const b of buildings)interlock(w,b)
+ }
+ // A partially filled cell can be too massive for one tick to raise its
+ // temperature by 0.01°C. Keep those joules across ticks and save/reload.
+ function release(w,b,joules){
+  const i=b.y*w.w+b.x,cap=capacity(w,i),total=joules+(b.heatRemainder||0);
+  const rise=floor(total/cap);
+  w.temp[i]=min(140000,w.temp[i]+rise);
+  b.heatRemainder=total-rise*cap
+ }
+ function crafted(w,b){
+  release(w,b,machines.bench.joules);
+  interlock(w,b)
+ }
+ const maxRemainder=Liquid.capacity*max(...Liquid.keys.map(k=>Liquid.types[k].mass||1));
+ function validMachine(b){
+  const spec=machine(b.kind);
+  return (b.overheated===undefined||spec?.stop!=null&&typeof b.overheated==='boolean')&&
+   (b.exchanging===undefined||metered(b)&&typeof b.exchanging==='boolean')&&
+   (b.heatRemainder===undefined||!!(spec?.watts||spec?.joules)&&Number.isInteger(b.heatRemainder)&&
+    b.heatRemainder>=0&&b.heatRemainder<=maxRemainder)
+ }
  const color=t=>t<=-253?'#be94ff':t<=-183?'#5487e9':t<=0?'#67caff':t<=15?'#5ee0ec':t<=27?'#88e4a4':t<=39?'#ffdb70':t<=hot?'#ff994c':'#ff5350';
  function ambient(w,i){
   const x=i%w.w,y=floor(i/w.w);
@@ -65,7 +167,7 @@ const Thermal=window.Thermal=(()=>{
    }
   }
   return w.tiles.every((v,i)=>Number.isInteger(v)&&v>=0&&v<=ice&&(v!==ice||w.ice?.[i]))&&
-    buildings.every(b=>b.kind!=='cooler'||b.target===undefined||targets.includes(b.target))
+    buildings.every(b=>validMachine(b)&&(b.kind!=='cooler'||b.target===undefined||targets.includes(b.target)))
  }
  // A fan follows clear cardinal paths. The surface of a pool can be cooled,
  // but a submerged cell, ice, rock or a wall stops the air stream.
@@ -158,21 +260,12 @@ const Thermal=window.Thermal=(()=>{
  // Simultaneous conduction. Count each shared face once and put equal
  // and opposite heat into its two cells, weighted by their heat capacities.
  function conduct(w){
-  const {temp:t,tiles,water,gas,insulation,w:W}=w,N=t.length;
+  const {temp:t,water,gas,w:W}=w,N=t.length;
   const {energy,capacity:mass,rate}=scratch(w);
   energy.fill(0);
   for(let i=0;i<N;i++){
-   const id=tiles[i];
    mass[i]=capacity(w,i);
-   if(id){
-    if(id===wall&&insulation?.[i])rate[i]=.002;
-    else if(id===4||id===8)rate[i]=.18;
-    else rate[i]=id===ice?.28:id===wall?.2:.075
-   }else if(water[i]){
-    rate[i]=.38
-   }else{
-    rate[i]=gas[i]?.12:.001
-   }
+   rate[i]=conductivity(w,i)
   }
   for(let i=0;i<N;i++){
    if((i+1)%W&&t[i]!==t[i+1]){
@@ -206,10 +299,12 @@ const Thermal=window.Thermal=(()=>{
  }
  function heatSources(w,buildings){
   for(const b of buildings){
-   if(!b.active)continue;
-   const i=b.y*w.w+b.x;
-   const heat=b.kind==='fire'?210:b.kind==='torch'?36:b.kind==='gasgen'?135:0;
-   if(heat)w.temp[i]=min(140000,w.temp[i]+heat)
+   const watts=machine(b.kind)?.watts;
+   if(watts&&running(b)){
+    release(w,b,watts/6);
+    // Latch a threshold crossing even when conduction cools this cell on the same tick.
+    interlock(w,b)
+   }
   }
  }
  // Evaporation and condensation use the same 12:1 scale as steam power.
@@ -299,10 +394,12 @@ const Thermal=window.Thermal=(()=>{
  function step(w,buildings=[],actors=[]){
   init(w);w.heatTick++;
   for(const e of w.blasts||[])if(e.life===5)w.temp[e.i]=min(140000,w.temp[e.i]+e.power*170);
-  if(w.heatTick%3)return false;
   heatSources(w,buildings);
-  conduct(w);
-  return w.heatTick%6===0&&phases(w,buildings,actors)
+  if(w.heatTick%3===0)conduct(w);
+  const changed=w.heatTick%6===0&&phases(w,buildings,actors);
+  protect(w,buildings);
+  return changed
  }
- return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas}
+ return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas,
+  machine,running,protect,crafted,materialRate,conductivity}
 })();

@@ -51,6 +51,29 @@ const FacilityGuide=(()=>{
   const supply=electric?diagram(['mill',key==='cooler'?'heavywire':'wire',key],key):'';
   return `<div class="fb-routes">${supply}${diagram(route,key)}</div>`
  }
+ const heatLabels={
+  battery:'充放电发热',mill:'发电时发热',desk:'研究时发热',kitchen:'烹饪时发热',
+  gasfilter:'过滤时发热',turret:'值守时发热',bench:'每次制作'
+ };
+ function temperature(key){
+  const spec=Thermal.machine(key);
+  if(!spec){
+   const rate=Thermal.materialRate('rock',key==='wall'?'9':key);
+   const label=rate?'导热系数 '+rate.toFixed(3)+' · ':'';
+   return `<div class="fb-passive">${label}自身不发热，无过热停机。</div>`
+  }
+  const label=heatLabels[key]||(spec.watts?'运行发热':'本格发热');
+  const amount=spec.joules?spec.joules+' J':spec.watts+' W';
+  const note={
+   cooler:'制冷机移走的热量和耗电产生的热量都由热管送往散热器。',
+   collector:'只转移热源已有的热量。测温和停机判定看集热器底格。',
+   radiator:'散热器将热管送来的热量排入周围的液体或气体。'
+  }[key];
+  const limits=spec.stop==null?'<span>明火无过热保护</span>':
+   `<span>过热停机<b>≥ ${spec.stop}℃</b></span><span>自动恢复<b>≤ ${spec.resume}℃</b></span>`;
+  return `<div class="fb-heat"><span>${label}<b>${amount}</b></span>${limits}</div>`+
+   (note?`<div class="fb-heat-note">${note}</div>`:'')
+ }
  function body(key){
   const {use,setup,tip,route}=FacilityNotes[key];
   const group=groups.find(g=>g.keys.includes(key));
@@ -67,10 +90,12 @@ const FacilityGuide=(()=>{
      </div>
     </div>
     ${recipe(key)}
+    ${temperature(key)}
     <p class="fb-use">${use}</p>
     ${connections(key,route)}
     <div class="fb-notes"><strong>${route.length?'安装与连接':'建造与使用'}</strong>${setup}</div>
     <div class="fb-notes"><strong>操作提示</strong>${tip}</div>
+    ${Thermal.machine(key)?.stop!=null?'<div class="fb-heat-note">按 Q 点选设备底格，查看温度与发热。降温解除保护后，手动关闭的设备仍会保持关闭。</div>':''}
    </article>
   </div>`
  }

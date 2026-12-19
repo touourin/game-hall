@@ -29,6 +29,13 @@
 .fb-cost div>b{color:var(--gold);font-size:13px}
 .fb-cost span{gap:4px;font-size:13px;white-space:nowrap}
 .fb-cost em{color:var(--tint);font-size:13px;font-style:normal;order:1}
+.fb-passive,.fb-heat-note{margin-top:8px;font-size:13px;color:#bfd2d0}
+.fb-heat{display:flex;align-items:center;margin-top:8px;gap:4px;color:#c6d7d6;font-size:12px}
+.fb-heat span{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 7px;flex:1}
+.fb-heat span+span{border-left:1px solid #729d974d}
+.fb-heat b{font-size:14px;color:var(--gold);white-space:nowrap}
+.fb-heat span:nth-child(2) b{color:#ffac8e}
+.fb-heat span:nth-child(3) b{color:var(--tint)}
 .fb-use{margin:12px 0 0}
 .fb-routes{display:grid;gap:5px;padding:9px 0;border-block:1px solid #66888961;margin:12px 0}
 .fb-route{display:flex;align-items:center;gap:5px;font-size:12px;color:#a2c9c7}

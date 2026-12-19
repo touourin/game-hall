@@ -57,7 +57,7 @@ function drawWires(c,L,R,T,B) {
     const hub=count!==2||sum!==0||ports.has(i);
     if(hub)cells.push({x,y,heavy,status});
     if(status===0&&focus)join(flecks,x-.5,y,x+.5,y);
-    if(status===2||focus&&status===0&&net.load>0)warn(i,x,y,status)
+    if(status===2||focus&&status===0&&net.load>0&&!ports.get(i)?.overheated)warn(i,x,y,status)
   }
   for(const key in wires){
     const i=Number(key);
@@ -106,7 +106,7 @@ function drawWires(c,L,R,T,B) {
     bolt.lineTo(x-1.3,y+2.57);bolt.lineTo(x-.39,y+.48);bolt.lineTo(x-1.72,y+.48);
     bolt.closePath();c.fillStyle=color;c.fill(bolt);
     if(b.kind==='battery')batteries.push({x,y:py(b.y)-17,charge:b.charge||0,capacity:Power.capacity([b])});
-    if(!status&&!b.off&&!b.closed&&Power.electrical(b)&&(!linked||b.state==='power'))warn(i,x,y,0)
+    if(!status&&!b.overheated&&!b.off&&!b.closed&&Power.electrical(b)&&(!linked||b.state==='power'))warn(i,x,y,0)
   }
   // Use world coordinates for placement but keep captions legible at survey zoom.
   const textSize=Math.min(9,Math.max(4.3,11/Math.max(.4,artScale)));

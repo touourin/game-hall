@@ -36,6 +36,12 @@
 .fg-name span,.fg-name small{font-size:13px;color:#b6cfcc}
 .fg-name small{display:flex;align-items:center;gap:6px}
 .fg-name i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #fff7}
+.fg-transfer{background:#1a3438;border-radius:8px;padding:8px 11px;margin-top:6px;font-size:13px;color:#c6d8d6}
+.fg-transfer div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fg-transfer b{font:600 14px Arial;color:var(--tint)}
+.fg-transfer i{height:6px;flex:1;border-radius:8px;min-width:16px;
+ background:linear-gradient(90deg,var(--tint) var(--rate),#091d24 var(--rate))}
+.fg-transfer small{display:block;margin-top:4px;font-size:12px;color:#adbfbd}
 .fg-liquid .fg-name i{border-radius:60% 4% 60% 55%;transform:rotate(-45deg)}
 .fg-intro,.fg-notes{line-height:1.65;text-wrap:pretty}
 .fg-intro{padding:8px 0 13px;margin:0;border-bottom:1px solid #779b9c59}

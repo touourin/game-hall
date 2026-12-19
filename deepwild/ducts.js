@@ -16,7 +16,11 @@ const Ducts=(()=>{
  const allowed=(k,v)=>k==='gasfilter'?species.includes(v):k==='gasout'&&Object.hasOwn(names,v);
  const states={paused:'手动停泵',empty:'附近无气体',flow:'输气中',full:'出口满压',unlinked:'管路未接通',
   power:'需要煤或电',waiting:'等待供气',flooded:'设备受淹',nofilter:'需串联过滤器',nomatch:'没有匹配气体'};
- function status(o){if(o.state==='power'&&o.electric&&!o.coalMode)return '等待供电';return o.outdoors&&o.active?'露天排放':states[o.state]||(o.closed?'手动停泵':'等待供气')}
+ function status(o){
+  if(o.overheated)return '过热停机';
+  if(o.state==='power'&&o.electric&&!o.coalMode)return '等待供电';
+  return o.outdoors&&o.active?'露天排放':states[o.state]||(o.closed?'手动停泵':'等待供气')
+ }
  const counter=n=>n===undefined||Number.isSafeInteger(n)&&n>=0;
  function valid(w,buildings=[]){
   if(w.ductStock!=null&&(!Number.isSafeInteger(w.ductStock)||w.ductStock<0))return false;
@@ -55,7 +59,7 @@ const Ducts=(()=>{
     if(prev.has(j)||j<0||j>=w.gas.length||Math.abs(j%W-i%W)>1)continue;
     const o=ports.get(j);
     if(o){
-     if(o.kind==='gaspump')continue;
+     if(o.kind==='gaspump'||o.overheated)continue;
      if(!open(w,j)){blocked=true;continue}
      prev.set(j,i);
      if(o.kind==='gasfilter')q.push({i:j,filter:o});
@@ -193,7 +197,8 @@ const Ducts=(()=>{
     b.outdoors=b.y<w.surface?.[b.x];
     if(b.outdoors)for(let j=i-w.w;j>=0;j-=w.w)if(!open(w,j)){b.outdoors=false;break}
    }
-   if(!open(w,i))b.state='flooded';
+   if(b.overheated)b.state='paused';
+   else if(!open(w,i))b.state='flooded';
    else if(b.kind==='gaspump')pumps.push(b);
    else b.state=b.kind==='gasout'&&!b.outdoors&&Gas.volume(w.gas[i])>=outletLimit?'full':'waiting'
   }

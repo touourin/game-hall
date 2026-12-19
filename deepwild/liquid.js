@@ -297,5 +297,5 @@ const Liquid=window.Liquid=(()=>{
   for(const i of molten)if(quench(w,i,neighbors(w,i),buildings,actors))hardened=true;
   return hardened
  }
- return {types,keys,maxSinkMass,valid,set,kind,label,amount,transfer,flow,settle,hot,cryogenic,mass,hazard,lavaContact,coolant,burnFuel,react,canHarden,vaporize,change}
+ return {types,keys,capacity,maxSinkMass,valid,set,kind,label,amount,transfer,flow,settle,hot,cryogenic,mass,hazard,lavaContact,coolant,burnFuel,react,canHarden,vaporize,change}
 })();

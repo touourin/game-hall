@@ -275,6 +275,7 @@ function place(k,x,y,worker=false){
    o.active=false;
    if(Plumbing.has(w,x,y))unpipe(x,y)
   }
+  if(w.landing)Thermal.protect(w,[o]);
   s.buildings.push(o);
   if(k==='bench')s.foundry=true;
   if(k==='camp'){s.home={x,y};tell('据点已建立 · 这里成为了重生点')}
@@ -330,6 +331,7 @@ function eat(){
 }
 function use(o){
  if(!o)return;
+ if(o.overheated)return tell(names[o.kind]+' · 过热停机，降至 '+Thermal.machine(o.kind).resume+'℃ 后解除保护');
  if(Colony.facilities.includes(o.kind))return openPanel('crew');
  if(o.kind==='bench')return wet(o.x,o.y)?tell('工坊进水 · 请先排水'):openPanel('bag');
  if(Ducts.port(o)&&(o.kind!=='gaspump'||o.fuel>=120))return tell(names[o.kind]+' · '+Ducts.status(o)+' · 规划时按 Q 调整');
@@ -676,6 +678,7 @@ function systems(dt){
  s.deep=Math.max(s.deep,dep());s.spawnIn-=dt;
  for(let o of s.buildings){
   if(w.landing&&(Plumbing.port(o)||Ducts.port(o)))continue;
+  if(o.overheated){o.active=false;continue}
   if(o.kind==='bench'){o.active=!wet(o.x,o.y);continue}
   if(o.fuel!==null){
    if(w.landing&&(o.off||wet(o.x,o.y))){o.active=false;continue}
@@ -743,10 +746,13 @@ function tick(dt){
  if(saveClock>=9)save()
 }
 function workshopReady(){
- return Colony.planning?s.buildings.some(b=>b.kind==='bench'&&!wet(b.x,b.y)&&Geology.freshAir(w,b.x,b.y)):near('bench')
+ return s.buildings.find(b=>b.kind==='bench'&&!b.overheated&&
+  (Colony.planning?!wet(b.x,b.y)&&Geology.freshAir(w,b.x,b.y):b.active&&gap(b)<=4))
 }
 function craft(k){
- if(s.gear[k]||!workshopReady()||shortage(gears[k][0]).length)return;
+ const bench=workshopReady();
+ if(s.gear[k]||!bench||shortage(gears[k][0]).length)return;
+ if(w.landing)Thermal.crafted(w,bench);
  s.gear[k]=true;spend(gears[k][0]);if(k==='tank')s.p.air=airMax();
  learn(10);sound('level');openPanel('bag')
 }

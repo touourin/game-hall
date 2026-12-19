@@ -395,7 +395,7 @@ const Colony=(()=>{
     consider({kind:'gather',x:o.x,y:o.y},s.inv[k]<2?-24:12)
    }
    for(let b of s.buildings){
-    if(wet(b.x,b.y))continue;
+    if(b.overheated||wet(b.x,b.y))continue;
     let kind,score=10;
     if(b.kind==='farm'&&b.age>=95){kind='tend';score=-18}
     if(b.kind==='kitchen'&&s.inv.coal>=1&&s.inv.food>=3&&c.meals<3)kind='cook';
@@ -560,6 +560,7 @@ const Colony=(()=>{
   const airUse=Residents.airUse(a)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;
+  if((kind==='power'||kind==='study'||kind==='cook')&&at(j.x,j.y)?.overheated){reset(r);return}
   if((!safe&&kind!=='escape'&&j)||(safe&&kind==='escape')){reset(r);return}
   let resting=kind==='sleep'||kind==='rest';
   const appetite=(Residents.food[a.trait]||1)*(Residents.equipped(a,'ration')?.85:1);
@@ -687,11 +688,13 @@ const Colony=(()=>{
   }else for(let a of c.crew)falling(a,active[a.id],dt)
   for(let o of s.buildings){
    if(!facilities.includes(o.kind)||w.landing&&(o.kind==='lamp'||o.kind==='battery'))continue;
+   if(o.overheated){o.active=false;continue}
    if(w.landing&&o.kind==='mill'){
     o.active=!o.off&&!wet(o.x,o.y)&&!!operator(o);
     continue
    }
-   let duty=active.some(r=>r.job&&r.job.x===o.x&&r.job.y===o.y&&!r.path.length);
+   const task=o.kind==='desk'?'study':o.kind==='kitchen'?'cook':'power';
+   const duty=active.some(r=>r.job?.kind===task&&r.job.x===o.x&&r.job.y===o.y&&!r.path.length);
    o.active=!wet(o.x,o.y)&&(o.kind==='lamp'?drawPower(dt*.5):o.kind==='door'?
     c.crew.some(a=>Math.abs(a.x-o.x)<1.1&&Math.abs(a.y-o.y)<1.5)||dist(s.p.x,s.p.y,o.x+.5,o.y+1)<1.1:
     o.kind==='battery'?c.power>0:['mill','desk','kitchen'].includes(o.kind)?duty:true)

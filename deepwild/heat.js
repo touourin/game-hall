@@ -13,6 +13,7 @@ const Heat=window.Heat=(()=>{
  const states={pipe:'底座未铺热管',missing:'未接通散热器',blocked:'排热受阻',cold:'邻格热源不足',
   waiting:'等待热源',idle:'已达设定温度',ready:'热管已接通',flow:'输热中'};
  function status(w,b){
+  if(b.overheated)return '过热停机';
   if(!hasPipe(w,b.x,b.y))return states.pipe;
   return states[b.heatState]||'等待检测'
  }
@@ -103,12 +104,12 @@ const Heat=window.Heat=(()=>{
  function prepare(w,buildings){
   const routes=new Map(),sinks=new Map();
   if(!buildings.some(device))return routes;
-  for(const b of buildings)if(b.kind==='radiator'){
+  for(const b of buildings)if(b.kind==='radiator'&&!b.overheated){
    if(hasPipe(w,b.x,b.y)){
     sinks.set(index(w,b),b);b.heatState='waiting'
    }else b.heatState='pipe'
   }
-  for(const b of buildings)if(source(b)){
+  for(const b of buildings)if(source(b)&&!b.overheated){
    if(!hasPipe(w,b.x,b.y)){b.heatState='pipe';continue}
    const route=trace(w,index(w,b),sinks);
    if(!route.outputs.length){b.heatState='missing';continue}

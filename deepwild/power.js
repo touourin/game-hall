@@ -46,6 +46,7 @@ const Power=(()=>{
   return check
  }
  function networks(w,buildings){
+  Thermal.protect(w,buildings);
   const wires=w.wires??={},trips=w.trips??={},ids=w.powerNet={},circuits=w.circuits={},nets=new Map();
   for(const b of buildings)if(demand(b)&&wires[index(w,b)])b.electric=true;
   const ready=readyPumps(w,buildings),heat=Heat.prepare(w,buildings);
@@ -71,7 +72,7 @@ const Power=(()=>{
    if(!device(b))continue;
    const i=index(w,b),g=nets.get(ids[i])||group(i),m=g.m;
    if(storage[b.kind])b.charge??=0;
-   if(wet(w,b))continue;
+   if(b.overheated||wet(w,b))continue;
    if(storage[b.kind]){
     g.stores.push(b);m.capacity+=storage[b.kind];m.stored+=b.charge;
     if(b.kind!=='battery'&&!b.off){g.sources.push(b);m.sources++}
@@ -111,12 +112,14 @@ const Power=(()=>{
  }
  function needsWork(w,b){
   const m=w.circuits?.[w.powerNet?.[index(w,b)]];
-  return !b.off&&!wet(w,b)&&m&&!m.tripped&&m.stored<m.capacity*.55
+  return !b.off&&!b.overheated&&!wet(w,b)&&m&&!m.tripped&&m.stored<m.capacity*.55
  }
  // Each simulation step is 1/6 s. The display uses kW and stored kJ.
  function step(w,buildings,millRate){
   const {nets,heat}=networks(w,buildings),paid=new Set();
   for(const b of buildings){
+   // A charged battery or an occupied wheel can be idle on a full grid.
+   if(b.kind==='battery'||b.kind==='mill')b.exchanging=false;
    if(b.kind==='gasgen'||demand(b)&&electrical(b))b.active=false;
    if(b.kind==='battery'||b.kind==='turbine')b.active=false;
    if(b.kind==='turbine')b.steamState='idle'
@@ -128,6 +131,7 @@ const Power=(()=>{
     if(available>=m.capacity+m.load/6-1e-8)break;
     if(b.kind==='gasgen'||b.kind==='turbine')Gas.machinery(w,b,{power:0,limit:1});
     if(b.active){
+     if(b.kind==='mill')b.exchanging=true;
      const kw=b.kind==='mill'&&millRate?6*millRate(b):6;
      m.generated+=kw;available+=kw/6
     }
@@ -156,7 +160,10 @@ const Power=(()=>{
     b.charge+=change;delta-=change;
     if(b.charge<1e-8)b.charge=0;
     m.stored+=b.charge;
-    if(b.kind==='battery')b.active=b.charge>0
+    if(b.kind==='battery'){
+     b.exchanging=Math.abs(change)>1e-8;
+     b.active=b.charge>0
+    }
    }
    m.live=m.stored>0||m.draw>0||m.generated>0
   }

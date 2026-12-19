@@ -16,12 +16,12 @@ function guide(){
   document:{getElementById:()=>({querySelector:noop})},openPanel:k=>assert.equal(k,'book'),icon:key=>'<i>'+key+'</i>'
  };
  env.window=env;
- return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,tiles,names,Residents,'+
+ return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,Thermal,tiles,names,Residents,'+
   'FacilityNotes,BlueprintGroups,plans,bundles,Power,world:()=>s,work:'+work.toString()+'})',env)
 }
 
 test('all pages and related links work before choosing a planet or creating a save',()=>{
- const {FieldGuide:book,FluidGuide,Gas,Liquid,StrataGuide,tiles,Residents,world}=guide();
+ const {FieldGuide:book,FluidGuide,Gas,Liquid,Thermal,StrataGuide,tiles,Residents,world}=guide();
  assert.deepEqual(Object.keys(FluidGuide.gas),[...Gas.species]);
  assert.deepEqual(Object.keys(FluidGuide.liquid),[...Liquid.keys]);
  const rockKeys=Object.keys(tiles).slice(1).concat('insulated','boulder','crystal');
@@ -38,6 +38,8 @@ test('all pages and related links work before choosing a planet or creating a sa
    book.choose('book-entry-'+id);
    const html=book.body();
    assert.doesNotMatch(html,/undefined|NaN|disabled/);
+   const rate=Thermal.materialRate(...id.split(':'));
+   assert.ok(html.includes(rate==null?'没有独立的导热系数':rate.toFixed(3)),id);
    const links=Array.from(html.matchAll(/data-op="book-link-([^"]+)"/g),m=>m[1]);
    assert.equal(new Set(links).size,links.length);
    for(const link of links){
@@ -53,7 +55,7 @@ test('all pages and related links work before choosing a planet or creating a sa
 });
 
 test('each planet blueprint has one readable page with its actual recipe and connections',()=>{
- const {FieldGuide:book,FacilityNotes,BlueprintGroups,plans,bundles,Power,names,world}=guide();
+ const {FieldGuide:book,FacilityNotes,BlueprintGroups,plans,bundles,Power,Thermal,names,world}=guide();
  const expected=Object.keys(plans).sort();
  assert.deepEqual(Object.keys(FacilityNotes).sort(),expected);
  assert.deepEqual(Array.from(BlueprintGroups.planet).flatMap(g=>g.keys).sort(),expected);
@@ -65,6 +67,15 @@ test('each planet blueprint has one readable page with its actual recipe and con
   const html=book.body().split('<article')[1];
   assert.doesNotMatch(html,/undefined|NaN|disabled/);
   assert.ok(html.includes('<strong>'+names[key]+'</strong>'));
+  const spec=Thermal.machine(key);
+  if(spec){
+   assert.ok(html.includes(spec.joules?spec.joules+' J':spec.watts+' W'),key);
+   if(spec.stop==null)assert.match(html,/明火无过热保护/);
+   else{
+    assert.ok(html.includes('≥ '+spec.stop+'℃'),key);
+    assert.ok(html.includes('≤ '+spec.resume+'℃'),key)
+   }
+  }else assert.match(html,/自身不发热/);
   const [materials,,workshop]=plans[key];
   assert.equal(html.includes('需工坊'),!!workshop,key);
   for(const [material,amount] of Object.entries(materials)){
