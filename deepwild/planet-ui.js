@@ -1,8 +1,9 @@
 const Orbit=(()=>{
- let chosenPlanet=0,dual=false;
+ let chosenPlanet=0,dual=false,draft,picks;
  function start(pair){
   dual=pair;chosenPlanet=0;
   if(!storedSeed)storedSeed=randomSeed();
+  draft=Residents.draft(storedSeed);picks=[null,null,null,null];
   openPanel('planets')
  }
  function chart(travel){
@@ -13,7 +14,7 @@ const Orbit=(()=>{
    let site=travel&&(w.planet===i?w:visited?.w);
    let goal=site?.seal?'✓ 已获得古印':site?.fieldwork?'连通氧泉即可取得古印':Expedition.goals[i];
    return '<button style="--planet:'+q.color+'" class="planet" data-op="orbit-'+i+'" '+(why?'disabled':'')+'><canvas width="400" height="300" data-world="'+i+'"></canvas><b>'+q.name+'</b><strong>'+q.type+'</strong><span>'+q.bio+'<small>勘探目标　'+goal+'</small></span><em>'+tag+'</em></button>'
-  }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选一名居民。':'从六位候选人中招募第一位居民。')+'</p>')
+  }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选两名居民。':'挑选两名居民，也可以随机招募。')+'</p>')
  }
  function select(i){
   if(page==='run'){
@@ -26,9 +27,16 @@ const Orbit=(()=>{
   if(dual)return Coop.create(storedSeed-storedSeed%3+i,formHard);
   openPanel('founder')
  }
- function pick(n){
-  if(Coop.live)return Coop.submit({type:'pick',look:n});
-  ColonyUI.cleanup();newGame(storedSeed,formHard,[n],chosenPlanet)
+ function crew(){
+  return PeopleUI.starters(storedSeed,picks,undefined,draft)
+ }
+ function recruit(action){
+  if(Coop.live)return Coop.submit(action);
+  if(panel!=='founder')return;
+  const error=Residents.choose(storedSeed,draft,picks,0,action);
+  if(error)return tell(error);
+  if(!draft.ready[0])return openPanel('founder');
+  ColonyUI.cleanup();newGame(storedSeed,formHard,Residents.selection(picks,0),chosenPlanet)
  }
  function draw(){
   for(let c of document.querySelectorAll('canvas[data-world]'))SpaceArt.planet(c.getContext('2d'),+c.dataset.world,200,148,109,realT)
@@ -129,5 +137,5 @@ const Orbit=(()=>{
   }
   c.restore()
  }
- return {start,select,pick,draw,chart,labels,base,decorate,get selected(){return chosenPlanet}}
+ return {start,select,crew,recruit,draw,chart,labels,base,decorate,get selected(){return chosenPlanet}}
 })();

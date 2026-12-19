@@ -10,13 +10,13 @@ assert.equal(farm.age,95);
 const n=s.inv.food;
 use(farm);
 assert.equal(s.inv.food,n+3);assert.equal(farm.age,0);
-assert(place('wall',111,22));
-assert(place('wall',111,21));
-assert(!place('wall',111,20)); // A third segment is behind the existing wall.
+assert(place('wall',111,22,true));
+assert(place('wall',111,21,true));
+assert(!canReach(111,20)); // A third segment is behind the existing wall.
 mine(111,22);
 assert.equal(block(111,22),0);
 assert(at(110,23));
-assert(place('wall',111,22));
+assert(place('wall',111,22,true));
 assert.equal(interactable(111,22),null);
 mine(111,22);
 assert(place('ladder',112,23));

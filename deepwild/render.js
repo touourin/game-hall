@@ -293,7 +293,10 @@ function render(t,dt){
  if(cam.y<0)rect(ctx,'#091622',0,0,cw,1-cam.y);
  if(x1===w.w)rect(ctx,'#0a1021',px(w.w),0,cw,ch);
  if(y1===w.h)rect(ctx,'#0a1021',0,py(w.h),cw,ch);
- Orbit.decorate(t);if(Colony.planning)ColonyUI.overlay(t);else cursorHint(t);drawText()
+ Orbit.decorate(t);
+ ColonyUI.drawOrders(t);
+ if(Colony.planning)ColonyUI.overlay(t);else cursorHint(t);
+ drawText()
 }
 function drawText(){
  let g=guideTarget(),p=s.p;
@@ -332,9 +335,10 @@ function cursorHint(t){
  let {x,y}=aimTile(),id=block(x,y),o=interactable(x,y);
  let text='',reason='',build=plans[chosen],col='#ffe297';
  if(build&&!keys.KeyX){
-  reason=placeReason(chosen,x,y);text=reason||'建造'+names[chosen];
+  reason=chosen==='wall'?'':placeReason(chosen,x,y);
+  text=chosen==='wall'?'安排居民筑墙':reason||'建造'+names[chosen];
   col=reason?'#ff7961':'#94ffc1';ctx.globalAlpha=.68;
-  if(chosen==='wall')Landscape.wall(ctx,px(x),py(y));
+  if(chosen==='wall')ColonyUI.wallPlan(px(x),py(y));
   else ColonyUI.prop(ctx,chosen,px(x+.5),py(y+1),t,1);
   ctx.globalAlpha=1
  }else if(o&&chosen!=='sword'){

@@ -12,21 +12,46 @@ window.PeopleUI=(()=>{
   tab='profile';selected=0;editing='';passing=null;scroll={};focusOp='';timer=0
  }
  reset();
- const face=a=>`<canvas width="144" height="144" data-face="${a.look}" aria-hidden="true"></canvas>`;
+ const face=a=>`<canvas width="144" height="144" data-face="${Residents.art(a)}" aria-hidden="true"></canvas>`;
  const portrait=a=>`<span class="pu-orbit">${face(a)}</span>`;
  const btn=(op,title,cls='',attrs='')=>`<button type="button" class="${cls}" data-op="p-${op}" ${attrs}>${title}</button>`;
  const pressed=on=>`aria-pressed="${on}"`;
  const specialty=a=>`<span class="pu-job">${Residents.jobs[a.specialty]} +25%</span>`;
+ const badge=a=>Residents.rare(a)?'<span class="pu-rare-label">✦ 稀有</span>':'';
  function offer(a,starter,mine,other,lock){
   const [trait,line,effect]=Residents.traits[a.trait],name=Residents.nameOf(a);
-  const body=`${portrait(a)}<span class="pu-bio"><strong>${name}</strong>${specialty(a)}</span>
+  const body=`${portrait(a)}<span class="pu-bio"><strong>${name}</strong>${specialty(a)}${badge(a)}</span>
    <span class="pu-feature"><b>${trait}</b>${starter?'':`<span>${line}</span>`}<small>${effect}</small></span>`;
-  if(starter)return `<button type="button" class="pu-offer pu-starter" data-op="pick-${a.look}" ${pressed(mine)} ${other?'disabled':''}>
-   ${body}${mine||other?`<span class="pu-picked">${other?'同伴已选':'已选'}</span>`:''}</button>`;
-  return `<article class="pu-offer">${body}${btn('recruit-'+a.look,'招募'+name,'pu-invite',lock?'disabled':'')}</article>`
+  const cls='pu-offer'+(Residents.rare(a)?' pu-rare':'');
+  if(starter)return `<button type="button" class="${cls} pu-starter" data-op="pick-${a.look}" ${pressed(mine)} ${other||lock?'disabled':''}>
+   ${body}${mine||other?`<span class="pu-picked">${other?'同伴已选':'✓ 已选'}</span>`:''}</button>`;
+  return `<article class="${cls}">${body}${btn('recruit-'+a.look,'招募'+name,'pu-invite',lock?'disabled':'')}</article>`
  }
- function starters(seed,picks=[],seat=0){
-  return `<div class="pu-starters">${Residents.starters(seed).map(a=>offer(a,true,picks[seat]===a.look,picks[1-seat]===a.look)).join('')}</div>`
+ function starters(seed,picks,seat,d=Residents.draft(seed,picks),offline=false){
+  const duo=seat!==undefined;
+  seat??=0;
+  const mine=Residents.selection(picks,seat),other=Residents.selection(picks,1-seat);
+  const ready=d.ready[seat],full=mine.length===2,rolls=Residents.refreshes-d.rolls[seat];
+  const names=ids=>ids.map(id=>Residents.nameOf(Residents.pioneer(id))).join('、');
+  const action=(cmd,title,disabled,cls='option')=>`<button type="button" class="${cls}" data-op="draft-${cmd}" ${offline||disabled?'disabled':''}>${title}</button>`;
+  const team=(ids,label,done)=>`<div><b>${label}　${done?'已准备':ids.length+' / 2'}</b><span>${names(ids)||'等待选择'}</span></div>`;
+  return `<section class="pu-draft">
+   <div class="pu-intro"><strong>${duo?'每人选择两名居民':'选择两名居民'}</strong>
+    <span>后四位随机，每个新名额有 <b>${Residents.rareRate}%</b> 几率出现稀有居民。换一批保留已选，再点可取消。</span>
+   </div>
+   <div class="pu-starters">${d.offers[seat].map(id=>offer(Residents.pioneer(id),true,mine.includes(id),other.includes(id),offline||ready||full&&!mine.includes(id))).join('')}</div>
+   <footer class="pu-draft-bar">
+    <div class="pu-team-status" aria-live="polite">
+     ${team(mine,duo?'我':'已选',ready)}
+     ${duo?team(other,offline?'同伴暂离':'同伴',d.ready[1-seat]):''}
+    </div>
+    <div class="pu-draft-actions">
+     ${action('shuffle','换一批 · '+rolls,ready||!rolls||full)}
+     ${action('random','随机补齐',ready||full)}
+     ${action('launch',ready?'取消准备':duo?'确认准备':'确认着陆',!full,ready?'option':'go')}
+    </div>
+   </footer>
+  </section>`
  }
  function settings(c){
   const switches=Object.entries(options).map(([k,[name,hint]])=>
@@ -59,7 +84,7 @@ window.PeopleUI=(()=>{
    </div>
    <article class="pu-detail">
     <div class="pu-id">${portrait(a)}<div>
-     <div class="pu-line"><strong>${Colony.nameOf(a)}</strong>${specialty(a)}<span>${Colony.status(a)}</span></div>
+     <div class="pu-line"><strong>${Colony.nameOf(a)}</strong>${badge(a)}${specialty(a)}${Coop.live&&a.owner!=null?'<span>'+(a.owner===Coop.seat?'我':'同伴')+'招募</span>':''}<span>${Colony.status(a)}</span></div>
      <div class="pu-line pu-level"><b>${a.level} 级</b><span>${max?'等级已满':`经验 ${Math.floor(a.xp)} / ${required}`}</span><span>完工 ${a.completed} 次</span></div>
      <div class="pu-xp"><i style="width:${max?100:Math.min(100,100*a.xp/required)}%"></i></div>
     </div></div>
@@ -108,7 +133,7 @@ window.PeopleUI=(()=>{
   if(!c.candidates.length)return supply+`<div class="pu-wait"><span>下一批旅人抵达还需</span>
    <strong><span data-pu-clock>${remaining(c)}</span> 秒</strong><small>按游戏时间计算，暂停时停止倒计时。</small></div>`;
   const lock=Colony.recruitCost().replace('木屋',pod?'着陆舱':'木屋'),look=c.candidates[0].look,confirm=passing===look;
-  return supply+`<div class="pu-note">${lock?`<b>${lock}。</b>`:''}本批可选一人，招募消耗 4 份口粮。</div>
+  return supply+`<div class="pu-note">${lock?`<b>${lock}。</b>`:''}本批可选一人，消耗 4 份口粮。旅人中也可能出现稀有居民。</div>
    <div class="pu-offers">${c.candidates.map(a=>offer(a,false,false,false,lock)).join('')}</div>
    <div class="pu-pass"><span>${confirm?'确定让这批旅人离开？':`招募或放弃后，下一批将在 ${DAY} 秒后抵达。`}</span>
     ${confirm?btn('cancel','取消')+btn('pass-'+look,'确认放弃','pu-short'):btn('ask-'+look,'放弃本批')}</div>`
@@ -184,5 +209,5 @@ window.PeopleUI=(()=>{
    if(clock)clock.textContent=remaining(s.colony)
   },500)
  }
- return {roster,starters,act,prepare,reset}
+ return {face,roster,starters,act,prepare,reset}
 })();

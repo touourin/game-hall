@@ -48,7 +48,8 @@ def packet(room: ArcadeRoom):
 
 def reply(**changes):
     return {
-        "packet": "checkpoint", "picks": [0, 1], "speed": 1,
+        "packet": "checkpoint", "picks": [0, 1, 2, 3], "speed": 1,
+        "summary": {"day": 1, "planet": 0, "crew": 4},
         "errors": ["", ""], "panel": "", "dead": False, "won": False,
         **changes,
     }
@@ -106,7 +107,7 @@ def test_round_options_control_the_seed_and_not_the_seating(planet, index):
         assert game == engine.realtime_frame(room, player)
         assert game == {
             "roomCode": room.code, "tick": 0, "revision": room.revision,
-            "seed": room.state.seed, "hard": True, "picks": [None, None],
+            "seed": room.state.seed, "hard": True, "picks": [None] * 4,
             "packet": "", "seat": player.seat, "online": [True, True],
             "error": "", "speed": 1,
         }
@@ -118,7 +119,10 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     with pytest.raises(GameRuleError):
         manager.act(room, first.id, "resign", {})
     for invalid in [
-        {}, {"type": []}, {"type": "pick", "look": True}, {"type": "pick", "look": 6},
+        {}, {"type": []}, {"type": "pick", "look": True}, {"type": "pick", "look": 18},
+        {"type": "pick", "look": -1}, {"type": "pick", "look": 0, "seat": 1},
+        {"type": "shuffle", "seed": 0}, {"type": "random", "look": 17},
+        {"type": "launch", "picks": [0, 1, 2, 3]},
         {"type": "speed", "value": 3}, {"type": "eat", "planet": False},
         {"type": "eat", "inventory": {"food": 99}},
         {"type": "option", "key": "auto", "value": 1},
@@ -138,11 +142,39 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     valid["from"]["x"] = -1
     assert room.state.actions[0][1]["from"]["x"] == 107
     for _ in range(deepwild.MAX_PENDING_PER_SEAT - 1):
-        submit(manager, room, 0, "pick", look=3)
+        submit(manager, room, 0, "pick", look=17)
     with pytest.raises(GameRuleError, match="频繁"):
         submit(manager, room, 0, "pick", look=3)
     submit(manager, room, 1, "pick", look=0)
     assert room.state.actions[-1] == [second.seat, {"type": "pick", "look": 0}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required for simulation")
+async def test_draft_commands_do_not_accumulate_while_partner_is_offline():
+    engine, manager, room, token = expedition()
+    partner = room.players[1]
+    try:
+        for full in (False, True):
+            if full:
+                for seat in (0, 1):
+                    submit(manager, room, seat, "random")
+                assert await engine.tick(room)
+                assert None not in room.state.picks and room.state.drafting
+            partner.connected = False
+            manager.update_presence(room)
+            for action in ("pick", "shuffle", "random", "launch"):
+                with pytest.raises(GameRuleError, match="同伴暂离"):
+                    submit(manager, room, 0, action, **({"look": 0} if action == "pick" else {}))
+            assert not room.state.actions
+            manager.resume(room.code, token, partner.account_id)
+            assert not await engine.tick(room)
+        assert packet(room)["draft"]["rolls"] == [0, 0]
+        assert packet(room)["draft"]["ready"] == [False, False]
+        submit(manager, room, 0, "launch")
+        assert await engine.tick(room)
+        assert packet(room)["draft"]["ready"] == [True, False]
+    finally:
+        await engine.close()
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required for simulation")
@@ -155,17 +187,22 @@ async def test_worker_pick_conflict_view_isolation_shared_orders_pause_and_recon
         submit(manager, room, 1, "pick", look=0)
         assert await engine.tick(room)
         assert room.state.tick == 1
-        assert packet(room)["picks"] == [0, None]
+        assert packet(room)["picks"] == [0, None, None, None]
         assert not engine.view(room, first)["error"]
         assert "同伴" in engine.realtime_frame(room, second)["error"]
         assert not await engine.tick(room)
-        submit(manager, room, 1, "pick", look=5)
+        submit(manager, room, 1, "pick", look=1)
+        submit(manager, room, 0, "pick", look=2)
+        submit(manager, room, 1, "pick", look=3)
+        submit(manager, room, 0, "launch")
+        submit(manager, room, 1, "launch")
         submit(manager, room, 0, "speed", value=0)
         assert await engine.tick(room)
         assert not await engine.tick(room)
         start = packet(room)["s"]
         assert start["w"]["planet"] == 1
-        assert [p["look"] for p in start["colony"]["crew"]] == [0, 5]
+        assert [p["look"] for p in start["colony"]["crew"]] == [0, 1, 2, 3]
+        assert [p["owner"] for p in start["colony"]["crew"]] == [0, 1, 0, 1]
         assert not engine.view(room, second)["error"]
         assert room.state.tick == 2 and room.state.speed == 0
         submit(manager, room, 0, "priority", id=0, key="build", value=5)
@@ -275,14 +312,14 @@ async def test_disconnect_during_a_step_discards_only_the_uncommitted_reply(monk
 
     async def interrupted(*args):
         room.players[1].connected = False
-        return reply(packet="discarded", picks=[0, None])
+        return reply(packet="discarded", picks=[0, None, None, None], summary=None)
 
     monkeypatch.setattr(deepwild, "simulate", interrupted)
     assert not await engine.tick(room)
     assert room.state.tick == 0 and not room.state.packet
-    assert room.state.picks == [None, None]
+    assert room.state.picks == [None] * 4
     manager.resume(room.code, token, "b")
-    simulate = AsyncMock(return_value=reply(picks=[0, None]))
+    simulate = AsyncMock(return_value=reply(picks=[0, None, None, None], summary=None))
     monkeypatch.setattr(deepwild, "simulate", simulate)
     assert await engine.tick(room)
     simulate.assert_awaited_once_with(

@@ -65,19 +65,20 @@ async function run(){
     await post('join',{code},409);
     await post('sync',{code,token:'invalid',seq:1,actions:[]},403);
     const a=client(host),b=client(guest);
-    assert.deepEqual((await a.sync([pick(0)])).state.picks,[0,null]);
+    assert.deepEqual((await a.sync([pick(0)])).state.picks,[0,null,null,null]);
     const conflict=await b.sync([pick(0)]);
     assert.equal(conflict.errors.length,1);
-    assert.deepEqual(conflict.state.picks,[0,null]);
+    assert.deepEqual(conflict.state.picks,[0,null,null,null]);
     assert.ok(!conflict.state.s);
-    const start=await b.sync([pick(1)]);
+    assert.deepEqual((await a.sync([pick(2),{type:'launch'}])).errors,[]);
+    const start=await b.sync([pick(1),pick(3),{type:'launch'}]);
     assert.deepEqual(start.errors,[]);
     const initial=start.state.s;
-    assert.deepEqual(start.state.picks,[0,1]);
+    assert.deepEqual(start.state.picks,[0,1,2,3]);
     assert.equal(initial.seed,seed);
     assert.equal(initial.w.planet,seed%3);
-    assert.deepEqual(initial.colony.crew.map(nameOf),['阿榛','朔风']);
-    assert.deepEqual(initial.colony.crew.map(c=>c.owner),[0,1]);
+    assert.deepEqual(initial.colony.crew.map(nameOf),['阿榛','朔风','芽芽','铁杉']);
+    assert.deepEqual(initial.colony.crew.map(c=>c.owner),[0,1,0,1]);
     const index=(x,y)=>y*initial.w.w+x;
     const wall=[index(121,38),index(121,39),index(122,38),index(122,39)];
     const spring=index(127,39);
@@ -100,15 +101,16 @@ async function run(){
     const copper=wall.filter(i=>initial.w.tiles[i]===4).length*2;
     assert.ok(copper>=4);
 
-    // Disable autonomous jobs to make the two residents' work unambiguous.
+    // Give mining and construction to one specialist each.
     const setup=await a.sync([option('auto',false),option('assist',false),
+      priority(2,'dig',0),priority(3,'dig',0),priority(2,'build',0),priority(3,'build',0),
       priority(0,'dig',5),priority(0,'build',0),{type:'speed',value:2}]);
     assert.deepEqual(setup.errors,[]);
     assertLanding(setup.state);
     assert.deepEqual(setup.state.s.w,initial.w);
     const prefs=await b.sync([priority(1,'dig',0),priority(1,'build',5)]);
     assert.deepEqual(prefs.errors,[]);
-    assert.deepEqual(prefs.state.s.colony.crew.map(c=>[c.priorities.dig,c.priorities.build]),[[5,0],[0,5]]);
+    assert.deepEqual(prefs.state.s.colony.crew.map(c=>[c.priorities.dig,c.priorities.build]),[[5,0],[0,5],[0,0],[0,0]]);
 
     // Replaying a command that consumes food must not feed the fox twice.
     const feed=[{type:'feed'}],seq=a.ack+1;
@@ -164,7 +166,7 @@ async function run(){
     assert.ok(wall.every(i=>done.s.w.tiles[i]===0));
     assert.ok(done.s.seen[spring] && done.visible.includes(spring));
     assert.equal(done.s.w.springReached,true);
-    assert.deepEqual(done.s.colony.crew.map(c=>c.completed),[4,1]);
+    assert.deepEqual(done.s.colony.crew.map(c=>c.completed),[4,1,0,0]);
     assert.ok(done.s.buildings.some(o=>o.kind==='bed'&&o.x===115&&o.y===39));
     assert.equal(done.s.inv.copper,initial.inv.copper+copper);
     assert.equal(done.s.inv.wood,initial.inv.wood-3);
@@ -188,7 +190,7 @@ async function run(){
     assert.deepEqual(restored.state.s.inv,paused.state.s.inv);
     assert.equal(restored.state.s.elapsed,paused.state.s.elapsed);
     assert.equal(restored.state.s.w.springReached,true);
-    assert.deepEqual(restored.state.s.colony.crew.map(nameOf),['阿榛','朔风']);
+    assert.deepEqual(restored.state.s.colony.crew.map(nameOf),['阿榛','朔风','芽芽','铁杉']);
     const next=await post('sync',{code,token:guest.token,seq:restored.ack+1,actions:[priority(1,'dig',3)]});
     assert.equal(next.ack,restored.ack+1);
     assert.deepEqual(next.errors,[]);

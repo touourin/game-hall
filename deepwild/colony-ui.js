@@ -7,7 +7,6 @@ const ColonyUI=(()=>{
  ];
  let probe=false,pin=null,tool='dig',rate=1,dragging=null,oldZoom=1;
  function prop(c,k,x,y,t,stage){(Colony.facilities.includes(k)?FacilityArt:InkProps).prop(c,k,x,y,t,stage)}
- function face(a){return '<canvas width="144" height="144" data-face="'+a.look+'"></canvas>'}
  function portraits(root){
   for(let b of root.querySelectorAll('[data-face]'))CrewArt.portrait(b.getContext('2d'),+b.dataset.face,72,72,138)
  }
@@ -25,7 +24,7 @@ const ColonyUI=(()=>{
   $('mode').innerHTML=Coop.live?'联机 · '+Coop.code:(Colony.planning?'亲自冒险':'聚落规划')+' <kbd>G</kbd>';
   $('tips').textContent=Colony.planning?'左键拖框下单　右键拖动或 WASD 平移　滚轮缩放　空格暂停　R 居民　G 返回冒险':'A D 移动　空格 跳跃　长按左键 挖掘　E 互动　J 挥剑　G 聚落规划';
   $('probe').hidden=!w.landing;$('probe').classList.toggle('current',probe);
-  $('crewList').innerHTML=s.colony.crew.map(a=>button('v-find-'+a.id,face(a)+'<span><strong>'+Colony.nameOf(a)+'</strong><small></small></span><em></em>','frame')).join('');
+  $('crewList').innerHTML=s.colony.crew.map(a=>button('v-find-'+a.id,PeopleUI.face(a)+'<span><strong>'+Colony.nameOf(a)+'</strong><small></small></span><em></em>','frame')).join('');
   portraits($('crewList'));highlight()
  }
  function highlight(){
@@ -65,7 +64,7 @@ const ColonyUI=(()=>{
   }
   for(let k of ['wood','stone','copper','coal','food'])$('cnt-'+k).textContent=s.inv[k]+(k==='food'?c.meals:0);
   $('planBar').lastElementChild.querySelector('b').textContent=c.orders.length;
-  let guide=({dig:w.landing&&!w.springReached?'拖框开挖右侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框填筑石墙 · 不要封死出口',
+  let guide=({dig:w.landing&&!w.springReached?'拖框开挖右侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
    priority:'框选工单，优先执行',erase:'框选撤销未完工的指令',remove:'框选建筑，派居民拆除',pan:'拖动地图 · 点居民头像定位'})[tool];
   if(w.landing&&waterTool(tool)){
    const pumps=s.buildings.filter(b=>b.kind==='pump'),on=pumps.filter(b=>b.active);
@@ -218,7 +217,7 @@ const ColonyUI=(()=>{
    case 'starter':
     tool='dig';highlight();probeMode(false);
     if(Coop.live){focus(112.5,40.6);return Coop.submit({type:'starter'})}
-    if(Colony.starter()){if(w.landing)focus(112.5,40.6);else focus(w.spawn+.5,25);tell('已安排竖井、木门和双床寝室 · 可框选取消',3.5)}
+    if(Colony.starter()){if(w.landing)focus(112.5,40.6);else focus(w.spawn+.5,25);tell('已安排竖井、木门和寝室 · 可框选取消',3.5)}
     return;
    case 'goto':{
     let o=orderRefs[+arg];closePanel();if(!Colony.planning)toggle();focus(o.x+.5,o.y);return
@@ -247,7 +246,8 @@ const ColonyUI=(()=>{
    }).join(''))).join('')
  }
  function guide(){
-  return '<h3>聚落规划</h3><p>开局每人选择一名居民。着陆后，居民会备货并执行工单。单人按 G 可亲自冒险，居民仍会继续工作。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
+  return '<h3>聚落规划</h3><p>开局每人选择两名居民。着陆后，居民会备货并执行工单。单人按 G 可亲自冒险，居民仍会继续工作。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
+  '<h3>筑墙 · 4</h3><p>在已探索的空格拖框。虚线代表蓝图，居民到场后会显示金色施工进度，完工才扣 1 石料并隔水隔气。按 R 设置建造优先级，按 O 查看工人和施工受阻的原因。</p>'+
   '<h3>亲手规划房间</h3><p>用「铺梯」从平地向下拖出竖井，再用「开挖」拖出房间。至少留两格高的通路。门洞高两格，按 B 选木门，点门洞底格。岩石或石墙围出 4 至 128 格的封闭空间，摆床变寝室，田圃变花园，工坊或研究台变工坊，灶台变餐室。先试试「规划寝室」。</p>'+
   '<h3>电力工程 · K</h3><p>按 K 选电线，从发电机底格拖到电池和设备底格，居民会逐节铺设。电线可穿人工石墙，与水气管分层。相邻电线自动相连，交叉处也会合并。踏轮和甲烷机各发 6 kW，自存 20 kJ。电池另存 100 kJ，停机后自动接替。点线或按 Q 检查设备、切换电源。</p>'+
   '<p>普通线可带 4 kW，重载线 10 kW，混用取最低值。水泵、气泵运行各需 2 kW，生长灯需 1 kW。过载会让整条线路跳闸。关掉部分设备、拆线分网或将整条线升级后，点红线「合闸」。泵首次接线会切到电网，断线会停机，按 Q 可手动改回燃煤。</p>'+
@@ -328,9 +328,9 @@ const ColonyUI=(()=>{
    let same=s.colony.crew.filter(q=>q.x===a.x&&q.y===a.y);
    if(same.length>1)u+=(same.indexOf(a)-(same.length-1)/2)*10;
    if(s.p.x===a.x+.5&&Math.abs(s.p.y-a.y-1)<.25)u+=a.dir*10;
-   CrewArt.actor(ctx,a.look,u,v,t+a.id*.73,a.dir,moving||pose==='walk',pose,(t*1.75+a.id*.33)%1);
+   CrewArt.actor(ctx,Residents.art(a),u,v,t+a.id*.73,a.dir,moving||pose==='walk',pose,(t*1.75+a.id*.33)%1);
    if(s.colony.started)light.push([u,v-13,70,'255,191,104']);
-   if(r.job&&!moving&&r.progress>0){
+   if(r.job&&!moving&&r.progress>0&&r.job.plan!=='wall'){
     let tx=px(r.job.x+.5),ty=py(r.job.y+.84);
     if(!['dig','build','gather','remove'].includes(k)){tx=u;ty=v+2}
     rect(ctx,'#18141e',tx-7,ty,14,2.3);rect(ctx,'#9af1b5',tx-6.55,ty+.4,13.1*r.progress,1.45)
@@ -356,18 +356,44 @@ const ColonyUI=(()=>{
   }
   labels.restore()
  }
- function overlay(t){
-  let hint=$('hint');hint.hidden=true;
-  let ghosts=new Set(s.colony.orders.filter(j=>j.plan).map(j=>j.y*w.w+j.x));
+ // Leave the terrain visible until the simulation actually places a solid wall.
+ function wallPlan(u,v,priority=false,progress=0){
+  const color=progress?'#ffcf63':priority?'#ff9670':'#96fff6';
+  ctx.save();ctx.translate(u,v);
+  const outline=new Path2D();
+  outline.roundRect(.8,.8,14.4,14.4,1.7);
+  brush(ctx,outline,'#103f5738','#102c4080',1.3);
+  ctx.setLineDash([2.4,1.65]);
+  brush(ctx,outline,null,color,.78);
+  ctx.setLineDash([]);
+  // Thin mortar lines, no brick faces or shadows on unfinished work.
+  brush(ctx,'M2 5.8H14M2 10.2H14M8 2V5.8M5 5.8V10.2M11 5.8V10.2M8 10.2V14',null,color+'8c',.55);
+  if(progress){
+   rect(ctx,'#ffbd4938',1.4,14.6-13.2*progress,13.2,13.2*progress);
+   rect(ctx,'#39281f',1.3,12.1,13.4,2.6);
+   rect(ctx,color,1.8,12.6,12.4*progress,1.6)
+  }
+  ctx.restore()
+ }
+ function drawOrders(t){
+  if(!s.colony.orders.length)return;
+  const ghosts=new Set(),building=new Map();
+  for(const r of Colony.active)if(r.job?.plan==='wall')building.set(r.job,r.progress);
+  if(Colony.planning)for(const j of s.colony.orders)if(j.plan)ghosts.add(j.y*w.w+j.x);
   for(let j of s.colony.orders){
    let u=px(j.x),v=py(j.y);
    if(u<-16||u>cw||v<-16||v>ch+40)continue;
+   if(j.plan==='wall'){
+    wallPlan(u,v,j.priority,building.get(j));
+    continue
+   }
+   if(!Colony.planning)continue;
    let color=j.priority?'#ff9264':j.plan?'#8bf6ed':'#ffdc83';
    ctx.save();ctx.translate(u,v);
    let box=new Path2D();box.roundRect(.8,.8,14.4,14.4,2);
    if(j.plan){
     brush(ctx,box,'#21495fbb',color,.65);ctx.globalAlpha=.76;
-    if(j.plan==='wall')Landscape.wall(ctx,0,0);else prop(ctx,j.plan,8,16,t,1)
+    prop(ctx,j.plan,8,16,t,1)
    }else{
     brush(ctx,box,color+'32',color,.46);
     if(!ghosts.has(j.y*w.w+j.x)){
@@ -378,6 +404,9 @@ const ColonyUI=(()=>{
    }
    ctx.restore()
   }
+ }
+ function overlay(t){
+  let hint=$('hint');hint.hidden=true;
   if(pin&&pin.planet===w.planet){
    const x=px(pin.x+.5),y=py(pin.y+.5);
    ellipse(ctx,x,y,6.5,6.5,'#afffe51a',0,'#122334',2.1);
@@ -419,7 +448,9 @@ const ColonyUI=(()=>{
   let explored=s.seen[y*w.w+x],o=at(x,y);
   if(plans[tool]&&explored){
    ctx.save();ctx.globalAlpha=.78;
-   if(tool==='wall')Landscape.wall(ctx,px(x),py(y));else prop(ctx,tool,px(x+.5),py(y+1),t,1);ctx.restore()
+   if(tool==='wall')wallPlan(px(x),py(y));
+   else prop(ctx,tool,px(x+.5),py(y+1),t,1);
+   ctx.restore()
   }
   let info=dragging?ww+' × '+hh+' 格':!explored?'尚未探索':o?names[o.kind]+(o.kind==='farm'?' · '+floor(o.age/95*100)+'%':o.fuel!==null?' · 燃料 '+Math.ceil(o.fuel)+' 秒':''):names[thing(x,y)?.kind]||tiles[block(x,y)];
   if(w.landing&&!dragging){
@@ -434,10 +465,14 @@ const ColonyUI=(()=>{
    else if(tool==='unpipe'||!o&&Plumbing.has(w,x,y))info=Plumbing.has(w,x,y)?'输水管 · '+(w.pipes[y*w.w+x]?'流动中':'静止'):'此处没有管道';
    else if(o&&wet(x,y)&&!['door','ladder'].includes(o.kind))info=names[o.kind]+' · 受淹停用'
   }
+  if(!dragging&&explored){
+   const wall=s.colony.orders.find(j=>j.plan==='wall'&&j.x===x&&j.y===y);
+   if(wall)info=Colony.assignedStatus(wall)||'石墙蓝图 · '+(Colony.reason(wall)||'等待居民施工')
+  }
   if(!info||info==='空地')return;
   hint.textContent=info;hint.hidden=false;hint.style.left=clamp(pointer.x,Math.min(180,innerWidth/2),Math.max(innerWidth-180,innerWidth/2))+'px';hint.style.top=Math.max(52,pointer.y-28)+'px'
  }
- return {init,focus,showMode,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,roster,portraits,prop,actors,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
+ return {init,focus,showMode,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,roster,portraits,prop,actors,wallPlan,drawOrders,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
   cleanup(){if(Colony.planning){zoom=oldZoom;Colony.planning=false}},
   watchPump(x,y){pin={x,y,planet:w.planet};command('v-tool-pump')},
   electrical(){return PowerUI.tool(tool)&&Colony.planning&&!!w.landing},

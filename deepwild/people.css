@@ -32,9 +32,7 @@
 .pu-orbit:after{content:"";position:absolute;top:17%;right:2%;width:5px;height:5px;border-radius:100%;background:#ffe59e;box-shadow:0 0 8px #ffc065}
 .pu-orbit canvas{width:100%;height:100%}
 /* Founders and arriving crew */
-.pu-starters,.pu-offers{display:grid;gap:10px}
-.pu-starters{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(130px,30%)),1fr));grid-auto-rows:1fr;margin:10px 0}
-.pu-offers{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pu-offers{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .pu-detail,.pu-offer,.pu-wait{background:var(--pu-surface);border:1px solid var(--pu-edge);border-radius:12px 6px 13px 7px}
 .pu-offer{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;
  align-content:start;align-items:center;justify-items:start;gap:11px 16px;padding:15px 16px;text-align:left;
@@ -148,15 +146,10 @@
  .pu-table thead th:first-child{width:15%}
  .pu-link canvas{display:none}
  .pu-panel .pu-rank{font-size:15px}
- .pu-starter{padding:11px 9px;gap:7px 9px}
- .pu-starter .pu-orbit{width:clamp(44px,14cqw,60px)}
- .pu-starter .pu-bio{gap:2px}
  .pu-starter .pu-picked{font-size:10px;padding:2px 6px;right:2px;top:-6px}
 }
 @container (max-width:355px){
  .pu-panel .pu-tabs button{font-size:12px;gap:3px}
- .pu-starter{padding:10px 7px;gap:6px}
- .pu-starter .pu-bio strong{font-size:17px}
  .pu-tabs b{font-size:11px;padding:2px 4px}
  .pu-needs{font-size:12px;gap:4px}
  .pu-id .pu-orbit{width:55px}
@@ -173,8 +166,70 @@
  .pu-panel,.pu-detail{gap:9px}
  .pu-controls{padding-top:8px}
  .pu-list{max-height:min(58vh,290px)}
- .pu-starter{gap:7px 12px;padding:10px}
- .pu-starter .pu-orbit{width:54px}
  .pu-starter .pu-feature{padding-top:4px}
  .pu-starter .pu-feature small{font-size:12px}
+}
+
+/* Two picks per explorer. Keep the team and launch action in view while
+   scrolling the cards on a narrow or short screen. */
+#window:has(.pu-draft){width:min(1010px,96vw)}
+#content:has(.pu-draft){padding-block:12px 0;scroll-padding-bottom:106px}
+#content:has(.pu-draft) .audio-mix{margin-bottom:16px}
+#content:has(.pu-draft) #netInfo{margin:0 0 7px;padding:4px 12px}
+.pu-draft{container-type:inline-size;--pu-edge:#aac0ae42;--pu-soft:#d1dfdc}
+.pu-intro,.pu-draft-bar,.pu-team-status,.pu-draft-actions{display:flex;align-items:center;gap:12px}
+.pu-intro{flex-wrap:wrap;gap:3px 16px;font-size:13px;color:var(--muted)}
+.pu-intro strong{font-size:16px;color:var(--ivory)}
+.pu-intro b{color:#efc7ff}
+.pu-starters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 10px}
+.pu-starter{gap:9px 12px;padding:14px;grid-template-columns:auto minmax(0,1fr)}
+.pu-starter .pu-orbit{width:clamp(64px,8.5cqw,86px)}
+.pu-starter .pu-feature b{font-size:15px}
+.pu-starter .pu-bio{gap:3px}
+.pu-rare-label{display:inline-flex;width:max-content;align-items:center;font-size:12px;font-weight:700;color:#f4d8ff;background:#552e71;border:1px solid #ce97ec99;border-radius:6px;line-height:1.5;padding:0 6px}
+.pu-offer.pu-rare{background:radial-gradient(ellipse at 20% 10%,#674586,transparent 80%),linear-gradient(145deg,#292e4a,#2f2842);border-color:#cd99f1}
+.pu-rare .pu-orbit{background:radial-gradient(circle at 40% 30%,#e3b3fa,#9268af 56%,#52336f);box-shadow:inset 0 0 0 1px #f8d4ff99,0 0 14px #dc99ff45}
+.pu-rare .pu-feature b{color:#efc7ff}
+.pu-rare[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.pu-starter[aria-pressed=true]:disabled{opacity:1}
+.pu-starter[aria-pressed=true] .pu-picked{background:var(--gold);color:#332315}
+.pu-draft-bar{position:sticky;bottom:0;z-index:2;background:#192d31;border-top:1px solid #88917e77;justify-content:space-between;flex-wrap:wrap;padding:12px 0 8px}
+.pu-team-status{gap:10px 24px;font-size:13px;color:var(--muted);line-height:1.6;flex-wrap:wrap}
+.pu-team-status b,.pu-team-status span{display:block}
+.pu-team-status b{color:#8de7ce}
+.pu-team-status div+div b{color:#f6ce94}
+.pu-draft-actions{margin-left:auto}
+.pu-draft-actions button{min-width:105px}
+.pu-draft-actions .go{min-width:155px}
+@container (max-width:830px){
+ .pu-starter{padding:12px 10px;gap:8px}
+ .pu-starter .pu-bio strong{font-size:19px}
+ .pu-starter .pu-orbit{width:56px}
+ .pu-starter .pu-job,.pu-starter .pu-feature small{font-size:12px}
+ .pu-starter .pu-rare-label{font-size:11px;padding:0 4px}
+ .pu-draft-actions{gap:7px}
+ .pu-draft-actions button,.pu-draft-actions .go{min-width:auto;padding:8px 12px}
+}
+@container (max-width:650px){
+ .pu-starters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .pu-intro{font-size:12px}
+ .pu-draft-bar{display:grid;gap:7px;grid-template-columns:minmax(0,1fr);padding-top:6px}
+ .pu-team-status{font-size:12px;gap:3px 12px;justify-content:space-between}
+ .pu-team-status div{display:flex;align-items:center;gap:6px}
+ .pu-draft-actions{display:grid;grid-template-columns:1fr 1fr 1.2fr;margin:0}
+ .pu-draft-actions button,.pu-draft-actions .go{padding:6px 2px;font-size:13px;min-height:40px;letter-spacing:0}
+ .pu-starter .pu-orbit{width:clamp(42px,14cqw,64px)}
+ .pu-starters{margin-top:9px}
+ .pu-starter .pu-bio{gap:2px}
+ .pu-starter .pu-feature small{margin-top:1px}
+ .pu-starter{padding:8px;gap:5px 7px}
+ .pu-starter .pu-bio strong{font-size:17px}
+ .pu-starter .pu-feature b{font-size:13px}
+ .pu-starter .pu-feature small{line-height:1.38}
+ .pu-starter .pu-feature{padding-top:5px}
+}
+@container (max-width:360px){
+ .pu-team-status div:not(:only-child){display:block}
+ .pu-starter{padding:9px 5px}
+ .pu-starter .pu-job{font-size:11px}
 }

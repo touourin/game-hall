@@ -24,7 +24,7 @@ const Coop=(()=>{
  }
  function accept(data,actions=[]){
   info=data;session.seq=data.ack;
-  const d=data.state,p=d.picks,signature=JSON.stringify([data.online,p]);
+  const d=data.state,p=d.picks,signature=JSON.stringify([data.online,p,d.draft]);
   if(!d.s){
    if(panel!=='net'||lastSignature!==signature)openPanel('net');
    lastSignature=signature;
@@ -97,16 +97,16 @@ const Coop=(()=>{
  function panelBody(){
   if(hall?.duo&&session){
    const d=info.state,other=1-session.seat;
-   return '<div id="networkStatus"></div><div id="netInfo">大厅房间　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'同伴暂离')+'</div>'+
+   return '<div id="networkStatus"></div><div id="netInfo">'+Expedition.worlds[d.s?.w.planet??d.seed%3].name+'　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'同伴暂离')+'</div>'+
     (d.s?'<p>每 15 秒自动保存，也可以点顶部的「保存据点」。退出探险后，原搭档都能在大厅的「双人存档」中继续。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
-    '<p>'+Expedition.worlds[d.seed%3].name+' · '+(d.picks[session.seat]===null?'选择一位居民，两人选好后一起降落。':'已选好，等待同伴选择。')+'</p>'+PeopleUI.starters(d.seed,d.picks,session.seat))+
+    PeopleUI.starters(d.seed,d.picks,session.seat,d.draft,!info.online[other]))+
     button('net-leave','返回大厅房间','option wide')
   }
   if(offline)return '<p>双人模式需要一台电脑运行联机服务。同一网络的两台设备打开该电脑提供的游戏地址。</p><p>在游戏目录运行 <code>node server.cjs</code>，或双击「启动双人.command」。</p><p><a href="http://127.0.0.1:17860/" target="_blank">打开本机联机入口 ↗</a></p>';
   let body='<div id="networkStatus"></div>';
   if(!session){
    let last=saved();
-   return body+'<p>两台设备打开同一局域网游戏地址。房主选择星球，另一人输入房间号加入。每人选择一名居民，共同管理一个据点。</p>'+
+   return body+'<p>两台设备打开同一局域网游戏地址。房主选择星球，另一人输入房间号加入。每人选择两名居民，共同管理一个据点。</p>'+
     button('net-create','创建双人房间','go wide')+row('<input id="joinCode" aria-label="房间号" maxlength="8" placeholder="8 位房间号" autocomplete="off">'+button('net-join','加入房间'))+
     (last?button('net-rejoin','重连上次房间','option wide'):'')+'<p>两人离线超过 30 分钟或服务关闭后，房间将清除。独立于本机单人存档。</p>'
   }
@@ -114,7 +114,7 @@ const Coop=(()=>{
   const addr=hosts.filter(u=>/^http:\/\/[\w.:-]+$/.test(u)).join('　');
   return body+'<div id="netInfo">房间号　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'等待同伴')+'<br>邀请同伴打开 '+addr+'</div>'+
    (d.s?'<p>双方共用时间、居民和工单。各自移动视角。打开菜单时模拟继续，点击画面上方的暂停可让双方一起暂停。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
-   '<p>'+Expedition.worlds[d.seed%3].name+' · '+(d.picks[session.seat]===null?'选一位居民，两人都选好后一起降落。':'已选择，等待同伴选人。')+'</p>'+PeopleUI.starters(d.seed,d.picks,session.seat))+
+    PeopleUI.starters(d.seed,d.picks,session.seat,d.draft))+
    button('net-leave','返回标题，暂时保留座位','option wide')
  }
  function act(op){
@@ -126,6 +126,7 @@ const Coop=(()=>{
  }
  function submit(action){
   if(hall?.duo){
+   if(!info?.state.s&&!info?.online.every(Boolean))return showError('同伴暂离，请等同伴重连后再选人');
    dirtyPanel=true;
    return hall.submit(page==='run'?{...action,planet:w.planet}:action)
   }

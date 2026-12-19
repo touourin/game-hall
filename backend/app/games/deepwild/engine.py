@@ -10,7 +10,16 @@ from typing import Any, Iterable
 from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
 from backend.app.games.base import GameRuleError
 
-from .progress import AUTOSAVE_TICKS, PLANETS, Progress, checkpoint, lookup, unpack
+from .progress import (
+    AUTOSAVE_TICKS,
+    FOUNDER_POOL_SIZE,
+    PLANETS,
+    Progress,
+    checkpoint,
+    lookup,
+    unpack,
+    valid_picks,
+)
 from .saves import DeepwildSaves
 from .simulation import close_worker, simulate
 
@@ -54,8 +63,10 @@ def _valid_command(command: dict[str, Any]) -> bool:
         return False
     if kind in {"eat", "feed", "starter", "continue", "recover"}:
         return not fields
+    if kind in {"shuffle", "random", "launch"}:
+        return command.keys() == {"type"}
     if kind == "pick":
-        return fields == {"look"} and _integer(command["look"], 6)
+        return command.keys() == {"type", "look"} and _integer(command["look"], FOUNDER_POOL_SIZE)
     if kind in {"pass", "recruit"}:
         return fields == {"look"} and _integer(command["look"], 2**31)
     if kind == "speed":
@@ -128,7 +139,9 @@ class DeepwildState:
     hard: bool = False
     tick: int = 0
     packet: str = field(default="", repr=False)
-    picks: list[int | None] = field(default_factory=lambda: [None, None])
+    picks: list[int | None] = field(default_factory=lambda: [None] * 4)
+    # Old pickled rooms have either empty slots or an already-running pair.
+    awaiting_launch: bool = False
     speed: int = 1
     panel: str = ""
     dead: bool = False
@@ -136,6 +149,10 @@ class DeepwildState:
     errors: list[str] = field(default_factory=lambda: ["", ""])
     actions: list[list[Any]] = field(default_factory=list)
     failures: int = 0
+
+    @property
+    def drafting(self) -> bool:
+        return self.awaiting_launch or None in self.picks
 
 
 def _online(room: ArcadeRoom) -> list[bool]:
@@ -151,9 +168,7 @@ def _validate_frame(frame: dict[str, Any]) -> None:
     if not (
         isinstance(frame["packet"], str)
         and frame["packet"]
-        and isinstance(picks, list)
-        and len(picks) == 2
-        and all(n is None or _integer(n, 6) for n in picks)
+        and valid_picks(picks, drafting=frame["summary"] is None)
         and isinstance(errors, list)
         and len(errors) == 2
         and all(isinstance(error, str) for error in errors)
@@ -301,6 +316,9 @@ class DeepwildEngine:
         if action != "command" or not _valid_command(payload):
             raise GameRuleError("探险指令格式不正确")
         state: DeepwildState = room.state
+        if state.drafting and not all(_online(room)):
+            # Never replay unseen selections or spend rerolls on reconnect.
+            raise GameRuleError("同伴暂离，请等同伴重连后再选人")
         if sum(seat == player.seat for seat, _ in state.actions) >= MAX_PENDING_PER_SEAT:
             raise GameRuleError("操作过于频繁，请稍后再试")
         state.actions.append([player.seat, deepcopy(payload)])
@@ -309,7 +327,7 @@ class DeepwildEngine:
         if room.phase != "playing" or not all(_online(room)):
             return False
         state: DeepwildState = room.state
-        if not state.actions and (None in state.picks or not state.speed or state.panel):
+        if not state.actions and (state.drafting or not state.speed or state.panel):
             entry = state.progress
             if entry and entry.error and time.time() >= entry.retry_at:
                 self.checkpoint_room(room)
@@ -340,6 +358,7 @@ class DeepwildEngine:
             return False
         state.packet = frame["packet"]
         state.picks = frame["picks"]
+        state.awaiting_launch = frame["summary"] is None
         state.speed = frame["speed"]
         state.panel = frame["panel"]
         state.dead = frame["dead"]

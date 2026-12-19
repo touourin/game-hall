@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import gzip
+import json
 import shutil
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -13,6 +16,7 @@ from backend.app.arcade.views import build_room_view
 from backend.app.games.base import GameRuleError
 from backend.app.games.deepwild import DeepwildEngine
 from backend.app.games.deepwild import engine as simulation
+from backend.app.games.deepwild.progress import unpack, valid_picks
 from backend.app.games.deepwild.saves import DeepwildSaves
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required")
@@ -37,11 +41,86 @@ async def expedition(tmp_path):
         accounts.dispose()
 
 
-async def land(manager, engine, room):
-    for seat, look in enumerate([4, 2]):
-        manager.act(room, room.players[seat].id, "command", {"type": "pick", "look": look})
+async def land(manager, engine, room, picks=(0, 1, 2, 3)):
+    for slot, look in enumerate(picks):
+        manager.act(room, room.players[slot % 2].id, "command", {"type": "pick", "look": look})
+    for player in room.players:
+        manager.act(room, player.id, "command", {"type": "launch"})
     assert await engine.tick(room)
     return room.state.progress.id
+
+
+def test_pick_validation_keeps_unfinished_drafts_out_of_saves():
+    assert valid_picks([5, 0])
+    assert valid_picks([14, 15, 16, 17])
+    assert valid_picks([None, 0, None, 17], drafting=True)
+    for picks in ([0, 6], [0, 0], [1, 2, 3], [0, 1, 2, None], [0, 1, 2, 18],
+                  [0, 1, 2, 0], [0, 1, 2, True], [0, 1, 2, []]):
+        assert not valid_picks(picks)
+
+
+async def test_full_draft_waits_for_both_confirmations_even_after_worker_restart(expedition):
+    manager, engine, store, room = expedition
+    first, second = room.players
+    manager.act(room, first.id, "command", {"type": "shuffle"})
+    manager.act(room, first.id, "command", {"type": "pick", "look": 0})
+    for player in room.players:
+        manager.act(room, player.id, "command", {"type": "random"})
+    manager.act(room, first.id, "command", {"type": "launch"})
+    assert await engine.tick(room)
+    picks = room.state.picks.copy()
+    assert picks[0] == 0 and len(set(picks)) == 4 and None not in picks
+    assert room.state.errors == ["", ""]
+    assert not await engine.tick(room)
+    assert not store.list_for("b")
+    with pytest.raises(GameRuleError, match="着陆"):
+        manager.act(room, first.id, "save", {})
+    await engine.close()
+    manager.act(room, second.id, "command", {"type": "launch"})
+    assert await engine.tick(room)
+    assert room.state.picks == picks
+    record = store.get(room.state.progress.id, "b")
+    assert record["crew"] == 4
+    crew = unpack(record)["s"]["colony"]["crew"]
+    assert [(a["look"], a["owner"]) for a in crew] == [(n, i % 2) for i, n in enumerate(picks)]
+
+
+async def test_only_an_offered_rare_founder_can_join_and_keeps_their_trait(expedition):
+    manager, engine, store, room = expedition
+    # The first batch on this Rust seed includes Hua Xi (17) but not Obsidian (14).
+    room.state.seed = 4
+    manager.act(room, room.host.id, "command", {"type": "pick", "look": 14})
+    assert await engine.tick(room)
+    assert room.state.errors[0] and room.state.picks == [None] * 4
+    key = await land(manager, engine, room, (17, 1, 2, 3))
+    await engine.close()
+    engine._restore(room, store.get(key, "b"))
+    assert await engine.tick(room)
+    manager.act(room, room.host.id, "save", {})
+    crew = unpack(store.get(key, "a"))["s"]["colony"]["crew"]
+    assert (crew[0]["pioneer"], crew[0]["trait"], crew[0]["owner"]) == (17, "bloom", 0)
+
+
+async def test_loaded_two_founder_world_keeps_the_original_crew(expedition):
+    manager, engine, store, room = expedition
+    key = await land(manager, engine, room)
+    record = store.get(key, "a")
+    world = unpack(record)
+    # Reproduce the original two-founder layout without changing the snapshot format.
+    world["picks"] = world["picks"][:2]
+    world["active"] = world["active"][:2]
+    colony = world["s"]["colony"]
+    colony["crew"] = colony["crew"][:2]
+    record["crew"] = 2
+    record["packet"] = base64.b64encode(gzip.compress(json.dumps(world).encode())).decode()
+    await engine.close()
+    engine._restore(room, record)
+    assert await engine.tick(room)
+    manager.act(room, room.host.id, "save", {})
+    saved = unpack(store.get(key, "b"))
+    assert saved["picks"] == [0, 1]
+    assert len(saved["s"]["colony"]["crew"]) == 2
+    assert saved["s"]["elapsed"] > world["s"]["elapsed"]
 
 
 async def test_periodic_checkpoint_tracks_simulation_and_skips_unchanged_frames(expedition, monkeypatch):
@@ -97,7 +176,7 @@ async def test_restore_after_expiry_is_private_and_preserves_seats_with_new_host
     _, partner, _ = manager.join_room(loaded.code, "deepwild", "甲", "a")
     manager.start(loaded, host.id)
     assert loaded.players == [partner, host] and host.seat == 1 and loaded.host is host
-    assert loaded.state.packet == expected and loaded.state.picks == [4, 2]
+    assert loaded.state.packet == expected and loaded.state.picks == [0, 1, 2, 3]
     assert await engine.tick(loaded)
     with pytest.raises(GameRuleError):
         manager.act(loaded, partner.id, "save", {"packet": first["packet"]})

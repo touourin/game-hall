@@ -20,8 +20,25 @@ from .saves import DeepwildSaves, SaveConflict
 
 logger = logging.getLogger(__name__)
 PLANETS = ("moss", "rust", "frost")
+FOUNDER_POOL_SIZE = 18
 MAX_WORLD_BYTES = 16 * 1024 * 1024
 AUTOSAVE_TICKS = 150  # 15 seconds at 10 Hz, regardless of game speed.
+
+
+def valid_picks(picks: object, *, drafting: bool = False) -> bool:
+    """Seats alternate in the four slots. Keep old, already-landed pairs intact."""
+    if not isinstance(picks, list) or len(picks) not in (2, 4):
+        return False
+    legacy = len(picks) == 2
+    if legacy and drafting:
+        return False
+    limit = 6 if legacy else FOUNDER_POOL_SIZE
+    chosen = [n for n in picks if n is not None]
+    return (
+        (drafting or len(chosen) == len(picks))
+        and all(type(n) is int and 0 <= n < limit for n in chosen)
+        and len(set(chosen)) == len(chosen)
+    )
 
 
 @dataclass
@@ -86,13 +103,12 @@ def unpack(record: dict[str, Any]) -> dict[str, Any]:
             state["version"] == 1
             and type(data["seed"]) is int and data["seed"] == state["seed"]
             and data["hard"] is record["hard"] and data["hard"] is state["hard"]
-            and isinstance(picks, list) and len(picks) == 2 and picks[0] != picks[1]
-            and all(type(n) is int and 0 <= n < 6 for n in picks)
+            and valid_picks(picks)
             and type(data["speed"]) is int and data["speed"] in (0, 1, 2)
             and data["panel"] in ("", "death", "victory")
             and not (state.get("dead") and data["hard"])
             and state["w"]["planet"] == PLANETS.index(record["planet"])
-            and len(state["colony"]["crew"]) == record["crew"]
+            and len(state["colony"]["crew"]) == record["crew"] >= len(picks)
         ):
             raise ValueError
         return data

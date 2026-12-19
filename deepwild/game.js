@@ -10,7 +10,7 @@ const plans={
  camp:[{wood:6,stone:4},'照明、休养和重生。落成后成为新的归还点，地表地下均可建。'],
  ladder:[{wood:1},'每份木材做 4 节。井里按 W 上爬，按 S 下行。'],
  torch:[{wood:1,coal:1},'照亮暗处，拓宽视野。适合沿矿道布置。'],
- wall:[{stone:1},'阻断水流和空气，也能搭桥、垫脚。用镐回收。'],
+ wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用镐回收。'],
  fire:[{wood:3,stone:3},'照亮营地，在火旁吃口粮，恢复更多体力和生命。'],
  farm:[{wood:3,seed:1},'空气充足、光照良好的干地上，约 95 秒产出 3 份口粮。采完再长。'],
  door:[{wood:2},'占两格高。居民可自由穿过，隔出独立房间。门不挡水、气。'],
@@ -51,7 +51,7 @@ let s=null,w=null,page='title',panel='',chosen='pick',keys={},pointer={x:0,y:0,d
  motes=[],numbers=[],toast='',toastTime=0,alertTimer=0,uiClock=0,saveClock=0,killCause='';
 let waterPractice=false,gasPractice=false,powerPractice=false;
 let muted=false,zoom=1,latestSave='',saveProblem=false;
-function newGame(seed,hard,founders=[0],planet=null){
+function newGame(seed,hard,founders=[0,1],planet=null){
  w=Expedition.valid(planet)?Expedition.make(seed,planet):Geology.generate(seed);
  s={version:1,seed,w,hard,founders,elapsed:0,p:{x:w.spawn+.5,y:w.surface[w.spawn],dx:0,dy:0,f:1,hp:100,food:90,air:100,ground:true,ifr:0,anim:0,cool:0,climb:false},
  inv:{wood:4,stone:2,food:3,seed:1,coal:1,copper:0,gem:0,gold:0,flag:0},stock:4,gear:{},skills:{},level:1,xp:0,points:0,
@@ -177,6 +177,8 @@ function placeReason(k,x,y,worker=false){
  return ''
 }
 function place(k,x,y,worker=false){
+ // Only the resident completing a build order may turn a blueprint into terrain.
+ if(k==='wall'&&!worker)return false;
  let reason=placeReason(k,x,y,worker);if(reason){if(!worker)tell(reason);return false}
  if(Power.cable(k)){
   const stock=k+'Stock';
@@ -364,6 +366,13 @@ function hit(x,y,auto=false,secondary=false){
  }
  if(!auto&&!keys.KeyX){
   if(chosen==='sword')return strike();
+  if(chosen==='wall'){
+   p.cool=.18;
+   pointer.down=false;
+   const cell={x,y};
+   const error=Decisions.apply({type:'assign',key:chosen,from:cell,to:cell});
+   return tell(error||'已下达筑墙工单 · 按 O 查看施工进度')
+  }
   if(plans[chosen]){p.cool=.18;place(chosen,x,y);return}
  }
  if(!canReach(x,y)){p.cool=.15;return tell(gap({x,y})>4.5?'走近目标再动手':'先挖开挡路的岩层',1.2)}

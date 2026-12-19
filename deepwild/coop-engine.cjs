@@ -4,13 +4,12 @@ const sources=['gas','ducts','plumbing','power','world','paths','rooms','game','
 const code=sources.map(k=>fs.readFileSync(__dirname+'/'+k+'.js','utf8')).join('\n;\n');
 const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x27||k===\x27victory\x27)panel=k}function closePanel(){panel=\x27\x27}'+'\n;('+engine.toString()+')(roomSeed,hardMode)');
 function engine(seed,hard){
- let picks=[null,null],speed=1,remainder=0,notification='',until=0;
+ let picks=[null,null,null,null],draft=Residents.draft(seed),speed=1,remainder=0,notification='',until=0;
  function act(seat,a){
   if(!s){
-   if(a.type!=='pick'||!Number.isInteger(a.look)||a.look<0||a.look>=6)return '请先选择开拓者';
-   if(picks[1-seat]===a.look)return '同伴已经选走这位居民';
-   picks[seat]=a.look;
-   if(picks.every(n=>n!==null)){
+   const error=Residents.choose(seed,draft,picks,seat,a);
+   if(error)return error;
+   if(draft.ready.every(Boolean)){
     newGame(seed,hard,picks,seed%3);
     Colony.enable();Colony.planning=s.colony.planning=true;reveal()
    }
@@ -41,7 +40,11 @@ function engine(seed,hard){
  function restore(d){
   if(d.seed!==seed||d.hard!==hard)throw new Error('Checkpoint does not match expedition');
   picks=d.picks;
-  if(!d.s)return;
+  if(!d.s){
+   if(picks.length===2)picks=[...picks,null,null];
+   draft=d.draft||Residents.draft(seed,picks);
+   return
+  }
   // begin() is the solo entry path. It resets ongoing strikes and rebuilds
   // power networks. A co-op checkpoint already has exact device/worker state.
   s=d.s;w=s.w;speed=d.speed;page='run';
@@ -55,7 +58,7 @@ function engine(seed,hard){
   return s?{day:day(),planet:w.planet,crew:s.colony.crew.length}:null
  }
  function snapshot(full=false){
-  if(!s)return {seed,hard,picks};
+  if(!s)return {seed,hard,picks,draft};
   const active=Colony.active.map(r=>({...r,path:full?r.path:r.path.slice(0,1),order:s.colony.orders.indexOf(r.job)}));
   return {seed,hard,picks,s,speed,active,panel,killCause,numbers,remainder,visible:Array.from(visible),
    ...(full?{scheduler:Colony.scheduler(),notices:{notification,until,toast,toastTime}}:{}),

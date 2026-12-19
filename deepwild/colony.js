@@ -12,14 +12,17 @@ const Colony=(()=>{
   if(!s.colony){
    const founders=s.founders||[0];
    const start=(look,id)=>{
-    const dx=id?2:-2,profile=Residents.offer(s.seed,look);
-    const settler=(id,x,y)=>Residents.settle(profile,id,x,y,id);
-    if(w.landing)return settler(id,id?116:109,39);
+    const profile=Residents.pioneer(look);
+    // In co-op the landing manifest alternates between the two players.
+    const owner=founders.length===4?id%2:0;
+    const settler=(x,y)=>Residents.settle(profile,id,x,y,owner);
+    if(w.landing)return settler([109,116,107,118][id],39);
+    const dx=id?2:-2;
     for(let j=0;j<24;j++){
      let x=w.spawn+dx+(j%2?-1:1)*Math.ceil(j/2),y=w.surface[x]-1;
-     if(CrewPaths.standable(w,s.buildings,x,y))return settler(id,x,y)
+     if(CrewPaths.standable(w,s.buildings,x,y))return settler(x,y)
     }
-    return settler(id,floor(s.p.x),floor(s.p.y-.01))
+    return settler(floor(s.p.x),floor(s.p.y-.01))
    };
    s.colony={crew:founders.map(start),orders:[],auto:!!w.landing,power:0,meals:0,started:!!w.landing,planning:!!w.landing}
   }
@@ -195,7 +198,11 @@ const Colony=(()=>{
    if(!s.seen[y*w.w+x])continue;
    n+=order(k,x,y)
   }
-  if(n){for(let state of active)if(!state.job)state.wait=0;sound('ui');save()}
+  if(n){
+   enable();
+   for(const state of active)if(!state.job)state.wait=0;
+   sound('ui');save()
+  }
   return n
  }
  function starter(){
@@ -209,7 +216,9 @@ const Colony=(()=>{
    for(let y=40;y<=44;y++)order('ladder',shaft,y);
    order('door',shaft+1,44);
    for(let x=shaft+2;x<=shaft+8;x++)for(let y=42;y<=44;y++)order('dig',x,y);
-   order('bed',shaft+3,44);order('torch',shaft+5,44);order('bed',shaft+7,44);
+   const beds=[3,7,2,8].slice(0,Math.max(2,c.crew.length));
+   for(const offset of beds)order('bed',shaft+offset,44);
+   order('torch',shaft+5,44);
    c.demo=true;save();return true
   }
   // Mirror the layout with the copper vein. Leave solid ground under the leader.
@@ -228,7 +237,7 @@ const Colony=(()=>{
  function reward(a,n){
   a.completed++;
   if(a.level>=10)return;
-  a.xp+=a.trait==='curious'?Math.round(n*1.3):n;
+  a.xp+=Residents.experience(a,n);
   if(a.xp>=required(a)){
    a.xp-=required(a);a.level++;a.points++;
    float(a.x+.5,a.y-1,nameOf(a)+' 升至 '+a.level+' 级');sound('level')
@@ -237,7 +246,10 @@ const Colony=(()=>{
  function role(j){return Residents.role(j.kind)}
  function effort(j){
   if(j.kind==='dig')return (.88+.48*toughness[block(j.x,j.y)])*(s.gear.axe?.65:1);
-  if(j.kind==='build')return ['pipe','duct','wire','heavywire'].includes(j.plan)?.65:['ladder','wall','torch'].includes(j.plan)?1.25:3.6;
+  if(j.kind==='build'){
+   if(['pipe','duct','wire','heavywire'].includes(j.plan))return .65;
+   return ['ladder','wall','torch'].includes(j.plan)?1.25:3.6
+  }
   if(j.kind==='gather')return thing(j.x,j.y)?.kind==='tree'?3:1.75;
   return {remove:1.6,tend:1.5,eat:1.5,study:15,cook:4,power:6}[j.kind]||1
  }
@@ -335,7 +347,7 @@ const Colony=(()=>{
     return;
    case 'tend':
     if(o?.kind!=='farm'||o.age<95)return;
-    o.age=0;s.harvest++;gain({food:3+(a.gather>=3?1:0),seed:1},x,y);Expedition.record(0);break;
+    o.age=0;s.harvest++;gain({food:Residents.harvest(a),seed:1},x,y);Expedition.record(0);break;
    case 'cook':
     if(o?.kind!=='kitchen'||!s.inv.coal||s.inv.food<2)return;
     s.inv.food-=2;s.inv.coal--;c.meals+=3;float(x,y,'热餐 +3');Expedition.record(2);break;
@@ -481,12 +493,18 @@ const Colony=(()=>{
   }
  }
  function cantWork(o){return s.colony.crew.every(a=>a.priorities[Residents.task(o.kind)]===0)}
+ function assignedStatus(order){
+  const id=active.findIndex(r=>r.job===order);
+  if(id<0)return '';
+  const worker=s.colony.crew[id];
+  return nameOf(worker)+' · '+status(worker)
+ }
  function diagnostics(){
   let fields=s.colony.crew.map(a=>CrewPaths.field(w,s.buildings,a.x,a.y,{safe:true})),raw;
   const possible=(set,o)=>set.some((f,i)=>s.colony.crew[i].priorities[Residents.task(o.kind)]&&isFinite(CrewPaths.distance(f,o.x,o.y,range(o),opts(o))));
   return o=>{
-   let id=active.findIndex(r=>r.job===o);
-   if(id>=0)return nameOf(s.colony.crew[id])+'执行中';
+   const assigned=assignedStatus(o);
+   if(assigned)return assigned;
    if(cantWork(o))return '全员禁做 · 按 R 调整优先级';
    let why=reason(o);if(why)return why;
    if(possible(fields,o))return '等待空闲居民';
@@ -496,7 +514,10 @@ const Colony=(()=>{
  }
  function status(a){
   let r=active[a.id];
-  return r.alarm||(!r.job?s.colony.started?'待命':'待派工':r.path.length?'前往'+action[r.job.kind]:jobName(r.job))
+  if(r.alarm)return r.alarm;
+  if(!r.job)return s.colony.started?'待命':'待派工';
+  if(r.job.plan==='wall')return r.path.length?'前往筑墙':'筑墙 '+floor(r.progress*100)+'%';
+  return r.path.length?'前往'+action[r.job.kind]:jobName(r.job)
  }
  function receive(data){
   planning=true;obstacle=data.obstacle||'';active=data.active;
@@ -511,6 +532,6 @@ const Colony=(()=>{
   receive({...data,first:true});
   if(data.scheduler)({turn,scanTimer,leaderTimer,obstacleTimer,ores}=data.scheduler)
  }
- return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,diagnostics,validate,occupied,drawPower,capacity,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
+ return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
   get active(){return active},get planning(){return planning},set planning(on){planning=on}}
 })();

@@ -204,7 +204,7 @@ function openPanel(k){
    break;
   case 'planets':title='选择降落星球';pic='map';body=Orbit.chart(false);break;
   case 'chart':title='航行星图';pic='map';body=Orbit.chart(true);break;
-  case 'founder':title=Expedition.worlds[Orbit.selected].name+' · 选择居民';pic='camp';body='<p>点击一位居民开始探险。你可以在着陆后调整分工。</p>'+PeopleUI.starters(storedSeed);break;
+  case 'founder':title=Expedition.worlds[Orbit.selected].name+' · 选择居民';pic='camp';body=Orbit.crew();break;
   case 'net':title='双人共建';pic='camp';body=Coop.panelBody();break;
   case 'confirm':title='替换本机世界？';body='<p>当前世界的本机进度会被替换。你可以先返回导出原存档。</p>'+row(button('world','返回')+button('replace','确认替换','go'));break;
   case 'map':title='探索地图';pic='map';body=atlas();break;
@@ -306,7 +306,8 @@ function act(op){
  if(op==='music')return setMusic(musicLevel?0:lastLevel);
  if(op!=='sound')sound('ui');
  if(op.startsWith('net-'))return Coop.act(op);
- if(op.startsWith('pick-'))return Orbit.pick(+op.slice(5));
+ if(op.startsWith('pick-'))return Orbit.recruit({type:'pick',look:+op.slice(5)});
+ if(op.startsWith('draft-'))return Orbit.recruit({type:op.slice(6)});
  if(op.startsWith('orbit-'))return Orbit.select(+op.slice(6));
  if(op.startsWith('p-'))return PeopleUI.act(op);
  if(op==='chart'&&w?.landing)return openPanel('chart');
