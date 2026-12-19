@@ -68,17 +68,17 @@ test('second slot unlocks at five and rejects invalid, duplicate or excess skill
 function profiles(){
  const s={colony:{crew:[]},buildings:[]},items=[];
  const context={s,floor:Math.floor,nightAt:()=>1,block:()=>4,float(){},
-  loot:{4:'copper',8:'gold'},gain:give=>items.push(copy(give))};
+  loot:{3:'coal',4:'copper',8:'gold'},gain:give=>items.push(copy(give))};
  const R=vm.runInNewContext(readFileSync(__dirname+'/../residents.js','utf8')+'\nResidents',context);
- const crew=Array.from({length:18},(_,id)=>R.settle(R.pioneer(id),id,id,0,0));
+ const crew=Array.from({length:21},(_,id)=>R.settle(R.pioneer(id),id,id,0,0));
  s.colony.crew=crew;
  return {s,R,crew,items,context}
 }
 
-test('all 18 signatures are distinct and scoped to the correct tasks, materials and radius',()=>{
+test('all signatures are distinct and scoped to the correct tasks, materials and radius',()=>{
  const {s,R,crew,items,context}=profiles();
  const signature=id=>R.signature(crew[id]);
- assert.equal(new Set(crew.map(a=>R.signature(a).name)).size,18);
+ assert.equal(new Set(crew.map(a=>R.signature(a).name)).size,21);
  assert.equal(R.workRate(crew[0],{kind:'dig'}),1.25);
  context.block=()=>2;
  assert.equal(R.workRate(crew[0],{kind:'dig'}),1);
@@ -114,6 +114,27 @@ test('all 18 signatures are distinct and scoped to the correct tasks, materials 
  signature(17).tend(crew[17],{x:0,y:0});
  assert.deepEqual(s.buildings.map(f=>f.age),[10,22,10,95,10]);
  for(let i=18;i<100;i++)assert.ok(R.signature(R.offer(2,i)).name);
+});
+
+test('legendary residents refine coal and copper, improve construction or feed companions',()=>{
+ const {R,crew,items}=profiles(),[miner,builder,cook]=crew.slice(18);
+ assert.equal(R.workRate(miner,{kind:'dig'}),1.5);
+ assert.equal(R.workRate(miner,{kind:'build'}),1);
+ assert.equal(R.exertion(miner,'dig'),.85);
+ for(const ore of [2,3,4,5,8])R.signature(miner).dig(miner,{x:2,y:3},ore);
+ assert.deepEqual(items,[{coal:1},{copper:1}]);
+ for(const kind of ['build','remove','dig']){
+  assert.equal(R.workRate(builder,{kind}),kind==='dig'?1:1.5);
+  assert.equal(R.walking(builder,kind),kind==='dig'?1:1.5);
+  assert.equal(R.exertion(builder,kind),kind==='dig'?1:.75);
+ }
+ assert.equal(R.workRate(cook,{kind:'tend'}),1.4);
+ assert.equal(R.workRate(cook,{kind:'cook'}),1.4);
+ assert.equal(R.workRate(cook,{kind:'power'}),1);
+ assert.equal(R.signature(cook).meals,2);
+ builder.energy=98;
+ R.signature(cook).cook(cook);
+ assert.deepEqual(crew.slice(16).map(a=>a.energy),[94,99,99,100,94]);
 });
 
 test('advanced effects combine with individual skills and turn off on removal',()=>{

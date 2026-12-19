@@ -117,8 +117,26 @@ const day=()=>1+floor(s.elapsed/DAY),phase=()=>s.elapsed%DAY/DAY,nightAt=()=>cla
  near=(k,r=4)=>s.buildings.some(o=>o.kind===k&&gap(o)<=r&&o.active),
  hasCamp=(deep=false)=>s.buildings.some(o=>o.kind==='camp'&&(dep(o.y+1)>=12)===deep),
  shortage=cost=>Object.keys(cost).filter(k=>s.inv[k]<cost[k]),spend=cost=>{for(let k in cost)s.inv[k]-=cost[k]},
- canAfford=k=>Power.cable(k)&&w[k+'Stock']>0||k==='ladder'&&s.stock>0||k==='pipe'&&w.pipeStock>0||
-  k==='duct'&&w.ductStock>0||k==='heatpipe'&&w.heatStock>0||!shortage(plans[k][0]).length;
+ canAfford=k=>spareParts(k)>0||!shortage(plans[k][0]).length;
+// The scheduler forecasts from the same bundle sizes and stock counters
+// that construction consumes. Whole buildings have no leftover parts.
+const bundles={
+ ladder:{key:'stock',size:4},
+ wire:{key:'wireStock',size:Power.bundle.wire},
+ heavywire:{key:'heavywireStock',size:Power.bundle.heavywire},
+ pipe:{key:'pipeStock',size:Plumbing.bundle},
+ duct:{key:'ductStock',size:Ducts.bundle},
+ heatpipe:{key:'heatStock',size:Heat.bundle}
+};
+function spareParts(k){
+ const bundle=bundles[k];
+ return bundle?(k==='ladder'?s:w)[bundle.key]||0:0
+}
+function useMaterials(k){
+ const bundle=bundles[k],left=spareParts(k);
+ if(!left)spend(plans[k][0]);
+ if(bundle)(k==='ladder'?s:w)[bundle.key]=(left||bundle.size)-1
+}
 function tell(msg,sec=2.3){if(msg===toast&&toastTime>0)return;toast=msg;toastTime=sec}
 function float(x,y,msg,col='#ffea95'){numbers.push({x,y,msg,col,a:1.12})}
 function drops(x,y,col,n=7){
@@ -207,34 +225,26 @@ function place(k,x,y,worker=false){
  // Only the resident completing a build order may turn a blueprint into terrain.
  if(wallPlanKind(k)&&!worker)return false;
  let reason=placeReason(k,x,y,worker);if(reason){if(!worker)tell(reason);return false}
+ if(wallPlanKind(k)&&w.landing&&w.water[y*w.w+x]&&!Geology.displace(w,x,y,true))return false;
+ useMaterials(k);
  if(Power.cable(k)){
-  const stock=k+'Stock';
-  if(!w[stock]){spend(plans[k][0]);w[stock]=Power.bundle[k]}
   if(Power.has(w,x,y))w.wireStock=(w.wireStock||0)+1;
-  w[stock]--;w.wires[y*w.w+x]=Power.rating(k);
+  w.wires[y*w.w+x]=Power.rating(k);
   const b=at(x,y);
   if(b&&Power.demand(b))b.electric=true;
   sound('build');return true
  }
  if(k==='heatpipe'){
-  if(!w.heatStock){spend(plans[k][0]);w.heatStock=Heat.bundle}
-  w.heatStock--; (w.heatPipes??={})[y*w.w+x]=1;
+  (w.heatPipes??={})[y*w.w+x]=1;
   Heat.invalidate(w);
   sound('build');return true
  }
- if(k==='duct'){
-  if(!w.ductStock){spend(plans.duct[0]);w.ductStock=Ducts.bundle}
-  w.ductStock--; (w.ducts??={})[y*w.w+x]=0;
+ if(k==='duct'||k==='pipe'){
+  const network=k==='duct'?(w.ducts??={}):(w.pipes??={});
+  network[y*w.w+x]=0;
   sound('build');return true
  }
- if(k==='pipe'){
-  if(!w.pipeStock){spend(plans.pipe[0]);w.pipeStock=Plumbing.bundle}
-  w.pipeStock--; (w.pipes??={})[y*w.w+x]=0;
-  sound('build');return true
- }
- if(wallPlanKind(k)&&w.landing&&w.water[y*w.w+x]&&!Geology.displace(w,x,y,true))return false;
  let remnant=thing(x,y);if(remnant)w.props.splice(w.props.indexOf(remnant),1);
- if(k==='ladder'){if(!s.stock){spend(plans[k][0]);s.stock=4}s.stock--}else spend(plans[k][0]);
  if(wallPlanKind(k)){
   const i=y*w.w+x;
   w.tiles[i]=9;w.water[i]=0;

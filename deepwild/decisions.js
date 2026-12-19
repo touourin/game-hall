@@ -10,7 +10,7 @@ const Decisions=(()=>{
   if(!s.inv.coal)return '还需 1 份煤炭';
   s.inv.coal--;o.fuel+=120;return ''
  }
- function apply(a){
+ function apply(a,seat){
   const c=s.colony,k=a.key;
   const who=Number.isInteger(a.id)?c.crew[a.id]:null;
   switch(a.type){
@@ -35,7 +35,7 @@ const Decisions=(()=>{
     let i=c.candidates.findIndex(p=>p.look===a.look);
     if(i<0)return '这批旅人已经离开';
     if(a.type==='pass'){Colony.pass();return ''}
-    return Colony.recruit(i)?'':Colony.recruitCost()
+    return Colony.recruit(i,seat)?'':Colony.recruitCost()
    }
    case 'power':{
     const {x,y}=a;
@@ -83,17 +83,17 @@ const Decisions=(()=>{
     Power.init(w,s.buildings);
     return ''
    }
-   case 'starter':return Colony.starter()?'':'出生地已有设施，请手动规划';
+   case 'starter':return Colony.starter(seat)?'':'出生地已有设施，请手动规划';
    case 'assign':{
     const point=o=>o&&Number.isInteger(o.x)&&Number.isInteger(o.y)&&o.x>=0&&o.x<w.w&&o.y>=0&&o.y<w.h;
     if(!point(a.from)||!point(a.to)||typeof k!=='string')break;
     if(!Object.hasOwn(plans,k)&&!removesConduit(k)&&!['dig','gather','priority','erase','remove'].includes(k))break;
-    return Colony.assign(k,a.from,a.to)?'':'没有可标记的目标，检查迷雾或已有工单'
+    return Colony.assign(k,a.from,a.to,seat)?'':'没有可标记的目标，检查迷雾或已有工单'
    }
    case 'drop':case 'boost':{
     let j=c.orders.find(j=>j.x===a.x&&j.y===a.y&&j.kind===k&&j.plan===a.plan);
     if(!j)return '工单已变更';
-    if(a.type==='drop')Colony.assign('erase',j,j);
+    if(a.type==='drop')Colony.assign('erase',j,j,seat);
     else j.priority=a.value?1:0;
     return ''
    }

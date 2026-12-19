@@ -52,15 +52,16 @@ test('insulated walls require workers, preserve progress, and return their own m
  assert.equal(s.w.tiles[at(107,37)],0);
  assert.equal(s.w.insulation?.[at(107,37)],undefined);
  assert.deepEqual(copy(s.inv),stock);
- send(game,1,priority(0,'build',5));
- const frame=until(game,f=>f.active[0].progress>.15);
- assert.equal(frame.active[0].job.plan,'insulated');
+ assert(s.colony.orders.every(j=>j.owner===1));
+ send(game,1,priority(1,'build',5));
+ const frame=until(game,f=>f.active[1].progress>.15);
+ assert.equal(frame.active[1].job.plan,'insulated');
  assert.deepEqual(copy(s.inv),stock);
  const continued=resume(game);
- assert.equal(continued.snapshot().active[0].progress,frame.active[0].progress);
+ assert.equal(continued.snapshot().active[1].progress,frame.active[1].progress);
  const done=finish(continued);
  assert.equal(done.inv.stone,stock.stone-4);assert.equal(done.inv.coal,stock.coal-2);
- assert.equal(done.colony.crew[0].completed,2);
+ assert.equal(done.colony.crew[1].completed,2);
  for(const i of [at(107,37),at(108,37)]){
   assert.equal(done.w.tiles[i],9);
   assert.equal(done.w.insulation[i],1)
@@ -161,7 +162,10 @@ test('breaking ice with an ordinary pick restores liquid and awards no ore',()=>
  const stock=copy(s.inv);
  s.w.tiles[i]=11;(s.w.ice??={})[i]=7;s.w.temp[i]=-100;s.w.gas[i]=0;
  send(game,1,assign('dig',115,38));
- game.advance(.05);
+ game.advance(.4);
+ assert.equal(s.w.tiles[i],11,'the captain cannot take a disabled team order');
+ send(game,1,priority(1,'dig',5));
+ until(game,()=>s.w.tiles[i]===0);
  assert.equal(s.w.tiles[i],0);
  assert.equal(s.w.ice[i],undefined);assert.equal(s.w.water[i],7);
  assert.deepEqual(copy(s.inv),stock)

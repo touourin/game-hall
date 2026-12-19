@@ -3,7 +3,7 @@ const Orbit=(()=>{
  function start(pair){
   dual=pair;chosenPlanet=0;
   if(!storedSeed)storedSeed=randomSeed();
-  draft=Residents.draft(storedSeed);picks=[null,null,null,null];
+  draft=Residents.draft(storedSeed,[],!dual);picks=[null,null,null,null];
   openPanel('planets')
  }
  function chart(travel){

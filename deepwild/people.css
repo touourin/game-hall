@@ -19,7 +19,7 @@
 .pu-tabs button{color:var(--muted)}
 .pu-tabs button[aria-pressed=true]{color:var(--ivory);background:#35514e;border-color:#d4b77b8c}
 .pu-tabs b{font-size:13px;background:#0a1e2578;padding:2px 7px;border-radius:12px}
-.pu-controls{grid-template-columns:repeat(4,1fr);padding-top:12px;border-top:1px solid var(--pu-edge)}
+.pu-controls{grid-auto-flow:column;grid-auto-columns:1fr;padding-top:12px;border-top:1px solid var(--pu-edge)}
 .pu-controls button,.pu-pass button,.pu-add{border:1px solid var(--pu-edge);background:var(--pu-deep)}
 .pu-toggle{color:var(--muted)}
 .pu-toggle b{font-size:12px;border-radius:6px;background:#8196a426;padding:3px 8px}
@@ -163,7 +163,8 @@
  .pu-stock{display:flex;justify-content:space-around;padding:0;font-size:12px;border:0}
  .pu-person{gap:4px}
  .pu-person canvas{width:37px;height:37px}
- .pu-controls{grid-template-columns:1fr 1fr}
+ .pu-controls{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+ .pu-orders:nth-child(3){grid-column:1/-1}
  .pu-offers{grid-template-columns:minmax(0,1fr)}
  .pu-offers .pu-offer{grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:8px 12px}
  .pu-offers .pu-orbit{width:54px}
@@ -220,7 +221,8 @@
 .pu-intro,.pu-draft-bar,.pu-team-status,.pu-draft-actions{display:flex;align-items:center;gap:12px}
 .pu-intro{flex-wrap:wrap;gap:3px 16px;font-size:13px;color:var(--muted)}
 .pu-intro strong{font-size:16px;color:var(--ivory)}
-.pu-intro b{color:#efc7ff}
+.pu-intro b{color:var(--gold)}
+.pu-intro b.pu-purple,.pu-note b.pu-purple{color:#efc7ff}
 .pu-starters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 10px}
 .pu-starter{gap:7px 12px;padding:12px;grid-template-columns:auto minmax(0,1fr)}
 .pu-starter .pu-orbit{width:clamp(58px,7.4cqw,76px)}
@@ -228,11 +230,15 @@
 .pu-starter .pu-feature small{display:inline;line-height:1.45}
 .pu-starter .pu-feature b{margin-right:7px;font-size:15px}
 .pu-starter .pu-bio{gap:3px}
-.pu-rare-label{display:inline-flex;width:max-content;align-items:center;font-size:12px;font-weight:700;color:#f4d8ff;background:#552e71;border:1px solid #ce97ec99;border-radius:6px;line-height:1.5;padding:0 6px}
+.pu-rare-label,.pu-legendary-label{display:inline-flex;width:max-content;align-items:center;font-size:12px;font-weight:700;color:#f4d8ff;background:#552e71;border:1px solid #ce97ec99;border-radius:6px;line-height:1.5;padding:0 6px}
+.pu-legendary-label{color:#3b230d;background:linear-gradient(130deg,#fff2a9,#ffb548);border-color:#ffe39c}
 .pu-offer.pu-rare{background:radial-gradient(ellipse at 20% 10%,#674586,transparent 80%),linear-gradient(145deg,#292e4a,#2f2842);border-color:#cd99f1}
 .pu-rare .pu-orbit{background:radial-gradient(circle at 40% 30%,#e3b3fa,#9268af 56%,#52336f);box-shadow:inset 0 0 0 1px #f8d4ff99,0 0 14px #dc99ff45}
 .pu-rare .pu-feature b{color:#efc7ff}
-.pu-rare[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.pu-offer.pu-legendary{background:radial-gradient(ellipse at 20% 10%,#905829,transparent 80%),linear-gradient(145deg,#533428,#382933);border-color:#edab5b}
+.pu-legendary .pu-orbit{background:radial-gradient(circle at 40% 30%,#fff4bf,#f2aa43 56%,#9c5228);box-shadow:inset 0 0 0 1px #fff1be99,0 0 14px #ffcb694d}
+.pu-legendary .pu-feature b{color:#ffde8f}
+:is(.pu-rare,.pu-legendary)[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .pu-starter[aria-pressed=true]:disabled{opacity:1}
 .pu-starter[aria-pressed=true] .pu-picked{background:var(--gold);color:#332315}
 .pu-draft-bar{position:sticky;bottom:0;z-index:2;background:#192d31;border-top:1px solid #88917e77;justify-content:space-between;flex-wrap:wrap;padding:12px 0 8px}
@@ -248,7 +254,7 @@
  .pu-starter .pu-bio strong{font-size:19px}
  .pu-starter .pu-orbit{width:56px}
  .pu-starter .pu-job,.pu-starter .pu-feature small,.pu-starter .pu-signature{font-size:12px}
- .pu-starter .pu-rare-label{font-size:11px;padding:0 4px}
+ .pu-starter :is(.pu-rare-label,.pu-legendary-label){font-size:11px;padding:0 4px}
  .pu-draft-actions{gap:7px}
  .pu-draft-actions button,.pu-draft-actions .go{min-width:auto;padding:8px 12px}
 }

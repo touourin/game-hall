@@ -91,6 +91,18 @@
  assert.equal(colony().crew[1].level,3);
  roundTrip();
 
+ // New solo founders and the arriving legend keep their identity on reload.
+ newGame(5,false,[18,20],0);
+ assert(colony().crew.every(Residents.legendary));
+ assert.equal(colony().candidates.find(Residents.legendary)?.pioneer,19);
+ roundTrip();
+ // A previous solo version used 18..20 as procedural applicant IDs.
+ start(true);
+ colony().nextLook=18;
+ Residents.batch(colony(),s.seed);
+ roundTrip();
+ assert(!colony().candidates.some(Residents.legendary));
+
  // A solo miner must prefer the higher-ranked job even to a closer pickup.
  // Disabling a discipline releases its claim without deleting the work order.
  start(true);

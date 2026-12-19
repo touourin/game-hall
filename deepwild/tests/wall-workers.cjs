@@ -66,7 +66,7 @@ test('paused co-op drag adds blueprints only and honors disabled building priori
 test('restoring mid-construction keeps the assigned worker and progress and charges exactly once',()=>{
  const world=land(),{s}=world.snapshot(),stock=s.inv.stone;
  for(const a of s.colony.crew)send(world,0,priority(a.id,a.id===1?5:0));
- send(world,0,mark('wall'));
+ send(world,1,mark('wall'));
  const walking=until(world,f=>building(f.active[1])&&f.active[1].path.length);
  assert.equal(walking.active[1].progress,0);
  assert.equal(s.inv.stone,stock);

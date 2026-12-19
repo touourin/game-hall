@@ -17,7 +17,11 @@ window.PeopleUI=(()=>{
  const btn=(op,title,cls='',attrs='')=>`<button type="button" class="${cls}" data-op="p-${op}" ${attrs}>${title}</button>`;
  const pressed=on=>`aria-pressed="${on}"`;
  const specialty=a=>`<span class="pu-job">${Residents.jobs[a.specialty]} +25%</span>`;
- const badge=a=>Residents.rare(a)?'<span class="pu-rare-label">✦ 稀有</span>':'';
+ const badge=a=>Residents.legendary(a)?'<span class="pu-legendary-label">★ 传说</span>':
+  Residents.rare(a)?'<span class="pu-rare-label">✦ 稀有</span>':'';
+ const odds=duo=>`稀有 <b class="pu-purple">${duo?Residents.rareRate:Residents.soloRareRate}%</b>`+
+  (duo?'':`、传说 <b>${Residents.legendaryRate}%</b>`);
+ const ownership=()=>Coop.live?'<b>谁招募的居民，只接谁下的工单。</b>':'';
  const learned=a=>a.talents??[];
  function signature(a,detail=false){
   const {name,desc}=Residents.signature(a);
@@ -28,12 +32,12 @@ window.PeopleUI=(()=>{
   const body=`${portrait(a)}<span class="pu-bio"><strong>${name}</strong>${specialty(a)}${badge(a)}</span>
    <span class="pu-feature"><b>${trait}</b>${starter?'':`<span>${line}</span>`}<small>${effect}</small></span>
    ${signature(a)}`;
-  const cls='pu-offer'+(Residents.rare(a)?' pu-rare':'');
+  const cls='pu-offer'+(Residents.legendary(a)?' pu-legendary':Residents.rare(a)?' pu-rare':'');
   if(starter)return `<button type="button" class="${cls} pu-starter" data-op="pick-${a.look}" ${pressed(mine)} ${other||lock?'disabled':''}>
    ${body}${mine||other?`<span class="pu-picked">${other?'同伴已选':'✓ 已选'}</span>`:''}</button>`;
   return `<article class="${cls}">${body}${btn('recruit-'+a.look,'招募'+name,'pu-invite',lock?'disabled':'')}</article>`
  }
- function starters(seed,picks,seat,d=Residents.draft(seed,picks),offline=false){
+ function starters(seed,picks,seat,d=Residents.draft(seed,picks,seat===undefined),offline=false){
   const duo=seat!==undefined;
   seat??=0;
   const mine=Residents.selection(picks,seat),other=Residents.selection(picks,1-seat);
@@ -43,7 +47,7 @@ window.PeopleUI=(()=>{
   const team=(ids,label,done)=>`<div><b>${label}　${done?'已准备':ids.length+' / 2'}</b><span>${names(ids)||'等待选择'}</span></div>`;
   return `<section class="pu-draft">
    <div class="pu-intro"><strong>${duo?'每人选择两名居民':'选择两名居民'}</strong>
-    <span>后四位随机，每个新名额有 <b>${Residents.rareRate}%</b> 几率出现稀有居民。换一批保留已选，再点可取消。</span>
+    <span>后四位随机，每个新名额的概率为${odds(duo)}。换一批保留已选，再点可取消。</span>
    </div>
    <div class="pu-starters">${d.offers[seat].map(id=>offer(Residents.pioneer(id),true,mine.includes(id),other.includes(id),offline||ready||full&&!mine.includes(id))).join('')}</div>
    <footer class="pu-draft-bar">
@@ -60,7 +64,7 @@ window.PeopleUI=(()=>{
   </section>`
  }
  function settings(c){
-  const switches=Object.entries(options).map(([k,[name,hint]])=>
+  const switches=Object.entries(options).filter(([k])=>!Coop.live||k!=='assist').map(([k,[name,hint]])=>
    btn(`option-${k}-${c[k]?0:1}`,`${name}<b>${c[k]?'开':'关'}</b>`,'pu-toggle',`role="switch" aria-checked="${!!c[k]}" aria-label="${name}" title="${hint}"`)
   ).join('');
   return `<footer class="pu-controls">${switches}${btn('orders',`工单 <b>${c.orders.length}</b>`,'pu-orders')}</footer>`
@@ -158,11 +162,11 @@ window.PeopleUI=(()=>{
    }).join('');
    return `<tr><th scope="row">${btn('detail-'+a.id,face(a)+name,'pu-link',`aria-label="查看${name}的档案"`)}</th>${cells}</tr>${edit}`
   }).join('');
-  return `<div class="pu-note">点数字调整。<b>0 禁做</b>，数字越大越优先，<b>5 最高</b>。加急工单优先，但仍遵守禁做设置。</div>
+  return `<div class="pu-note">${ownership()}点数字调整。<b>0 禁做</b>，数字越大越优先，<b>5 最高</b>。加急工单优先，但仍遵守禁做设置。</div>
    <div class="pu-table" data-pu-scroll="priority"><table aria-label="居民工作优先级">
     <thead><tr><th scope="col">居民</th>${jobs.map(([,name])=>`<th scope="col">${name}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-   <div class="pu-note">自动备货包含采集、农务、烹饪、发电和研究。自动采矿只采已探明的安全矿脉。规划时队长可协挖附近工单。</div>`
+   <div class="pu-note">自动备货包含采集、农务、烹饪、发电和研究。自动采矿只采已探明的安全矿脉。${Coop.live?'':'规划时队长可协挖附近工单。'}</div>`
  }
  const remaining=c=>Math.ceil(Math.max(0,c.nextRecruit-s.elapsed));
  const dryBeds=()=>s.buildings.filter(b=>b.kind==='bed'&&!wet(b.x,b.y)).length;
@@ -172,10 +176,11 @@ window.PeopleUI=(()=>{
   const pod=w.landing&&w.landing.x===s.home?.x&&w.landing.y===s.home?.y;
   const needs=[[ready,pod?'通风着陆舱':'通风木屋'],[beds>=n,`干燥床位 ${beds} / ${n}`],[s.inv.food>=4,`口粮 ${s.inv.food} / 4`]];
   const supply=`<div class="pu-needs">${needs.map(([ok,name])=>`<span class="${ok?'pu-good':'pu-short'}">${ok?'✓':'·'} ${name}</span>`).join('')}</div>`;
-  if(!c.candidates.length)return supply+`<div class="pu-wait"><span>下一批旅人抵达还需</span>
+  const note=`<div class="pu-note">${ownership()}每位旅人的基础概率为${odds(Coop.live)}，已招募的居民不会重复出现。</div>`;
+  if(!c.candidates.length)return supply+note+`<div class="pu-wait"><span>下一批旅人抵达还需</span>
    <strong><span data-pu-clock>${remaining(c)}</span> 秒</strong><small>按游戏时间计算，暂停时停止倒计时。</small></div>`;
   const lock=Colony.recruitCost().replace('木屋',pod?'着陆舱':'木屋'),look=c.candidates[0].look,confirm=passing===look;
-  return supply+`<div class="pu-note">${lock?`<b>${lock}。</b>`:''}本批可选一人，消耗 4 份口粮。旅人中也可能出现稀有居民。</div>
+  return supply+note+`<div class="pu-note">${lock?`<b>${lock}。</b>`:''}本批可选一人，消耗 4 份口粮。</div>
    <div class="pu-offers">${c.candidates.map(a=>offer(a,false,false,false,lock)).join('')}</div>
    <div class="pu-pass"><span>${confirm?'确定让这批旅人离开？':`招募或放弃后，下一批将在 ${DAY} 秒后抵达。`}</span>
     ${confirm?btn('cancel','取消')+btn('pass-'+look,'确认放弃','pu-short'):btn('ask-'+look,'放弃本批')}</div>`

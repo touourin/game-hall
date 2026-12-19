@@ -53,7 +53,7 @@ const ColonyUI=(()=>{
   $('hud').classList.toggle('surveying',!!w.landing);
   $('tips').textContent='左键拖框下单　右键拖动或 WASD 平移　滚轮缩放　空格暂停　R 居民　O 工单';
   $('probe').hidden=!w.landing;$('probe').classList.toggle('current',probe);
-  $('crewList').innerHTML=s.colony.crew.map(a=>button('v-find-'+a.id,PeopleUI.face(a)+'<span><strong>'+Colony.nameOf(a)+'</strong><small></small></span><em></em>','frame')).join('');
+  $('crewList').innerHTML=s.colony.crew.map(a=>button('v-find-'+a.id,PeopleUI.face(a)+'<span><strong>'+Colony.nameOf(a)+(Coop.live?'<i>'+team(a.owner)+'</i>':'')+'</strong><small></small></span><em></em>','frame')).join('');
   portraits($('crewList'));highlight()
  }
  function highlight(){
@@ -97,7 +97,7 @@ const ColonyUI=(()=>{
   $('pointCount').textContent=c.crew.some(a=>a.points)?'●':'';
   if(!Colony.planning)return;
   $('starter').hidden=!!c.demo;
-  if(Coop.live)$('tips').textContent='双人共建　·　右键拖动或 WASD 平移　空格控制双方时间　Q 环境探测　T 星图';
+  if(Coop.live)$('tips').textContent='双人共建　·　各队只接自己的工单　O 查看分工　空格控制双方时间　Q 环境探测　T 星图';
   for(let a of c.crew){
    let el=$('crewList').children[a.id];
    el.querySelector('small').textContent=Colony.status(a);
@@ -105,7 +105,9 @@ const ColonyUI=(()=>{
    el.classList.toggle('danger',a.food<15||a.air<45)
   }
   for(let k of ['wood','stone','copper','coal','food'])$('cnt-'+k).textContent=s.inv[k]+(k==='food'?c.meals:0);
-  $('planBar').lastElementChild.querySelector('b').textContent=c.orders.length;
+  const ordersButton=$('planBar').lastElementChild,countAssigned=assignedCount();
+  ordersButton.querySelector('b').textContent=c.orders.length?countAssigned+'/'+c.orders.length:'0';
+  ordersButton.title='工单 · 已分配 '+countAssigned+' / 共 '+c.orders.length+' 单';
   const side=w.springs?.[0]?.x<w.landing?.x?'左':'右';
   let guide=({dig:w.landing&&!w.springReached?'拖框开挖'+side+'侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
    priority:'框选工单，优先执行',erase:'框选撤销未完工的指令',remove:'框选建筑，派居民拆除',pan:'拖动地图 · 点居民头像定位'})[tool];
@@ -371,7 +373,7 @@ const ColonyUI=(()=>{
    }).join(''))).join('')
  }
  function guide(){
-  return '<h3>聚落规划</h3><p>开局每人选择两名居民。着陆后，居民会备货并执行工单。按 R 调整各人的工作优先级。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
+  return '<h3>聚落规划</h3><p>开局每人选择两名居民。双人时，谁招募的居民就只接谁下的工单。居民默认分头执行工单，每人同时接一单。缺路、缺氧或缺料的工单会等待，其他工单照常进行。空闲时居民会自动备货。按 R 调整各人的工作优先级。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
   '<h3>筑墙 · 4</h3><p>在已探索的空格拖框。虚线代表蓝图，居民到场后会显示金色施工进度，完工才扣 1 石料并隔水隔气。按 R 设置建造优先级，按 O 查看工人和施工受阻的原因。</p>'+
   '<h3>亲手规划房间</h3><p>用「铺梯」从平地向下拖出竖井，再用「开挖」拖出房间。至少留两格高的通路。门洞高两格，按 B 选木门，点门洞底格。岩石或石墙围出 4 至 128 格的封闭空间，摆床变寝室，田圃变花园，工坊或研究台变工坊，灶台变餐室。先试试「规划寝室」。</p>'+
   '<h3>温度控制 · Y</h3><p>先建工坊。按 Y 在室内建制冷机，在室外装散热器。选「热管」，从制冷机底格一直拖到散热器所在格，按 K 给制冷机接电。热管可穿人工石墙和隔热墙，1 铜矿可制 8 节。拆热管可以回收管节。按 Q 点设备查看排热情况。</p>'+
@@ -385,15 +387,45 @@ const ColonyUI=(()=>{
   '<h3>管理居民 · R</h3><p>每人独立积累经验、选择分工和加点。居民会自己吃饭、睡觉。备足床和口粮后可以招人。居民要有路、有氧气才能干活，按 V 看通风。按 O 检查工单，木梯能打通竖井，供氧机可延伸作业范围。可开启自动采矿，居民会采集能安全够到的裸露矿脉。</p>'
  }
  function roster(){return PeopleUI.roster()}
- let orderRefs=[];
+ function team(owner){
+  if(!Coop.live)return '';
+  return owner==null?'旧单':owner===Coop.seat?'我方':'同伴'
+ }
+ function assignedCount(){
+  return Colony.active.filter(r=>r.job&&s.colony.orders.includes(r.job)).length
+ }
+ let orderRefs=[],orderState='';
+ // In co-op the clock keeps running while a partner reads the work list.
+ // Preserve the buttons and scroll position when only progress has changed.
+ function orderSignature(){
+  const c=s.colony;
+  return JSON.stringify([rate,Colony.revision,s.inv,c.orders,c.crew.map(a=>a.priorities),
+   Colony.active.map(r=>r.order)])
+ }
+ function refreshOrders(){
+  if(orderState!==orderSignature()){
+   if(!document.querySelector('.pending button:active'))openPanel('orders');
+   return
+  }
+  const rows=document.querySelectorAll('.pending>div');
+  for(const r of Colony.active)if(r.order>=0){
+   rows[r.order].querySelector('span').textContent=Colony.assignedStatus(r.job)
+  }
+ }
  function orders(){
-  orderRefs=s.colony.orders.slice();
-  let c=s.colony;Colony.scan();
+  const c=s.colony,running=assignedCount();
+  orderRefs=c.orders.slice();
+  if(Coop.live)orderState=orderSignature();
+  Colony.scan();
   let rooms=Habitat.rooms().filter(r=>r.built),diagnose=Colony.diagnostics();
   return '<h3>房间 '+rooms.length+'</h3><p>'+(rooms.map(r=>r.name+'　'+r.area+' 格　·　'+r.bonus+(r.fill?'　水量 '+r.fill+'%':'')).join('<br>')||'用岩层、墙和两格高的门围成 4 至 128 格的房间。')+'</p>'+
-   '<h3>待办 '+c.orders.length+' / 480</h3><p>下单时不扣材料。先完成能到达的任务，缺路时请铺梯、开通两格高的通道，或接续供氧。取消会清除同格全部工单。</p>'+
+   '<h3>并行工单　已分配 '+running+'　待分配 '+(c.orders.length-running)+'</h3>'+
+   '<p>'+(rate===0?'时间已暂停，恢复后继续。':Coop.live?'进度实时更新。':'查看时暂停，关闭后继续。')+
+   (Coop.live?'各队只接自己下的工单。'+(c.orders.some(o=>o.owner==null)?'旧单由最先接手的队伍负责。':''):'')+
+   '每人一次负责一单，受阻的工单不影响其他人。完工才扣材料，取消会清除同格全部工单。</p>'+
    '<section class="pending">'+c.orders.map((o,i)=>{
-    return '<div>'+button('v-goto-'+i,Colony.jobName(o)+'　'+o.x+','+o.y,'')+'<span>'+diagnose(o)+'</span>'+
+    const assigned=Colony.active.some(r=>r.job===o);
+    return '<div'+(assigned?' class="assigned"':'')+'>'+button('v-goto-'+i,Colony.jobName(o)+(Coop.live?'<br>'+team(o.owner)+' · ':'　')+o.x+','+o.y,'')+'<span>'+diagnose(o)+'</span>'+
      button('v-boost-'+i,o.priority?'优先中':'优先',o.priority?'current':'')+button('v-drop-'+i,'取消','')+'</div>'
    }).join('')+'</section>'
  }
@@ -616,7 +648,7 @@ const ColonyUI=(()=>{
   if(!info||info==='空地')return;
   hint.textContent=info;hint.hidden=false;hint.style.left=clamp(pointer.x,Math.min(180,innerWidth/2),Math.max(innerWidth-180,innerWidth/2))+'px';hint.style.top=Math.max(52,pointer.y-28)+'px'
  }
- return {init,thermalBands,focus,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,roster,portraits,prop,actors,wallPlan,drawOrders,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
+ return {init,thermalBands,focus,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,refreshOrders,roster,portraits,prop,actors,wallPlan,drawOrders,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
   cleanup(){if(Colony.planning){zoom=oldZoom;Colony.planning=false}},
   watchPump(x,y){pin={x,y,planet:w.planet};command('v-tool-pump')},
   electrical(){return PowerUI.tool(tool)&&Colony.planning&&!!w.landing},

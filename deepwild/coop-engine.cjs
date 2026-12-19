@@ -6,6 +6,7 @@ const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x2
 function engine(seed,hard){
  let picks=[null,null,null,null],draft=Residents.draft(seed),speed=1,remainder=0,notification='',until=0;
  function act(seat,a){
+  if(seat!==0&&seat!==1)return '无效席位';
   if(!s){
    const error=Residents.choose(seed,draft,picks,seat,a);
    if(error)return error;
@@ -24,7 +25,7 @@ function engine(seed,hard){
   if(a.type==='gear'&&typeof a.key==='string'&&Object.hasOwn(gears,a.key)){craft(a.key);return ''}
   if(a.type==='trait'&&typeof a.key==='string'&&Object.hasOwn(traits,a.key)){upgrade(a.key);return ''}
   if(a.type==='feed'){feed();return ''}
-  let res=Decisions.apply(a);
+  let res=Decisions.apply(a,seat);
   if(!res&&['assign','starter','recruit'].includes(a.type)){
    notification=(seat?'二号':'一号')+'伙伴'+({assign:'更新了工单',starter:'规划了寝室',recruit:'邀请新居民加入'})[a.type];until=s.elapsed+2
   }
@@ -68,7 +69,7 @@ function engine(seed,hard){
  return {act,advance,snapshot,restore,summary}
 }
 module.exports.create=(roomSeed,hardMode)=>{
- const noop=()=>{},scope={roomSeed,hardMode,Sound:{play:noop,scene:noop},visible:new Set(),redrawMap:false,
+ const noop=()=>{},scope={roomSeed,hardMode,Coop:{live:true},Sound:{play:noop,scene:noop},visible:new Set(),redrawMap:false,
   resetView:noop,startUI:noop,choose:noop,localStorage:{setItem:noop,removeItem:noop}};
  scope.window=scope;
  return simulation.runInNewContext(scope)

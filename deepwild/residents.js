@@ -20,7 +20,12 @@ const Residents=(()=>{
   mechanic:['精密装配','能闭着眼睛排线。','施工快 30%，铺设管线快 60%'],
   bloom:['丰收之手','随身带着故乡的种子。','收田多得 1 份口粮，饱食消耗少 15%']
  };
- const traits={...commonTraits,...rareTraits};
+ const legendaryTraits={
+  glacier:['冰川耐力','曾在极夜独自掘穿冰川。','采矿快 50%，精力消耗少 15%'],
+  artisan:['百工巧手','把每间屋子都当成一台精密仪器。','建造和拆除快 50%'],
+  feast:['四季食谱','再贫瘠的星球也能种出好味道。','农务和烹饪快 40%']
+ };
+ const traits={...commonTraits,...rareTraits,...legendaryTraits};
  const ordinaryTraits=Object.keys(commonTraits);
  const first='松鹿青麦云赤溪岚绯橙雨岩谷晓冬星墨沙柏林沐飞小舟知晚澄竹江白初千南春雪安';
  const last='遥川禾芽月舟歌羽秋岚石宁枫霜桥鹿苏野白葵葭朵丘棠青屿茗牧阳芒夏雾兰泉柠风';
@@ -46,7 +51,12 @@ const Residents=(()=>{
   prospect:{dig:prospect},
   stars:{study:a=>restoreEnergy(a,12)},
   salvage:{work:j=>j.kind==='remove'?1.5:1},
-  pollen:{tend:pollinate}
+  pollen:{tend:pollinate},
+  refine:{dig(a,j,ore){
+   if(ore===3||ore===4)gain({[loot[ore]]:1},j.x+.5,j.y)
+  }},
+  rig:{walk:kind=>task(kind)==='build'?1.5:1,energy:kind=>task(kind)==='build'?.75:1},
+  banquet:{meals:2,cook:a=>companions(a).forEach(b=>restoreEnergy(b,5))}
  };
  function restoreEnergy(a,n){a.energy=Math.min(100,a.energy+n)}
  const nearby=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<=9;
@@ -87,7 +97,10 @@ const Residents=(()=>{
   ['曜石','dig','resonance','prospect','勘脉','每采 4 格矿脉，多得 1 份该矿'],
   ['望舒','study','starlight','stars','观星','完成研究时恢复 12 精力'],
   ['铆钉','build','mechanic','salvage','快拆','拆除设施与管线快 50%'],
-  ['花汐','tend','bloom','pollen','授粉','收田后，三格内生长中的田快进 12 秒']
+  ['花汐','tend','bloom','pollen','授粉','收田后，三格内生长中的田快进 12 秒'],
+  ['玄霜','dig','glacier','refine','精炼','每挖一格铜脉或煤层，多得 1 份该矿'],
+  ['曦轮','build','artisan','rig','助力臂','施工和拆除时移速快 50%，精力消耗少 25%'],
+  ['铃兰','cook','feast','banquet','星宴','每锅多做 2 份热餐，三格内同伴恢复 5 精力']
  ].map(([name,specialty,trait,key,skill,desc])=>({
   name,specialty,trait,signature:{name:skill,desc,...signatures[key]}
  }));
@@ -103,11 +116,14 @@ const Residents=(()=>{
  };
  // The first six IDs also identify the original settlers in old saves.
  const originalCount=6;
- const starters=[0,1,2,3],offerCount=8,rareRate=8,refreshes=3;
+ const starters=[0,1,2,3],offerCount=8,refreshes=3;
+ const rareRate=8,soloRareRate=20,legendaryRate=5;
  const roster=pioneers.map((_,id)=>id);
  const rareIds=roster.filter(id=>Object.hasOwn(rareTraits,pioneers[id].trait));
- const commonIds=roster.filter(id=>!starters.includes(id)&&!rareIds.includes(id));
+ const legendaryIds=roster.filter(id=>Object.hasOwn(legendaryTraits,pioneers[id].trait));
+ const commonIds=roster.filter(id=>!starters.includes(id)&&Object.hasOwn(commonTraits,pioneers[id].trait));
  const rare=a=>rareIds.includes(a.pioneer);
+ const legendary=a=>legendaryIds.includes(a.pioneer);
  // Portrait keys are never saved. Keep them outside the range of recruit IDs.
  const costumeBase=2**31;
  const art=a=>a.pioneer>=originalCount?costumeBase+a.pioneer:a.look;
@@ -171,24 +187,36 @@ const Residents=(()=>{
   pool.splice(pool.indexOf(choice),1);
   return choice
  }
- function lineup(seed,salt,keep=[],blocked=[],previous=[]){
+ // Use one roll per slot for both waves and founders. A depleted tier falls
+ // back to a common resident without changing the odds of the other tier.
+ function specialDraw(solo,available){
+  const rares=rareIds.filter(available);
+  const legends=solo?legendaryIds.filter(available):[];
+  const rareChance=solo?soloRareRate:rareRate;
+  return (rand,previous)=>{
+   const roll=rand()*100;
+   if(roll<rareChance)return rares.length?take(rares,rand,previous):null;
+   if(roll<rareChance+legendaryRate&&legends.length)return take(legends,rand,previous);
+   return null
+  }
+ }
+ function lineup(seed,salt,solo,keep=[],blocked=[],previous=[]){
   const rand=stream(seed,salt),ids=starters.slice();
   for(const id of keep)if(!ids.includes(id))ids.push(id);
   const available=id=>!ids.includes(id)&&!blocked.includes(id);
   const common=commonIds.filter(available);
-  const special=rareIds.filter(available);
+  const draw=specialDraw(solo,available);
   while(ids.length<offerCount){
-   const pool=rand()*100<rareRate&&special.length?special:common;
-   ids.push(take(pool,rand,previous))
+   ids.push(draw(rand,previous)??take(common,rand,previous))
   }
   return ids
  }
  // Two interleaved pairs keep the original two seats stable in old worlds.
  const selection=(picks,seat)=>[picks[seat],picks[seat+2]].filter(Number.isInteger);
- function draft(seed,picks=[]){
+ function draft(seed,picks=[],solo=false){
   // Older rooms remember each player's pick but not which cards were shown.
-  const offers=[0,1].map(seat=>lineup(seed,0,selection(picks,seat)));
-  return {offers,rolls:[0,0],draws:[0,0],ready:[false,false]}
+  const offers=[0,1].map(seat=>lineup(seed,0,solo,selection(picks,seat)));
+  return {offers,rolls:[0,0],draws:[0,0],ready:[false,false],...(solo?{solo}:{})}
  }
  function choose(seed,d,picks,seat,a){
   const mine=selection(picks,seat),other=selection(picks,1-seat);
@@ -209,7 +237,7 @@ const Residents=(()=>{
   }else if(a.type==='shuffle'){
    if(d.rolls[seat]>=refreshes)return '换人次数已用完';
    d.rolls[seat]++;
-   d.offers[seat]=lineup(seed,d.rolls[seat]+seat*10,mine,other,cards);
+   d.offers[seat]=lineup(seed,d.rolls[seat]+seat*10,d.solo,mine,other,cards);
    return ''
   }else if(a.type==='random'){
    const pool=cards.filter(id=>!picks.includes(id));
@@ -225,23 +253,25 @@ const Residents=(()=>{
   return {...profile,priorities:{...profile.priorities},id,x,y,owner,dir:id%2?-1:1,focus,level:1,xp:0,points:0,
    dig:0,build:0,service:0,gather:0,[focus]:1,food:90,energy:94,air:100,completed:0}
  }
- function migrate(c,seed){
+ function migrate(c,seed,solo=false){
   for(let a of c.crew)if(a.look===undefined){
    let profile=offer(seed,a.id);
    profile.priorities=preset(a.focus==='service'?'power':a.focus);
    Object.assign(a,profile)
   }
   if(!c.candidates){
-   c.nextRecruit=0;c.nextLook=Math.max(pioneers.length,c.crew.length);c.candidates=[];
-   batch(c,seed)
+   // Keep the original co-op wave seed despite new solo-only IDs.
+   const count=solo?pioneers.length:pioneers.length-legendaryIds.length;
+   c.nextLook=Math.max(count,c.crew.length);
+   batch(c,seed,solo)
   }
  }
- function batch(c,seed){
+ function batch(c,seed,solo=false){
   const rand=stream(seed,c.nextLook+10000);
-  const pool=rareIds.filter(id=>!c.crew.some(a=>a.pioneer===id));
+  const draw=specialDraw(solo,id=>!c.crew.some(a=>a.pioneer===id));
   c.candidates=Array.from({length:3},()=>{
-   const look=c.nextLook++;
-   return pool.length&&rand()*100<rareRate?pioneer(take(pool,rand),look):offer(seed,look)
+   const look=c.nextLook++,id=draw(rand);
+   return id===null?offer(seed,look):pioneer(id,look)
   });
   c.nextRecruit=0
  }
@@ -286,6 +316,9 @@ const Residents=(()=>{
    case 'resonance':return j.kind==='dig'?1.4:1;
    case 'starlight':return j.kind==='study'?1.25:1;
    case 'mechanic':return j.kind!=='build'?1:['wire','heavywire','duct','pipe'].includes(j.plan)?1.6:1.3;
+   case 'glacier':return j.kind==='dig'?1.5:1;
+   case 'artisan':return task(j.kind)==='build'?1.5:1;
+   case 'feast':return ['cook','tend'].includes(j.kind)?1.4:1;
    case 'early':return nightAt()>.4?.88:1.18;
    case 'owl':return nightAt()>.4?1.30:.94;
    case 'ambitious':return j.priority?1.4:1;
@@ -299,11 +332,11 @@ const Residents=(()=>{
   return equipped(a,'mentor')&&s.colony.crew.some(b=>a!==b&&nearby(a,b))?n*1.2:n
  }
  const harvest=a=>3+(a.gather>=3?1:0)+(a.trait==='bloom'?1:0);
- const move={lively:1.25,steady:.92,frugal:.94},food={bloom:.85,curious:1.1,frugal:.75,hearty:1.08},energy={resonance:1.1,lively:1.12,steady:.8,ambitious:1.08};
+ const move={lively:1.25,steady:.92,frugal:.94},food={bloom:.85,curious:1.1,frugal:.75,hearty:1.08},energy={resonance:1.1,glacier:.85,lively:1.12,steady:.8,ambitious:1.08};
  return {
   jobs,traits,skills,role,task,preset,nameOf,art,costumeBase,
   talents,signature,slots,equip,equipped,
-  pioneer,rare,rareRate,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
+  pioneer,rare,legendary,rareRate,soloRareRate,legendaryRate,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
   speed,move,food,energy,experience,harvest,workRate,walking,exertion
  }
 })();

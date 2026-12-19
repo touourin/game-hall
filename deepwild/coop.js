@@ -43,7 +43,8 @@ const Coop=(()=>{
    if(d.panel&&panel!==d.panel)openPanel(d.panel);
    if(!d.panel&&(panel==='death'||panel==='victory'))closePanel();
    if(panel==='net'&&signature!==lastSignature)openPanel('net');
-   if(actions.length&&['crew','bag','orders'].includes(panel))openPanel(panel);
+   if(panel==='orders')ColonyUI.refreshOrders();
+   else if(actions.length&&['crew','bag'].includes(panel))openPanel(panel);
    if(!data.online.every(Boolean))tell('同伴暂离 · 等待重连，模拟已暂停',1);
    else if(d.message&&lastNotice!==d.message)tell(d.message,2);
    lastSignature=signature;lastNotice=d.message;
@@ -98,7 +99,7 @@ const Coop=(()=>{
   if(hall?.duo&&session){
    const d=info.state,other=1-session.seat;
    return '<div id="networkStatus"></div><div id="netInfo">'+Expedition.worlds[d.s?.w.planet??d.seed%3].name+'　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'同伴暂离')+'</div>'+
-    (d.s?'<p>每 15 秒自动保存，也可以点顶部的「保存据点」。退出探险后，原搭档都能在大厅的「双人存档」中继续。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
+    (d.s?'<p>共用据点和物资，居民只接招募者的工单。每 15 秒自动保存，也可以点顶部的「保存据点」。退出探险后，原搭档都能在大厅的「双人存档」中继续。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
     PeopleUI.starters(d.seed,d.picks,session.seat,d.draft,!info.online[other]))+
     button('net-leave','返回大厅房间','option wide')
   }
@@ -113,7 +114,7 @@ const Coop=(()=>{
   const other=1-session.seat,d=info.state;
   const addr=hosts.filter(u=>/^http:\/\/[\w.:-]+$/.test(u)).join('　');
   return body+'<div id="netInfo">房间号　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'等待同伴')+'<br>邀请同伴打开 '+addr+'</div>'+
-   (d.s?'<p>双方共用时间、居民和工单。各自移动视角。打开菜单时模拟继续，点击画面上方的暂停可让双方一起暂停。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
+   (d.s?'<p>双方共用时间、据点和物资，居民只接招募者的工单。各自移动视角。打开菜单时模拟继续，点击画面上方的暂停可让双方一起暂停。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
     PeopleUI.starters(d.seed,d.picks,session.seat,d.draft))+
    button('net-leave','返回标题，暂时保留座位','option wide')
  }

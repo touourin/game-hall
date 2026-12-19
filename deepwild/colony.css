@@ -11,6 +11,7 @@
 #crewList button.danger{border-color:#ee7050}
 #crewList canvas{width:44px;height:44px}
 #crewList small{display:block;font-size:11px;color:var(--teal);margin-top:4px}
+#crewList i{margin-left:4px;color:#c4d8d6;font:11px sans-serif}
 #crewList em{font:bold 12px Arial;color:#ffd384;margin-left:auto}
 #planBar,#speed,#planStock{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center}
 #speed{top:calc(var(--border) + 54px);padding:2px;gap:3px}
@@ -35,7 +36,9 @@
 .duty button+button{margin-top:4px;min-height:27px;color:#ffde85}
 .current{background:#ffce76!important;color:#39271d!important;font-weight:bold}
 .pending>div{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 60px 55px;gap:9px;align-items:center;padding:7px 0;border-bottom:1px solid #e1c69336}
-.pending span{font-size:13px;color:var(--teal)}
+.pending span{font-size:13px;color:#d4c6a4}
+.pending .assigned span{color:var(--teal);font-weight:600}
+.pending .assigned>button:first-child{background:#1c4846;border-color:#68d6ba}
 @media(max-width:950px),(max-height:640px){
  #colonyNav{width:192px;top:110px;gap:7px}
  #colonyNav button{font-size:12px;min-height:30px}

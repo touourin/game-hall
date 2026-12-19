@@ -86,12 +86,12 @@ test('partial selection has no save summary, then four founders land after both 
   assert.throws(() => create(seed, true).restore(data), /Checkpoint/);
 });
 
-test('paused work, routes, assignments and turn scheduling survive a worker restart', () => {
+test('paused work, routes, assignments and parallel scheduling survive a worker restart', () => {
   const world = create(seed, false);
   land(world, [0,2,1,3]);
   world.act(1,{type:'priority', id:0, key:'dig', value:5});
   world.act(0,tunnel(world.snapshot().s.w));
-  world.act(0,mark('dig',115,40,116,40));
+  world.act(1,mark('dig',115,40,116,40));
   advance(world,6);
   world.act(1,speed(0));
   const original = copy(world);
