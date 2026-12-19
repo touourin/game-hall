@@ -117,7 +117,8 @@ const Residents=(()=>{
  // The first six IDs also identify the original settlers in old saves.
  const originalCount=6;
  const starters=[0,1,2,3],offerCount=8,refreshes=3;
- const rareRate=8,soloRareRate=20,legendaryRate=5;
+ const soloRates={rare:20,legendary:5},duoRates={rare:8,legendary:3};
+ const recruitRates=solo=>solo?soloRates:duoRates;
  const roster=pioneers.map((_,id)=>id);
  const rareIds=roster.filter(id=>Object.hasOwn(rareTraits,pioneers[id].trait));
  const legendaryIds=roster.filter(id=>Object.hasOwn(legendaryTraits,pioneers[id].trait));
@@ -191,12 +192,12 @@ const Residents=(()=>{
  // back to a common resident without changing the odds of the other tier.
  function specialDraw(solo,available){
   const rares=rareIds.filter(available);
-  const legends=solo?legendaryIds.filter(available):[];
-  const rareChance=solo?soloRareRate:rareRate;
+  const legends=legendaryIds.filter(available);
+  const rates=recruitRates(solo);
   return (rand,previous)=>{
    const roll=rand()*100;
-   if(roll<rareChance)return rares.length?take(rares,rand,previous):null;
-   if(roll<rareChance+legendaryRate&&legends.length)return take(legends,rand,previous);
+   if(roll<rates.rare)return rares.length?take(rares,rand,previous):null;
+   if(roll<rates.rare+rates.legendary&&legends.length)return take(legends,rand,previous);
    return null
   }
  }
@@ -260,9 +261,8 @@ const Residents=(()=>{
    Object.assign(a,profile)
   }
   if(!c.candidates){
-   // Keep the original co-op wave seed despite new solo-only IDs.
-   const count=solo?pioneers.length:pioneers.length-legendaryIds.length;
-   c.nextLook=Math.max(count,c.crew.length);
+   // Traveler command IDs must not overlap any founder in either mode.
+   c.nextLook=Math.max(pioneers.length,c.crew.length);
    batch(c,seed,solo)
   }
  }
@@ -336,7 +336,7 @@ const Residents=(()=>{
  return {
   jobs,traits,skills,role,task,preset,nameOf,art,costumeBase,
   talents,signature,slots,equip,equipped,
-  pioneer,rare,legendary,rareRate,soloRareRate,legendaryRate,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
+  pioneer,rare,legendary,recruitRates,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
   speed,move,food,energy,experience,harvest,workRate,walking,exertion
  }
 })();

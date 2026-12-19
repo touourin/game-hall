@@ -19,8 +19,10 @@ window.PeopleUI=(()=>{
  const specialty=a=>`<span class="pu-job">${Residents.jobs[a.specialty]} +25%</span>`;
  const badge=a=>Residents.legendary(a)?'<span class="pu-legendary-label">★ 传说</span>':
   Residents.rare(a)?'<span class="pu-rare-label">✦ 稀有</span>':'';
- const odds=duo=>`稀有 <b class="pu-purple">${duo?Residents.rareRate:Residents.soloRareRate}%</b>`+
-  (duo?'':`、传说 <b>${Residents.legendaryRate}%</b>`);
+ function odds(duo){
+  const {rare,legendary}=Residents.recruitRates(!duo);
+  return `稀有 <b class="pu-purple">${rare}%</b>、传说 <b>${legendary}%</b>`
+ }
  const ownership=()=>Coop.live?'<b>谁招募的居民，只接谁下的工单。</b>':'';
  const learned=a=>a.talents??[];
  function signature(a,detail=false){

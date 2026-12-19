@@ -119,7 +119,7 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     with pytest.raises(GameRuleError):
         manager.act(room, first.id, "resign", {})
     for invalid in [
-        {}, {"type": []}, {"type": "pick", "look": True}, {"type": "pick", "look": 18},
+        {}, {"type": []}, {"type": "pick", "look": True}, {"type": "pick", "look": 21},
         {"type": "pick", "look": -1}, {"type": "pick", "look": 0, "seat": 1},
         {"type": "shuffle", "seed": 0}, {"type": "random", "look": 17},
         {"type": "launch", "picks": [0, 1, 2, 3]},
@@ -142,7 +142,7 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     valid["from"]["x"] = -1
     assert room.state.actions[0][1]["from"]["x"] == 107
     for _ in range(deepwild.MAX_PENDING_PER_SEAT - 1):
-        submit(manager, room, 0, "pick", look=17)
+        submit(manager, room, 0, "pick", look=20)
     with pytest.raises(GameRuleError, match="频繁"):
         submit(manager, room, 0, "pick", look=3)
     submit(manager, room, 1, "pick", look=0)

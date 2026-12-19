@@ -20,7 +20,7 @@ from .saves import DeepwildSaves, SaveConflict
 
 logger = logging.getLogger(__name__)
 PLANETS = ("moss", "rust", "frost")
-FOUNDER_POOL_SIZE = 18
+FOUNDER_POOL_SIZE = 21
 MAX_WORLD_BYTES = 16 * 1024 * 1024
 AUTOSAVE_TICKS = 150  # 15 seconds at 10 Hz, regardless of game speed.
 

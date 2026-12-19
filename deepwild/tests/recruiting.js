@@ -98,8 +98,8 @@
  roundTrip();
  // A previous solo version used 18..20 as procedural applicant IDs.
  start(true);
- colony().nextLook=18;
- Residents.batch(colony(),s.seed);
+ colony().candidates=[18,19,20].map(look=>Residents.offer(s.seed,look));
+ colony().nextLook=21;
  roundTrip();
  assert(!colony().candidates.some(Residents.legendary));
 
