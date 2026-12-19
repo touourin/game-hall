@@ -92,16 +92,18 @@
  roundTrip();
 
  // New solo founders and the arriving legend keep their identity on reload.
- newGame(5,false,[18,20],0);
+ newGame(55,false,[18,20],0);
  assert(colony().crew.every(Residents.legendary));
- assert.equal(colony().candidates.find(Residents.legendary)?.pioneer,19);
+ assert.equal(colony().candidates.find(Residents.legendary)?.pioneer,33);
  roundTrip();
- // A previous solo version used 18..20 as procedural applicant IDs.
- start(true);
- colony().candidates=[18,19,20].map(look=>Residents.offer(s.seed,look));
- colony().nextLook=21;
- roundTrip();
- assert(!colony().candidates.some(Residents.legendary));
+ // These traveler command IDs overlap newer named founders in old saves.
+ for(const first of [18,21,30,33]){
+  start(true);
+  colony().candidates=[first,first+1,first+2].map(look=>Residents.offer(s.seed,look));
+  colony().nextLook=first+3;
+  roundTrip();
+  assert(colony().candidates.every(a=>a.pioneer===undefined))
+ }
 
  // A solo miner must prefer the higher-ranked job even to a closer pickup.
  // Disabling a discipline releases its claim without deleting the work order.

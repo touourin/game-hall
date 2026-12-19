@@ -281,3 +281,76 @@
  .pu-starter{padding:9px 5px}
  .pu-starter .pu-job{font-size:11px}
 }
+
+/* Full-body guide, available before landing and from the crew panel. */
+#bookLink{margin-left:auto;flex:none;border:1px solid #b5ddcf6b;background:#183333;border-radius:7px;
+ color:var(--teal);padding:6px 12px;font-size:14px;font-weight:600}
+#window:has(.rb-book){width:min(1030px,96vw)}
+.rb-book{--accent:#ffcf77;--halo:#bd6d22;--shade:#51352c;--rim:#edc47b70;
+ display:grid;grid-template-columns:1.9fr 1fr;align-items:start;gap:22px;line-height:1.45}
+.rb-rare{--accent:#edc5ff;--halo:#9059b2;--shade:#3a3155;--rim:#c69af18a}
+.rb-common{--accent:#87efcf;--halo:#278986;--shade:#1e4243;--rim:#83dfce73}
+.rb-index{min-width:0}
+.rb-index nav{display:flex;gap:6px;padding:5px;border-radius:10px;background:#0e2229;margin-bottom:14px}
+.rb-index nav button{flex:1;border-radius:7px;border:1px solid transparent;font-size:15px;min-height:39px;
+ color:#c6d3d2;letter-spacing:1px;font-weight:600}
+.rb-index nav b{font:600 13px Arial;opacity:.9}
+.rb-index nav [aria-pressed=true]{background:var(--shade);color:var(--accent);border-color:var(--rim)}
+.rb-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.rb-person{background:linear-gradient(165deg,#ffffff08,transparent 65%),#10282d;
+ border:1px solid #8ea69d57;border-radius:11px;position:relative;
+ flex-direction:column;width:100%;gap:0;padding:12px 4px 10px;line-height:1.4}
+.rb-person i{position:absolute;top:4px;right:6px;font:bold 13px Arial;color:var(--teal)}
+.rb-person canvas{width:100%;height:100%}
+.rb-person span{width:86%;max-width:96px;aspect-ratio:1;margin-bottom:5px;border-radius:50%;
+ background:radial-gradient(circle at 53% 38%,var(--halo),var(--shade) 74%);box-shadow:inset 0 0 0 1px var(--rim)}
+.rb-person strong{font:700 18px/1.45 var(--serif);letter-spacing:1px}
+.rb-person small{color:#b8ced0;font-size:12px}
+.rb-person[aria-pressed=true]{border-color:var(--accent);background:linear-gradient(var(--shade),#15292f);
+ box-shadow:inset 0 0 0 1px var(--accent),0 4px 16px #08111870}
+.rb-person[aria-pressed=true] strong{color:var(--accent)}
+.rb-profile{border:1px solid var(--rim);border-radius:14px;overflow:hidden;background:#10252b;text-align:center;
+ padding:0 20px 18px;position:relative;align-self:stretch}
+.rb-scene{position:relative;isolation:isolate;display:grid;place-items:center;overflow:hidden;margin:0 -20px 4px;
+ background:radial-gradient(ellipse at 50% 42%,var(--halo) -20%,var(--shade) 44%,transparent 72%)}
+.rb-scene:before,.rb-scene:after{content:"";position:absolute;z-index:-1;top:48%;left:50%;width:55%;aspect-ratio:1;
+ border:1px solid var(--rim);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 6px #fffbce0a}
+.rb-scene:after{width:87%;aspect-ratio:2.7;border-color:var(--accent);opacity:.6;transform:translate(-50%,-50%) rotate(-21deg)}
+.rb-scene canvas{width:85%;max-width:270px;aspect-ratio:4/3}
+.rb-name{display:flex;justify-content:center;align-items:center;gap:12px}
+.rb-name strong{font:bold 26px/1.3 var(--serif);letter-spacing:2px}
+.rb-name b{color:var(--accent);font-size:13px}
+.rb-quote{font:15px/1.5 var(--serif);color:#d3dfda;margin:8px 0 14px;text-wrap:balance}
+.rb-perks{display:grid;gap:9px;border-top:1px solid var(--rim);padding-top:11px;text-align:left;color:#dce6e4}
+.rb-perks strong{display:block;color:var(--accent);font-size:15px;margin-bottom:2px}
+.rb-perks div+div strong{color:var(--teal)}
+@media(max-width:900px){
+ .rb-book{grid-template-columns:1.65fr 1fr;gap:12px}
+ .rb-cards{gap:6px}
+ .rb-person{padding:9px 2px}
+ .rb-person strong{font-size:16px}
+ .rb-profile{padding:0 13px 15px}
+ .rb-scene{margin:0 -13px 0}
+}
+@media(max-width:710px){
+ #window:has(#bookLink:not([hidden])) header{gap:7px;padding-inline:10px}
+ #bookLink{font-size:12px;padding:6px 8px}
+ #window:has(#bookLink:not([hidden])) h2{font-size:16px;letter-spacing:0;gap:5px}
+ .rb-book{grid-template-columns:1fr;gap:11px}
+ .rb-index nav{margin-bottom:9px;padding:3px}
+ .rb-index nav button{min-height:33px;font-size:14px}
+ .rb-cards{gap:5px}
+ .rb-person{padding:4px 1px}
+ .rb-person span{max-width:65px;margin-bottom:0}
+ .rb-person strong{font-size:14px}
+ .rb-person small{display:none}
+ .rb-person i{font-size:10px;top:2px;right:2px}
+ .rb-profile{display:grid;grid-template-columns:39% 1fr;align-items:center;text-align:left;padding:0 12px 12px}
+ .rb-scene{grid-row:1/3;margin:0 5px 0 -10px}
+ .rb-scene canvas{width:100%}
+ .rb-name{align-self:end;justify-content:flex-start;gap:8px;padding-top:8px}
+ .rb-name strong{font-size:22px}
+ .rb-quote{font-size:14px;margin:4px 0 9px;align-self:start}
+ .rb-perks{grid-column:1/-1;gap:7px;font-size:13px;padding-top:9px}
+ .rb-perks strong{display:inline;font-size:14px;margin-right:9px}
+}

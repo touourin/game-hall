@@ -29,11 +29,11 @@ for(const solo of [false,true])test(`${solo?'solo':'co-op'} drafts and travelers
   for(const n of R.selection(picks,0))rolled.add(n);
   const colony={crew:[]};
   R.migrate(colony,seed,solo);
-  assert.equal(colony.candidates[0].look,21);
+  assert.equal(colony.candidates[0].look,34);
   assert.ok(R.valid(colony));
   for(const a of colony.candidates)record(travelers,a);
  }
- const count=21;
+ const count=34;
  const rates=solo?{rare:20,legendary:5}:{rare:8,legendary:3};
  assert.deepEqual(copy(R.recruitRates(solo)),rates);
  assert.equal(available.size,count);
@@ -69,7 +69,7 @@ for(const solo of [false,true])test(`${solo?'solo':'co-op'} shuffles keep the se
 });
 
 test('refresh is per player, retains selected cards, and survives a cold restart',()=>{
- const world=create(4,false);
+ const world=create(19,false);
  const initial=copy(world.snapshot()),first=initial.draft.offers[0];
  const id=first.find(n=>R.rare(R.pioneer(n)));
  assert.equal(id,17);
@@ -84,7 +84,7 @@ test('refresh is per player, retains selected cards, and survives a cold restart
   assert.deepEqual(draft.offers[1],first);
  }
  const saved=copy(world.snapshot());
- const restored=create(4,false);
+ const restored=create(19,false);
  restored.restore(copy(saved));
  assert.ok(restored.act(0,{type:'shuffle'}));
  assert.deepEqual(copy(restored.snapshot()),saved);
@@ -110,11 +110,11 @@ test('refresh is per player, retains selected cards, and survives a cold restart
  assert.deepEqual(copy(restored.snapshot().picks),copy(world.snapshot().picks));
 });
 
-test('two seats can choose different legends and recruit the remaining one after reload',()=>{
- const seed=2564,game=create(seed,false);
- assert.equal(game.act(0,pick(20)),'');
- assert.match(game.act(1,pick(20)),/同伴/);
- assert.equal(game.act(1,pick(18)),'');
+test('two seats can choose different legends and recruit a third one after reload',()=>{
+ const seed=6402,game=create(seed,false);
+ assert.equal(game.act(0,pick(33)),'');
+ assert.match(game.act(1,pick(33)),/同伴/);
+ assert.equal(game.act(1,pick(27)),'');
  for(const seat of [0,1]){
   assert.equal(game.act(seat,pick(seat)),'');
   assert.equal(game.act(seat,{type:'launch'}),'')
@@ -122,15 +122,15 @@ test('two seats can choose different legends and recruit the remaining one after
  const saved=copy(game.snapshot(true)),resumed=create(seed,false);
  resumed.restore(saved);
  const {s}=resumed.snapshot(),c=s.colony;
- assert.deepEqual(c.crew.map(a=>[a.pioneer,a.owner]),[[20,0],[18,1],[0,0],[1,1]]);
+ assert.deepEqual(c.crew.map(a=>[a.pioneer,a.owner]),[[33,0],[27,1],[0,0],[1,1]]);
  assert.ok(R.valid(c));
  const traveler=c.candidates.find(R.legendary);
- assert.equal(traveler.pioneer,19);
- assert.ok(traveler.look>=21);
+ assert.equal(traveler.pioneer,29);
+ assert.ok(traveler.look>=34);
  for(const x of [107,108,110,115,116])s.buildings.push({kind:'bed',x,y:39,active:false,fuel:null});
  assert.equal(resumed.act(1,{type:'recruit',look:traveler.look}),'');
  assert.equal(c.crew[4].owner,1);
- assert.deepEqual(c.crew.filter(R.legendary).map(a=>a.pioneer),[20,18,19]);
+ assert.deepEqual(c.crew.filter(R.legendary).map(a=>a.pioneer),[33,27,29]);
  assert.ok(R.valid(c))
 });
 
@@ -147,7 +147,7 @@ test('rare perks depend on actual work, and do not leak into old procedural look
  for(const plan of ['wire','heavywire','pipe','duct'])assert.equal(R.speed(builder,{kind:'build',plan}),1.6);
  assert.equal(R.food[farmer.trait],.85);
  for(const look of [1006,1017,1018,2**31-1])assert.equal(R.art(R.offer(1,look)),look);
- for(let look=6;look<21;look++){
+ for(let look=6;look<34;look++){
   const old=R.offer(123,look);
   assert.equal(R.art(old),look);
   assert.ok(!R.rare(old));
@@ -157,19 +157,19 @@ test('rare perks depend on actual work, and do not leak into old procedural look
 });
 
 for(const solo of [false,true])test(`${solo?'solo':'co-op'} waves exclude recruited residents even after a tier runs out`,()=>{
- const colony={crew:[R.pioneer(17),R.pioneer(18)],nextLook:21};
- for(let i=0;i<100;i++){
+ const colony={crew:[R.pioneer(17),R.pioneer(18)],nextLook:34};
+ for(let i=0;i<600;i++){
   R.batch(colony,1234,solo);
   assert.ok(R.valid(colony));
-  if(colony.crew.length===7)assert.ok(colony.candidates.every(a=>a.pioneer===undefined));
+  if(colony.crew.length===20)assert.ok(colony.candidates.every(a=>a.pioneer===undefined));
   for(const a of colony.candidates)if(R.rare(a)||R.legendary(a))colony.crew.push(a);
  }
- assert.equal(colony.crew.length,7);
+ assert.equal(colony.crew.length,20);
 });
 
 test('existing co-op games keep the traveler command IDs that started at 18',()=>{
  const colony={crew:[R.pioneer(17)],nextLook:18},offered=new Set(),personalities=new Set();
- for(let i=0;i<100;i++){
+ for(let i=0;i<600;i++){
   R.batch(colony,1234);
   assert.ok(R.valid(colony));
   for(const a of colony.candidates){
@@ -180,7 +180,7 @@ test('existing co-op games keep the traveler command IDs that started at 18',()=
   }
   for(const a of colony.candidates)if(R.rare(a))colony.crew.push(a);
  }
- assert.equal(colony.crew.length,4);
+ assert.equal(colony.crew.length,10);
  assert.equal(personalities.size,10);
 });
 

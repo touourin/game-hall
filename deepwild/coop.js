@@ -26,7 +26,7 @@ const Coop=(()=>{
   info=data;session.seq=data.ack;
   const d=data.state,p=d.picks,signature=JSON.stringify([data.online,p,d.draft]);
   if(!d.s){
-   if(panel!=='net'||lastSignature!==signature)openPanel('net');
+   if(panel!=='book'&&(panel!=='net'||lastSignature!==signature))openPanel('net');
    lastSignature=signature;
   }else{
    const first=page!=='run',moved=!first&&w.planet!==d.s.w.planet;

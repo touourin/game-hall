@@ -15,6 +15,18 @@
       if(distance<=1+.064*Math.sin(.78*x+.51*y)+.055*Math.cos(1.1*y-.26*x))seen[i]=1;
     }
   }
+  // Sonar updates the survey map only. It cannot grant sight or connect a spring.
+  function chartPocket(w,seen,from){
+    let nearest,distance=Infinity;
+    for(const p of w.pockets||[]){
+      if(seen[p.y*w.w+p.x])continue;
+      const d=(from.x-p.x)**2+(from.y-p.y)**2;
+      if(d<distance){nearest=p;distance=d}
+    }
+    if(!nearest)return false;
+    scan(w,seen,nearest.x,nearest.y,5,4);
+    return true
+  }
   function reveal(w,s,visible){
     const {w:width,h:height,tiles:rock}=w,n=width*height;
     let buf=buffers.get(w);
@@ -166,5 +178,5 @@
     const risk=liquidNote(w,i)?.risk;
     return temp+' · '+gas+liquid+(risk?' · '+risk:'');
   }
-  window.Survey={reveal,signal,readout,liquidNote};
+  window.Survey={reveal,chartPocket,signal,readout,liquidNote};
 })();

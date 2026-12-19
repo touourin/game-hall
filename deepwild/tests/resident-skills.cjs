@@ -68,9 +68,9 @@ test('second slot unlocks at five and rejects invalid, duplicate or excess skill
 function profiles(){
  const s={colony:{crew:[]},buildings:[]},items=[];
  const context={s,floor:Math.floor,nightAt:()=>1,block:()=>4,float(){},
-  loot:{3:'coal',4:'copper',8:'gold'},gain:give=>items.push(copy(give))};
+  loot:{3:'coal',4:'copper',5:'gem',8:'gold'},gain:give=>items.push(copy(give))};
  const R=vm.runInNewContext(readFileSync(__dirname+'/../residents.js','utf8')+'\nResidents',context);
- const crew=Array.from({length:21},(_,id)=>R.settle(R.pioneer(id),id,id,0,0));
+ const crew=Array.from(R.roster,id=>R.settle(R.pioneer(id),id,id,0,0));
  s.colony.crew=crew;
  return {s,R,crew,items,context}
 }
@@ -78,7 +78,7 @@ function profiles(){
 test('all signatures are distinct and scoped to the correct tasks, materials and radius',()=>{
  const {s,R,crew,items,context}=profiles();
  const signature=id=>R.signature(crew[id]);
- assert.equal(new Set(crew.map(a=>R.signature(a).name)).size,21);
+ assert.equal(new Set(crew.map(a=>R.signature(a).name)).size,34);
  assert.equal(R.workRate(crew[0],{kind:'dig'}),1.25);
  context.block=()=>2;
  assert.equal(R.workRate(crew[0],{kind:'dig'}),1);
@@ -134,7 +134,7 @@ test('legendary residents refine coal and copper, improve construction or feed c
  assert.equal(R.signature(cook).meals,2);
  builder.energy=98;
  R.signature(cook).cook(cook);
- assert.deepEqual(crew.slice(16).map(a=>a.energy),[94,99,99,100,94]);
+ assert.deepEqual(crew.slice(16,24).map(a=>a.energy),[94,99,99,100,94,99,99,99]);
 });
 
 test('advanced effects combine with individual skills and turn off on removal',()=>{
@@ -157,4 +157,66 @@ test('advanced effects combine with individual skills and turn off on removal',(
  assert.equal(R.experience(a,5),6);
  s.colony.crew=[a];
  assert.equal(R.experience(a,5),5);
+});
+
+test('new rare skills respect resource types, proximity, prior experience and air use',()=>{
+ const {R,crew,items}=profiles();
+ const [picker,cook,dj,diver,miner,teacher]=crew.slice(21);
+ for(const kind of ['berry','tree','mushroom','fern'])R.signature(picker).gather({kind,x:2,y:3});
+ assert.deepEqual(items,[{food:1,seed:1},{food:1,seed:1}]);
+ for(const a of crew){a.energy=80;a.food=75}
+ R.signature(cook).cook(cook);
+ assert.equal(crew[19].food,85);
+ assert.equal(crew[18].food,75);
+ assert.equal(cook.food,75);
+ R.signature(dj).power(dj);
+ assert.equal(crew[26].energy,84);
+ assert.equal(crew[27].energy,80);
+ assert.equal(R.exertion(dj,'power'),.55);
+ assert.equal(R.exertion(dj,'build'),1);
+ assert.equal(R.airUse(diver),6*.55);
+ diver.talents=['breath'];
+ assert.equal(R.airUse(diver),3.9*.55);
+ for(const plan of ['pipe','heatpipe','duct','gasfilter','gaspump','pump']){
+  assert.equal(R.workRate(diver,{kind:'build',plan}),1.65);
+ }
+ assert.equal(R.workRate(diver,{kind:'build',plan:'wire'}),1);
+ assert.equal(R.experience(miner,4,'dig'),6);
+ assert.equal(R.experience(miner,4,'build'),4);
+ for(const ore of [2,6,9,4,11,2])R.signature(miner).dig(miner,{},ore);
+ assert.equal(items.length,2);
+ const reloaded=copy(miner);
+ R.signature(reloaded).dig(reloaded,{x:2,y:3},6);
+ assert.deepEqual(items[2],{coal:1});
+ for(const a of crew)a.level=3;
+ crew[3].level=crew[8].level=2;crew[3].xp=9;
+ teacher.level=1;
+ const awards=[];
+ R.signature(teacher).study(teacher,{},(b,n)=>awards.push([b.id,n]));
+ assert.deepEqual(awards,[[8,6]]);
+});
+
+test('legendary equipment and teamwork bonuses stay scoped and do not stack',()=>{
+ const {R,crew,items,context}=profiles();
+ const [drummer,farmer,runner,smelter,researcher,healer,weaver]=crew.slice(27);
+ assert.equal(R.exertion(drummer,'power'),.4);
+ assert.equal(R.harvest(farmer),4);
+ assert.equal(R.walking(runner,'gather'),1.4);
+ context.nightAt=()=>0;
+ assert.equal(R.walking(runner,'gather'),1);
+ for(const ore of [2,4,5,6,8,9])R.signature(smelter).dig(smelter,{x:3,y:2},ore);
+ assert.deepEqual(items,[{gem:1},{gold:1}]);
+ context.block=()=>6;
+ assert.equal(R.workRate(smelter,{kind:'dig',x:3,y:2}),1.8);
+ assert.equal(R.experience(researcher,10),13);
+ assert.equal(R.signature(healer).meals,1);
+ context.conduitLayer=k=>k==='wire';
+ const job={kind:'build',plan:'wall'};
+ assert.equal(R.workRate(weaver,job),1.4);
+ assert.equal(R.workRate(weaver,{...job,plan:'wire'}),1.8);
+ assert.equal(R.workRate(smelter,job),1.25);
+ assert.equal(R.workRate(runner,job),1);
+ assert.equal(R.workRate(smelter,{kind:'remove'}),1);
+ crew.push(copy(weaver));
+ assert.equal(R.workRate(smelter,job),1.25)
 });

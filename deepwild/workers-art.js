@@ -59,7 +59,33 @@
     19:{hat:'sun',tool:1,cut:1,extra:3,light:'#fff291',main:'#eda130',dark:'#942e23',trim:'#fc5938',
         iris:'#fbab24',gloss:'#be7259',lock:'#6c3136',root:'#311a34'},
     20:{hat:'lily',tool:5,cut:4,extra:2,light:'#ffa2ab',main:'#e34261',dark:'#822647',trim:'#ffd960',
-        iris:'#159589',gloss:'#8bffde',lock:'#30aa8e',root:'#235464'}
+        iris:'#159589',gloss:'#8bffde',lock:'#30aa8e',root:'#235464'},
+    21:{hat:'morel',tool:2,cut:4,extra:0,light:'#daafff',main:'#9560cb',dark:'#453374',trim:'#9dffbd',
+        iris:'#288b82',gloss:'#dbf476',lock:'#79b953',root:'#197364'},
+    22:{hat:'chili',tool:5,cut:1,extra:3,light:'#ffe478',main:'#ee4724',dark:'#9c1837',trim:'#ffb726',
+        iris:'#bf3628',gloss:'#9b5261',lock:'#532447',root:'#281733'},
+    23:{hat:'pulse',tool:1,cut:2,extra:0,light:'#74fcff',main:'#3083bf',dark:'#272448',trim:'#ff518c',
+        iris:'#4defff',gloss:'#ffe4ef',lock:'#ff8fb1',root:'#923881'},
+    24:{hat:'diver',tool:1,cut:3,extra:4,light:'#ffe98b',main:'#ca8236',dark:'#764233',trim:'#52f6ed',
+        iris:'#108a9d',gloss:'#74b9bc',lock:'#205979',root:'#193357'},
+    25:{hat:'fossil',tool:0,cut:3,extra:0,light:'#ffc56d',main:'#b74229',dark:'#67313c',trim:'#70e4cf',
+        iris:'#b16535',gloss:'#ffb769',lock:'#be482e',root:'#6d282b'},
+    26:{hat:'origami',tool:4,cut:0,extra:1,light:'#ffbda4',main:'#db529f',dark:'#5b3a99',trim:'#61e6e0',
+        iris:'#8a55c1',gloss:'#f2eeff',lock:'#9682d6',root:'#493573'},
+    27:{hat:'thunder',tool:1,cut:2,extra:3,light:'#b2a0ff',main:'#6f46be',dark:'#302566',trim:'#ffe63b',
+        iris:'#64fff6',gloss:'#d2ffff',lock:'#4fdae5',root:'#176699',skin:'#b96644',shade:'#713134',chin:'#ffbc78'},
+    28:{hat:'hart',tool:2,cut:4,extra:0,light:'#c8f684',main:'#399165',dark:'#114339',trim:'#ffac21',
+        iris:'#87cd38',gloss:'#ffdc99',lock:'#ca632a',root:'#762e2b'},
+    29:{hat:'bat',tool:3,cut:0,extra:2,light:'#8180ef',main:'#372e77',dark:'#181743',trim:'#fe66c6',
+        iris:'#f571cf',gloss:'#ffe8fc',lock:'#cfb3ff',root:'#7151b2'},
+    30:{hat:'caldera',tool:0,cut:3,extra:0,light:'#807286',main:'#493649',dark:'#251d31',trim:'#ff5c18',
+        iris:'#ffac2a',gloss:'#ffdb43',lock:'#ff581f',root:'#8e1b31',skin:'#d78255',shade:'#914331',chin:'#ffcf88'},
+    31:{hat:'whale',tool:4,cut:2,extra:1,light:'#8cfaf9',main:'#259dd9',dark:'#2c407e',trim:'#ffd36c',
+        iris:'#2278ca',gloss:'#fff7dd',lock:'#efcd92',root:'#9a645b'},
+    32:{hat:'tonic',tool:5,cut:0,extra:2,light:'#ffb0ae',main:'#de3145',dark:'#881737',trim:'#61dfba',
+        iris:'#36caab',gloss:'#886488',lock:'#442341',root:'#261830'},
+    33:{hat:'shuttle',tool:1,cut:1,extra:3,light:'#7effe0',main:'#068882',dark:'#0e325e',trim:'#ffca51',
+        iris:'#e8ab36',gloss:'#fffbe8',lock:'#f6d7a8',root:'#bf715f'}
   };
   const appearanceCache=new Map();
   function uniform(id) {
@@ -176,6 +202,85 @@
         wash(-6,-15,7,10,'#ffffee','#fff9cf','#e9a674'),black,3.4);
       line('M-6 -8 L-7 -3',3.1,'white')
     },scale)
+  }
+  function sporeBell(x,y,scale){
+    layer(x,y,.14,()=>{
+      dot(0,13,5,6,'#ffd53a',ink,3);
+      stroke('M-14 10 Q-9 4 -10 -3 C-10 -20 10 -20 10 -3 Q10 4 14 10Z',
+        wash(-8,-14,8,10,'#fff99e','#ffca49','#df6b1d'),black,3.4);
+      line('M-5 -6 L-6 0 M-7 5 H7',2.5,butter)
+    },scale)
+  }
+  function pepper(x,y,angle,scale){
+    layer(x,y,angle,()=>{
+      stroke('M-14 -10 C-23 16 11 24 22 13 Q10 11 10 -7 Q6 -27 -14 -10Z',
+        wash(-7,-15,6,24,'#ffe449','#f33619','#c10e38'),black,3.6);
+      line('M-8 -6 Q-10 3 -3 7',3.4,'#fff59c');
+      stroke('M-17 -9 Q-15 -16 -9 -17 L-12 -23 L-6 -24 L-2 -18 Q6 -19 11 -11 L0 -12 L-7 -7 L-8 -12Z','#8eda40',ink,3)
+    },scale)
+  }
+  function soundWave(x,y,scale){
+    layer(x,y,0,()=>{
+      line('M-16 -5 V5 M0 -18 V18 M16 -13 V13',5.5,'#83fff5');
+      line('M-8 -11 V11 M8 -7 V7',5.5,'#ff769f')
+    },scale)
+  }
+  function gauge(x,y,scale){
+    layer(x,y,0,()=>{
+      dot(0,0,21,21,'#f8b34a',black,4);
+      dot(0,0,15,15,'#fff6c8',ink,2.7);
+      line('M-10 0 L-8 0 M-7 -9 L-5 -6 M0 -12 V-9 M10 0 L8 0',2.6);
+      line('M-4 6 L8 -9',4,'#ed4127');dot(0,1,3.6,3.6,ink)
+    },scale)
+  }
+  function paperCrane(x,y,scale){
+    layer(x,y,-.16,()=>{
+      stroke('M-27 -4 L-5 0 L14 -15 L21 -14 L27 -6 L17 -8 L11 7 L-5 13Z','#ffce4e',black,3.4);
+      stroke('M-7 8 L-19 -20 L2 -10 L8 7Z','#fffcdd',ink,3.3);
+      fill('M-13 -13 L4 6 L-5 8Z','#ffac79')
+    },scale)
+  }
+  // Costume emblems are repeated at a smaller scale on coats and packs.
+  function stormDrum(x,y,k){
+    layer(x,y,-.08,()=>{
+      dot(0,0,27,27,'#802347',black,4.6);
+      dot(0,0,21,21,wash(-7,-20,9,15,'#fffbd0','#faca54','#c35322'),ink,3.2);
+      for(let i=0;i<8;i++)dot(24*cos(i*PI/4),24*sin(i*PI/4),2,2,butter);
+      dot(0,0,16,16,'#332369',ink,2);
+      fill('M0 -14 L-11 2 H-2 L-6 15 L11 -3 H4 L9 -14Z','#fffc6a')
+    },k)
+  }
+  function sunflower(x,y,k){
+    layer(x,y,0,()=>{
+      for(let i=0;i<9;i++)layer(0,0,i*tau/9,()=>{
+        stroke('M-5 -9 Q-12 -18 0 -27 Q11 -20 5 -9Z','#ffbd23',ink,3);
+        line('M0 -20 V-15',2.5,'#fff481')
+      });
+      dot(0,0,12,12,'#a54a1c',ink,3);
+      for(const [u,v] of [[-4,-4],[4,-4],[0,4]])dot(u,v,2.3,2.3,butter)
+    },k)
+  }
+  function flare(x,y,k){
+    layer(x,y,0,()=>{
+      stroke('M0 26 Q-31 19 -16 -9 L-10 0 Q0 -11 -4 -31 Q12 -20 11 -4 L17 -13 Q31 13 0 26Z',
+        wash(0,-27,0,21,'#fff172','#ff8627','#f12416'),black,3.8);
+      fill('M0 21 Q-14 15 3 -9 Q2 3 9 7 Q13 17 0 21Z','#fffc89')
+    },k)
+  }
+  function elixir(x,y,k){
+    layer(x,y,.21,()=>{
+      stroke('M-5 -22 V-14 Q-17 -8 -10 1 Q-28 22 0 25 Q27 22 10 1 Q16 -10 6 -14 V-22Z',
+        wash(-14,-4,14,4,'#fffee0','#ffba3d','#bd5b29'),black,4);
+      stroke('M-10 -24 H10 V-16 H-10Z M-12 -3 H12 V3 H-12Z','#dc2845',ink,3);
+      line('M0 8 V19 M-5 13 H5',4.6,'#88352a')
+    },k)
+  }
+  function comet(x,y,k){
+    layer(x,y,.15,()=>{
+      stroke('M0 -30 L8 -8 L26 0 L8 7 L0 28 L-8 7 L-27 0 L-8 -8Z',
+        wash(-5,-23,5,24,'#fffde4','#ffdd4b','#eb7d29'),black,3.5);
+      fill('M0 -19 L5 0 L0 16 L-5 0Z','white')
+    },k)
   }
   function headwear(d){
     const {hat,light,main,dark,trim,gloss,lock,root}=d;
@@ -372,6 +477,192 @@
         lilyBell(-75,-21,.42,.8);lilyBell(-43,-52,.2,1.16);
         lilyBell(-6,-65,-.11,1);lilyBell(26,-61,-.42,.78);
         star(55,-48);break;
+      case 'morel': // 苔铃 · a luminous cap with pleated gills and tinkling bells
+        stroke('M-100 -28 Q-112 -45 -78 -75 C-58 -95 -46 -115 -18 -112 Q8 -121 39 -99 Q49 -90 78 -73 Q103 -56 99 -39 Q94 -23 64 -25 Q-26 -40 -82 -11Z',
+          wash(-24,-115,-4,-22,'#ffd6ec','#bf73dc','#6b449e','#372f69'),black,6);
+        line('M-52 -88 Q-36 -107 -9 -104 M1 -106 L14 -102',4.5,'#ffe7ff');
+        for(const [x,y,r] of [[-77,-55,8],[-54,-72,6],[-27,-78,15],[3,-65,6],[31,-84,9],[61,-62,12],[83,-49,5]]){
+          dot(x,y,r,r*.87,trim,dark,2.6);dot(x-2,y-2,r*.44,r*.38,'#ffffd4')
+        }
+        stroke('M-96 -36 C-55 -57 64 -67 98 -42 C106 -33 98 -23 81 -23 Q17 -41 -79 -11 Q-112 -6 -96 -36Z',
+          wash(0,-61,0,-19,'#ef995a','#fff1a6','#e9a477'),black,4.7);
+        line('M-90 -20 L-67 -42 M-66 -20 L-49 -41 M-39 -27 L-32 -45 M-11 -32 L-7 -50 M17 -34 L16 -52 M46 -34 L38 -50 M72 -31 L58 -47 M92 -33 L78 -44',3,'#ae5662');
+        stroke('M-70 -26 Q-101 -33 -99 -58 Q-74 -54 -70 -26 Q-68 -61 -47 -58 Q-48 -30 -70 -26Z',
+          wash(-83,-57,-70,-26,'#edff95','#7ecf4d','#198870'),ink,4);
+        line('M-73 -27 L-83 -1 M-73 -27 L-57 -9',3.8,ink);
+        sporeBell(-81,6,.94);sporeBell(-57,-6,.76);break;
+      case 'chili': // 椒焰 · a flame crest bound in a double-knotted headband
+        stroke('M-70 -30 Q-88 -54 -66 -85 L-53 -63 Q-60 -100 -20 -116 Q-35 -97 -14 -78 Q-13 -95 0 -103 Q1 -82 15 -73 Q30 -59 27 -38Z',
+          wash(-52,-107,-21,-27,'#ffbc32','#ff5122','#c30e32'),black,5.4);
+        stroke('M-49 -37 Q-64 -54 -41 -82 Q-42 -64 -28 -62 L-22 -72 Q-2 -55 -6 -41Z',
+          wash(-37,-81,-27,-37,'#fffacb','#fff342','#ff9627'),'#e83a16',3.5);
+        stroke('M-68 -35 Q-99 -17 -106 -48 L-80 -49 Q-106 -60 -99 -74 Q-78 -75 -68 -48Z',cloth,black,4.6);
+        stroke('M-82 -42 Q-9 -63 71 -54 L80 -25 Q1 -37 -74 -10Z',band,black,5.6);
+        line('M-65 -29 L-44 -37 L-27 -32 L-10 -42 L8 -37 L23 -45 L40 -40 L57 -46 L70 -42',4,'#fff4af');
+        pepper(42,-60,.68,1.45);
+        dot(-72,-27,14,14,'#ff6936',ink,3.8);
+        line('M-78 -24 L-68 -34',3.5,'#fffb90');break;
+      case 'pulse': // 磁音 · horseshoe magnet headset, VU meter and boom microphone
+        stroke('M-77 -10 C-92 -95 38 -124 80 -45 L69 -31 C29 -91 -62 -72 -56 -8Z',
+          wash(-53,-94,7,-28,'#99ffff','#2459a2',dark),black,5.5);
+        line('M-68 -46 Q-50 -75 -8 -79',4.5,light);
+        layer(-43,-67,-.48,()=>{
+          stroke('M-24 -37 H-6 V-5 C-5 6 7 6 7 -5 V-37 H25 V-4 C25 27 -24 27 -24 -4Z',trim,black,4.2);
+          stroke('M7 -37 H25 V-5 Q23 15 1 19 V2 Q7 1 7 -5Z',light,ink,3);
+          stroke('M-24 -37 H-6 V-22 H-24Z M7 -37 H25 V-22 H7Z','#fffce1',ink,3.6)
+        });
+        stroke('M-24 -60 L51 -69 Q69 -67 72 -51 L66 -30 L-23 -22Z',dark,black,5);
+        layer(21,-46,-.1,()=>soundWave(0,0,.91),1.64,.94);
+        dot(-65,2,33,37,'#413567',black,5.3);
+        dot(-69,0,28,31,dark,trim,4);
+        dot(-69,0,20,21,cloth,black,3.4);
+        line('M-63 4 V-12 L-53 -7',5,butter);dot(-68,6,8,6,butter);
+        line('M-53 26 Q-35 46 -6 38',8,black);line('M-53 26 Q-35 46 -6 38',3,light);
+        dot(-6,38,9,6,trim,black,3.3);break;
+      case 'diver': // 澜舟 · riveted pressure hood, round glass and hose
+        stroke('M-58 -57 V-93 L-44 -98 L-45 -109 H17 V-96 L36 -91 V-58Z',cloth,black,5.4);
+        line('M-32 -100 H6',3.8,butter);
+        stroke('M-85 5 Q-104 -93 -16 -95 Q80 -104 85 -5 L73 28 L61 -22 L4 -31 Q-40 -11 -41 33Z',cloth,black,6);
+        line('M-56 -67 Q-38 -83 -9 -85 M18 -84 L34 -80',4.5,light);
+        stroke('M-91 36 Q-118 -3 -84 -41 L-67 -33 Q-91 5 -76 25Z',dark,black,5);
+        line('M-88 18 L-100 20 M-91 7 L-104 7 M-90 -5 L-103 -8 M-84 -17 L-97 -23',4,light);
+        dot(-62,-11,28,32,'#93422a',black,5.5);
+        lens(-65,-13,.16,.86);
+        dot(22,10,69,63,'#1cbcca33',black,17);
+        dot(22,10,69,63,null,wash(16,-54,22,71,light,'#d49141',dark),9.8);
+        for(let i=0;i<10;i++)rivet(22+69*cos(tau*i/10),10+63*sin(tau*i/10),3.4);
+        line('M-32 -7 Q-19 -34 12 -38 M28 -38 L37 -37 M73 27 L63 41',5.6,'#cbffff');
+        line('M-3 -14 L15 -27 M22 -21 L31 -27',3.6,'#ecffff');
+        gauge(17,-72,.88);break;
+      case 'fossil': // 赤砾 · desert wraps, ammonite shell and ivory tusks
+        stroke('M-79 -21 Q-127 -62 -72 -84 Q-41 -116 -2 -99 Q38 -111 57 -72 Q81 -65 73 -33Z',cloth,black,5.8);
+        line('M-77 -69 Q-58 -91 -19 -93 M-35 -78 Q0 -98 32 -88 M-66 -60 Q-11 -78 51 -69',4.2,'#ffdb87');
+        stroke('M-78 -64 Q-23 -51 60 -83 Q83 -70 75 -55 Q35 -30 -79 -30Z',cloth,ink,4.4);
+        stroke('M-88 -37 Q-39 -69 71 -42 L76 -21 Q12 -36 -79 -10Z',band,black,5);
+        line('M-56 -30 Q-17 -46 67 -32',5.3,trim);
+        stroke('M-68 -42 Q-99 -50 -97 -106 Q-78 -75 -49 -75Z M-53 -74 Q-33 -72 -20 -119 Q-8 -76 -34 -49Z',
+          wash(-65,-100,-65,-50,'#fffbd9','#ffe08c','#ae6328'),black,4.8);
+        dot(-50,-59,30,29,wash(-61,-88,-33,-31,butter,'#f2aa4c','#c2652d'),black,4.5);
+        line('M-65 -35 C-22 -26 -19 -83 -50 -81 C-81 -81 -76 -43 -52 -48 C-33 -52 -46 -72 -55 -65 Q-61 -58 -53 -57',3.9);
+        line('M-69 -72 L-74 -76 M-61 -80 L-63 -85 M-43 -81 L-42 -86 M-32 -63 L-25 -65 M-36 -52 L-26 -49 M-43 -42 L-38 -35 M-54 -37 L-54 -30',2.6);
+        line('M-22 18 L-10 12 M-19 26 L-11 21',3.2,'#faffd8');break;
+      case 'origami': // 霓羽 · folded paper fan with a crane fastener
+        ribbon();
+        for(const [angle,colour,shade] of [[-1.2,'#fe766d','#a82052'],[-.64,'#ffcd5c','#d34d39'],[-.09,'#fff293','#fc983c'],
+          [.48,'#72f4cc','#098b9b'],[1.03,'#60d3ff','#4251bf'],[1.5,'#e19dff','#7548c2']]){
+          layer(-30,-40,angle,()=>{
+            stroke('M0 4 L-18 -44 L0 -78 L18 -48Z',colour,black,4.5);
+            fill('M0 0 L0 -72 L15 -48Z',shade);
+            line('M-11 -42 L-1 -60',2.8,'#fff7e6')
+          })
+        }
+        stroke('M-73 -27 Q-9 -54 72 -50 L72 -36 Q4 -36 -72 -11Z',band,ink,4);
+        line('M-60 -24 L-30 -32 L-8 -34',3.2,butter);
+        paperCrane(31,-47,1.42);
+        line('M-70 -17 V18',3.8,trim);
+        stroke('M-69 12 L-59 26 L-69 45 L-81 25Z',cloth,ink,3.6);
+        fill('M-69 18 L-62 26 L-69 37Z',trim);break;
+      case 'thunder': // 雷铎 · drum halo, curling thundercloud and forked lightning
+        line('M-83 -37 Q-11 -144 72 -51',15,ink);
+        line('M-83 -37 Q-11 -144 72 -51',7,trim);
+        for(const [x,y] of [[-76,-59],[-42,-93],[2,-101],[45,-88],[75,-57]])stormDrum(x,y,.83);
+        stroke('M-69 -48 Q-83 -87 -47 -76 Q-42 -104 -11 -80 Q22 -104 37 -72 Q68 -85 70 -48Z',
+          wash(0,-92,0,-36,'#ffffff',gloss,lock,root),black,5);
+        line('M-61 -56 Q-51 -71 -39 -59 C-25 -47 -50 -42 -45 -55 M-10 -76 Q-27 -66 -13 -61 M35 -56 Q48 -67 56 -55',4,'#2580ae');
+        ribbon();line('M-65 -33 Q-6 -52 63 -42',4,trim);
+        stroke('M46 -91 L7 -62 L25 -61 L-5 -20 L29 -45 L48 -45 L66 -71 L43 -70Z',
+          wash(23,-84,40,-35,'#fffef1','#ffef24','#f5821c'),black,4.8);
+        stormDrum(-67,-12,1.16);break;
+      case 'hart': // 鹿葵 · twig antlers, spotted ears and flowers
+        for(const side of [-1,1])layer(0,0,0,()=>{
+          const twig='M30 -56 Q64 -73 49 -113 M52 -86 Q71 -86 77 -102 M47 -76 Q38 -81 36 -93';
+          line(twig,17,black);line(twig,9,'#db863a');
+          line('M36 -63 Q46 -70 50 -80 M50 -105 V-98',3,'#ffda6a');
+          stroke('M50 -34 Q74 -75 98 -64 Q98 -23 56 -23Z','#c96b26',black,5);
+          fill('M63 -33 Q77 -55 92 -56 Q85 -34 63 -33Z','#fff1d7');
+          stroke('M46 -87 Q21 -88 19 -114 Q46 -112 46 -87Z',light,ink,3.6)
+        },side,1);
+        stroke('M-64 -31 Q-5 -75 64 -38 L61 -26 Q-6 -52 -58 -17Z',cloth,black,5);
+        line('M-45 -29 Q-4 -52 55 -36',3,light);
+        sunflower(-46,-49,1.2);sunflower(52,-52,.7);
+        for(const [x,y] of [[-6,-45],[11,-47],[28,-45]])dot(x,y,7,7,'#fffbd0',ink,3);
+        line('M-16 30 L-13 27 M-8 28 L-5 25 M-1 32 L2 29',3.8,'#fff6c1');
+        break;
+      case 'bat': // 夜航 · a winged cowl and luminous echo receiver
+        stroke('M-84 12 Q-95 -42 -91 -107 L-48 -75 Q-17 -96 36 -81 L72 -117 Q81 -63 75 -17 L51 -31 L23 -15 L2 -29 L-38 -16 L-55 24Z',
+          cloth,black,6);
+        fill('M-83 -91 L-54 -69 L-76 -51Z M47 -72 L67 -99 L68 -57Z',trim);
+        for(const side of [-1,1])layer(13,-37,0,()=>{
+          stroke('M5 -5 C24 -14 48 -35 88 -29 Q66 -13 80 0 Q56 -10 52 7 Q38 -4 24 12Z',dark,black,4.6);
+          line('M22 -6 Q49 -21 71 -24 M43 -14 L51 -2',3.6,trim)
+        },side,1);
+        stroke('M-8 -61 L8 -51 L27 -52 L40 -65 L36 -35 L17 -15 L-4 -30Z',trim,ink,4.3);
+        line('M5 -39 L12 -34 M29 -41 L23 -34',4,ink);
+        dot(-64,-8,27,27,dark,black,5);
+        for(const k of [1,.6])layer(-66,-10,0,()=>line('M-3 -17 Q19 -5 0 18',5.3,trim),k);
+        dot(-70,-9,5,5,'#fff5fd');break;
+      case 'caldera': // 燧星 · a fractured basalt helm surrounding a molten core
+        stroke('M-85 -4 L-89 -66 L-71 -54 L-75 -104 L-39 -87 L-34 -113 L-5 -94 L22 -108 L46 -90 L77 -99 L70 -69 L92 -57 L74 -31 L31 -26 L-10 -31 L-51 -16 L-62 9Z',
+          cloth,black,6);
+        fill('M-69 -94 L-61 -58 L-35 -62Z M-27 -101 L-7 -72 L-10 -90Z M55 -72 L67 -92 L49 -83Z','#ab96a1');
+        const cracks='M-75 -86 L-43 -58 L-36 -76 L-14 -58 M55 -66 L72 -53 L88 -55 M-79 -49 L-63 -37 L-80 -24';
+        line(cracks,9,'#ea3517');line(cracks,3.8,'#ffc23a');
+        stroke('M-84 -28 Q-27 -63 90 -46 L96 -36 Q-17 -36 -79 -6Z',dark,black,5);
+        line('M-74 -21 Q-19 -49 86 -40',4,'#ff7225');
+        layer(18,-69,.1,()=>{
+          stroke('M-33 -12 L0 -33 L33 -13 L31 11 L0 37 L-33 17Z','#862334',black,4.5);
+          flare(0,-11,1.36)
+        });
+        stroke('M-83 -17 L-67 -29 L-44 -19 L-43 5 L-60 19 L-82 12Z',dark,ink,4);
+        line('M-71 -11 L-56 -17 M-71 -1 L-56 -7 M-71 9 L-56 3',4,'#ffa425');break;
+      case 'whale': // 云鲸 · whale pup beret with a waterspout and tail
+        stroke('M-52 -49 Q-64 -87 -105 -84 Q-107 -60 -90 -47 Q-105 -43 -103 -20 Q-63 -14 -52 -49Z',band,black,5);
+        line('M-95 -73 L-72 -53 L-94 -32',4,light);
+        stroke('M-74 -47 C-26 -56 -28 -96 19 -97 Q79 -101 89 -55 Q101 -24 42 -26 Q-41 -21 -74 -47Z',
+          wash(0,-91,0,-30,light,main,dark),black,5.8);
+        stroke('M-46 -43 Q22 -26 89 -55 Q100 -29 52 -23 L-11 -19Z','#fffbe3',ink,4.3);
+        line('M28 -32 L27 -24 M47 -37 L46 -26 M65 -42 L63 -29',3,'#cb9c6e');
+        stroke('M-6 -52 Q-28 -62 -53 -24 Q-26 -16 -6 -52Z',band,ink,4.4);
+        dot(52,-64,7,8,black);dot(54,-67,2.5,2.5,'white');
+        stroke('M7 -91 Q-19 -101 -24 -110 Q-23 -127 -7 -118 L8 -103 Q22 -131 35 -118 Q43 -106 7 -91Z','#84fdff',ink,4);
+        line('M-3 -103 L-11 -111 M21 -108 L28 -113',3,'#fff');
+        dot(-62,-26,19,19,trim,ink,4);
+        line('M-72 -29 H-51 M-62 -31 V-15 M-74 -23 Q-62 -8 -51 -23',3.3,dark);
+        dot(-62,-37,4,4,null,dark,3);break;
+      case 'tonic': // 绯绫 · coiled buns, a red sash and herbal medicine flask
+        for(const side of [-1,1])layer(0,0,0,()=>{
+          dot(54,-80,32,34,wash(43,-110,68,-60,gloss,lock,root),black,5);
+          line('M29 -95 Q53 -107 70 -83 M34 -80 Q59 -95 78 -68',4,'#af789a');
+          stroke('M28 -59 Q60 -68 80 -91 L86 -80 Q57 -51 35 -45Z',main,ink,4);
+          dot(76,-76,6,6,trim,ink,2.4)
+        },side,1);
+        stroke('M-77 -40 Q-11 -74 77 -53 L76 -28 Q-2 -42 -75 -14Z',cloth,black,4.7);
+        line('M-66 -27 Q-4 -50 66 -36',4.3,butter);
+        for(const [x,y,a] of [[-73,-30,-.72],[-57,-27,.02],[-41,-33,.78]]){
+          layer(x,y,a,()=>{
+            stroke('M0 1 Q-22 -26 -2 -49 Q23 -33 0 1Z',trim,ink,4);
+            line('M0 -3 L1 -32',3,'#21736a')
+          })
+        }
+        elixir(-57,-27,1.13);
+        blossom(53,-48,.74,'#ff8ca0');
+        dot(31,-33,8,8,butter,ink,3);dot(31,-19,5,6,trim,ink,2.5);break;
+      case 'shuttle': // 织光 · gilt loom shuttle and a train of star silk
+        stroke('M-76 -21 L-66 -75 L-44 -62 L-13 -103 L10 -78 L41 -94 L60 -64 L81 -73 L75 -27 L29 -18 L7 -33 L-20 -26Z',
+          cloth,black,5);
+        for(const [path,col] of [['M-95 -68 Q-69 -20 70 -60',light],['M-92 -48 Q-60 -83 65 -42',trim],['M-84 -27 Q-22 -24 65 -70','#fff4ca']]){
+          line(path,10,ink);line(path,4.8,col)
+        }
+        layer(-41,-63,-.78,()=>{
+          stroke('M0 -72 Q31 -15 0 59 Q-30 -9 0 -72Z',
+            wash(-19,-2,19,0,'#da6124','#fff9a1','#ffbc29'),black,4.8);
+          stroke('M0 -41 Q13 -8 0 32 Q-13 -9 0 -41Z',dark,ink,3.2);
+          for(let i=0;i<4;i++)layer(0,7*i-12,.25,()=>line('M-17 0 H16',6.4,i%2?main:light))
+        });
+        comet(21,-59,1.5);
+        line('M-73 -32 L-77 17 M-88 -36 L-94 1',3.6,trim);
+        comet(-77,19,.67);comet(-94,0,.44);
+        star(65,-46);break;
       case 0: // pom-pom
         stroke('M-77 -36 Q-65 -95 -18 -97 Q64 -106 74 -39Z',cloth,black,6);
         line('M-44 -49 Q-38 -78 -27 -82 M0 -51 Q-1 -76 -10 -81 M34 -53 L20 -77',3,dark);
@@ -593,17 +884,59 @@
     }
     fringe(d);headwear(d);accessory(d)
   }
+  // Long pieces swing behind the shoulders, fixed to the torso rather than the face.
+  function mantle(d,t,walking){
+    const sway=sin(t*(walking?9:4))*(walking ? .15 : .07);
+    if(d.hat==='bat')layer(-36,-86,sway,()=>{
+      stroke('M0 -8 Q-63 -56 -105 -21 Q-62 -18 -74 25 Q-32 15 -37 59 Q-17 33 -1 50Z',
+        wash(-57,-24,-28,50,d.dark,d.main,d.trim),black,5);
+      line('M-5 -3 Q-58 -26 -72 19 M-7 -2 Q-36 9 -36 51',4.6,d.light)
+    });
+    if(d.hat==='tonic')layer(-42,-105,sway,()=>{
+      stroke('M15 3 Q-21 -20 -38 4 Q-71 44 -94 9 L-86 38 L-105 44 Q-66 70 -26 26 Q-23 54 -76 77 L-53 80 L-50 94 Q5 70 -1 23Z',
+        wash(0,0,-42,82,d.light,d.main,d.dark),black,5);
+      line('M-80 37 Q-53 40 -35 19 M-46 73 Q-14 58 -13 31',3,butter)
+    });
+    if(d.hat==='shuttle')layer(-24,-91,sway,()=>{
+      stroke('M9 1 Q-30 28 -103 22 L-71 48 L-95 62 Q-36 70 10 32Z',
+        wash(-82,18,-55,57,d.light,d.main,d.dark),black,4.8);
+      line('M-75 56 Q-47 58 -20 40 M-84 30 Q-49 37 -26 26',4,d.trim);
+      comet(-45,42,.55)
+    });
+    if(d.hat==='thunder')stormDrum(-71,-83,1.3)
+  }
   function torso(id) {
     const d=uniform(id);
     stroke('M-46 -101 Q-36 -117 0 -117 Q32 -120 40 -97 L42 -61 L48 -42 Q27 -36 5 -39 Q-6 -34 -43 -40 L-42 -78Z',
       wash(-20,-109,7,-42,d.light,d.main,d.dark),black,6);
-    if(d.hat==='moon'){
+    if(d.hat==='thunder'){
+      line('M-34 -95 L23 -48 M-10 -48 L36 -85',11,d.trim);
+      stormDrum(14,-72,.8)
+    }else if(d.hat==='hart'){
+      stroke('M-28 -87 Q-5 -69 36 -87 L41 -44 L-27 -44Z','#ffde8b',ink,4);
+      sunflower(14,-68,.78)
+    }else if(d.hat==='bat'){
+      stroke('M-29 -87 Q0 -99 12 -76 Q31 -98 46 -84 Q30 -82 31 -65 L14 -58 L-4 -65 Q-4 -83 -29 -87Z',d.dark,ink,3);
+      stroke('M3 -83 L24 -83 L13 -64Z',d.trim,black,3)
+    }else if(d.hat==='caldera'){
+      stroke('M-29 -81 L-10 -92 L33 -91 L43 -70 L14 -51 L-11 -56Z',d.dark,ink,3.2);
+      flare(13,-74,.81)
+    }else if(d.hat==='whale'){
+      stroke('M-14 -96 Q20 -75 33 -97 L40 -47 L-9 -46Z','#fff4d9',ink,4);
+      line('M-11 -75 Q3 -62 16 -74 Q29 -62 36 -72 M-9 -61 Q1 -51 16 -63 Q26 -51 37 -61',5,d.main)
+    }else if(d.hat==='tonic'){
+      stroke('M-8 -93 H33 L41 -41 H-17Z','#fff0c9',ink,4);
+      line('M-7 -83 L33 -60 M30 -86 L-8 -59',7,d.trim);elixir(15,-71,.7)
+    }else if(d.hat==='shuttle'){
+      line('M-25 -90 L11 -58 L35 -86 M-31 -78 L5 -51 L33 -76',5,d.trim);
+      comet(14,-72,.81)
+    }else if(d.hat==='moon'){
       stroke('M-43 -108 Q-26 -94 17 -85 L42 -99 L47 -48 Q20 -39 6 -48 Q-26 -35 -53 -42Z',
         wash(-26,-97,-12,-39,d.dark,d.main,d.dark),black,4.5);
       line('M-41 -94 L4 -69 L3 -51 M6 -69 L35 -89 M-33 -83 L-12 -53',3,d.trim);
       stroke('M6 -92 L12 -80 L24 -75 L12 -69 L6 -56 L0 -69 L-12 -75 L0 -80Z',d.trim,ink,3);
       dot(5,-77,3,3,butter)
-    }else if(d.hat==='toque'||d.hat==='lily'){
+    }else if(d.hat==='toque'||d.hat==='lily'||d.hat==='chili'){
       stroke('M-25 -105 Q-3 -93 34 -106 L40 -38 Q8 -30 -30 -38Z',wash(0,-102,0,-36,'#efbe72','#fffbe5','#ffdb92'),ink,4.5);
       for(const x of [-5,22])for(const y of [-81,-67])dot(x,y,3.9,4,d.dark);
       stroke('M3 -93 L-13 -69 L1 -72 L10 -59 L17 -89Z',d.trim,ink,3)
@@ -646,6 +979,26 @@
       stroke('M10 -77 Q-22 -55 -23 -90 Q-5 -92 10 -77 Q11 -94 39 -95 Q40 -69 10 -77Z',d.light,ink,3);
       blossom(10,-80,.62,'#ff7296')
     }
+    if(d.hat==='morel'){
+      stroke('M-42 -97 Q2 -71 44 -103 L42 -78 L10 -82 L-26 -61Z','#348c69',ink,3.6);
+      sporeBell(10,-77,1)
+    }
+    if(d.hat==='chili')pepper(12,-75,-.39,.87);
+    if(d.hat==='pulse'){
+      stroke('M-13 -89 H45 V-56 H-13Z',d.dark,ink,4);
+      soundWave(14,-72,.82)
+    }
+    if(d.hat==='diver'){
+      line('M-27 -66 Q-73 -68 -62 -115',14,black);
+      line('M-27 -66 Q-73 -68 -62 -115',8,d.main);
+      gauge(18,-73,.89)
+    }
+    if(d.hat==='fossil'){
+      stroke('M-29 -93 L32 -50 L45 -60 L-21 -103Z',d.dark,ink,3.4);
+      stroke('M-2 -85 L28 -78 Q6 -71 4 -54 Q-6 -64 -2 -85Z',butter,ink,3.4);
+      dot(7,-83,5,5,d.trim,ink,2.8)
+    }
+    if(d.hat==='origami')paperCrane(17,-72,.86);
     stroke('M-63 -83 L-36 -84 L-35 -48 Q-47 -38 -65 -47Z','#8f482b',ink,5);
     stroke('M-65 -85 L-36 -87 L-37 -69 L-52 -64 L-66 -71Z','#c97835',ink,3.5);rivet(-53,-68,4);
     if(d.hat==='coil'){
@@ -754,6 +1107,7 @@
     }
     layer(0,-45+bob+bend,tilt,()=>{
       g.translate(0,45);
+      mantle(uniform(id),t,walk);
       if(!work&&!collect)layer(-47,-61,-2.05,()=>gear(uniform(id).tool??id%4),.92);
       if(climb)arm(id,70,-113+cycle*46,true,null,0);
       else if(eat)arm(id,44,-87,true,null,0);

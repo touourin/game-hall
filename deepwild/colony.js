@@ -280,9 +280,9 @@ const Colony=(()=>{
   c.demo=true;wakeWorkers();save();return true
  }
  function required(a){return 22+a.level*10}
- function award(a,n){
+ function award(a,n,kind){
   if(a.level>=10)return;
-  a.xp=Math.round((a.xp+Residents.experience(a,n))*10)/10;
+  a.xp=Math.round((a.xp+Residents.experience(a,n,kind))*10)/10;
   if(a.xp>=required(a)){
    a.xp-=required(a);a.level++;a.points++;
    const unlock=a.level===2||a.level===5;
@@ -509,6 +509,7 @@ const Colony=(()=>{
     const resource=thing(x,y);
     collect(resource,true);
     if(skill.tree&&resource.kind==='tree')gain({wood:1},x+.5,y);
+    skill.gather?.(resource);
     break
    }
    case 'eat':
@@ -522,7 +523,7 @@ const Colony=(()=>{
     if(o?.kind!=='farm'||o.age<95)return;
     o.age=0;s.harvest++;
     gain({food:Residents.harvest(a),seed:1+(skill.seed||0)},x,y);
-    skill.tend?.(a,j);
+    skill.tend?.(a,j,o);
     Expedition.record(0);break;
    case 'cook':{
     if(o?.kind!=='kitchen'||!s.inv.coal||s.inv.food<2)return;
@@ -539,7 +540,7 @@ const Colony=(()=>{
   }
   a.completed++;
   const segment=conduitLayer(plan)||j.wire||j.heatpipe||j.pipe||j.duct;
-  award(a,segment?1:({build:7,study:12,dig:4}[kind]||5));
+  award(a,segment?1:({build:7,study:12,dig:4}[kind]||5),kind);
   let i=c.orders.indexOf(j);if(i>=0)c.orders.splice(i,1)
  }
  function falling(a,r,dt){
@@ -556,7 +557,7 @@ const Colony=(()=>{
   if(w.landing)Gas.exposure(a,risk,dt,fresh,r.job?.kind==='sleep'&&!r.path.length);
   const danger=risk&&risk!=='polluted';
   if(danger||extreme)a.energy=Math.max(0,a.energy-dt*(risk==='lava'||risk==='metal'?18:risk==='acid'?8:3));
-  const airUse=(Residents.equipped(a,'breath')?3.9:6)*(danger?1.5:1);
+  const airUse=Residents.airUse(a)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;
   if((!safe&&kind!=='escape'&&j)||(safe&&kind==='escape')){reset(r);return}
@@ -609,7 +610,7 @@ const Colony=(()=>{
    if(w.landing){
     const b=at(x,y),m=Power.inspect(w,s.buildings,x,y);
     if(b.off||m?.tripped||m&&m.stored>=m.capacity-1e-8){reset(r);return}
-   }else s.colony.power=Math.min(capacity(),s.colony.power+dt*6*bonus)
+   }else s.colony.power=Math.min(capacity(),s.colony.power+dt*6*bonus*(Residents.signature(a).mill||1))
   }
   if(a.sick)bonus*=.7;
   r.progress+=dt*bonus/r.effort*(a.food<12?.5:1);
@@ -643,6 +644,14 @@ const Colony=(()=>{
    if(!r.job)r.wait=0
   }
   return true
+ }
+ function operator(mill){
+  const id=active.findIndex(r=>r.job?.kind==='power'&&r.job.x===mill.x&&r.job.y===mill.y&&!r.path.length);
+  return s.colony.crew[id]
+ }
+ function millRate(mill){
+  const worker=operator(mill);
+  return worker?Residents.signature(worker).mill||1:1
  }
  function step(dt){
   let c=s.colony;
@@ -679,7 +688,7 @@ const Colony=(()=>{
   for(let o of s.buildings){
    if(!facilities.includes(o.kind)||w.landing&&(o.kind==='lamp'||o.kind==='battery'))continue;
    if(w.landing&&o.kind==='mill'){
-    o.active=!o.off&&!wet(o.x,o.y)&&active.some(r=>r.job?.kind==='power'&&r.job.x===o.x&&r.job.y===o.y&&!r.path.length);
+    o.active=!o.off&&!wet(o.x,o.y)&&!!operator(o);
     continue
    }
    let duty=active.some(r=>r.job&&r.job.x===o.x&&r.job.y===o.y&&!r.path.length);
@@ -744,6 +753,6 @@ const Colony=(()=>{
   }
   if(data.scheduler)({scanTimer,leaderTimer,obstacleTimer,ores}=data.scheduler)
  }
- return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
+ return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,millRate,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
   get active(){return active},get planning(){return planning},set planning(on){planning=on}}
 })();

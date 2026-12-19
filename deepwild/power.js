@@ -114,7 +114,7 @@ const Power=(()=>{
   return !b.off&&!wet(w,b)&&m&&!m.tripped&&m.stored<m.capacity*.55
  }
  // Each simulation step is 1/6 s. The display uses kW and stored kJ.
- function step(w,buildings){
+ function step(w,buildings,millRate){
   const {nets,heat}=networks(w,buildings),paid=new Set();
   for(const b of buildings){
    if(b.kind==='gasgen'||demand(b)&&electrical(b))b.active=false;
@@ -127,7 +127,10 @@ const Power=(()=>{
    for(const b of sources){
     if(available>=m.capacity+m.load/6-1e-8)break;
     if(b.kind==='gasgen'||b.kind==='turbine')Gas.machinery(w,b,{power:0,limit:1});
-    if(b.active){m.generated+=6;available++}
+    if(b.active){
+     const kw=b.kind==='mill'&&millRate?6*millRate(b):6;
+     m.generated+=kw;available+=kw/6
+    }
    }
    for(const b of loads){
     const cost=demand(b)/6;

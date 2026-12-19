@@ -36,7 +36,7 @@ const plans={
  locker:[{wood:3,stone:2},'提高自动备货目标，每柜多备 3 木、3 石、2 口粮。'],
  wire:[{copper:1},'1 铜制 12 节 · 额定 4 kW。拖过设备底座，四向相连，能穿石墙。'],
  heavywire:[{copper:1},'1 铜制 4 节 · 额定 10 kW。覆盖普通线可升级，回收原线。混接取最低额定。',1],
- mill:[{wood:4,stone:3,copper:2},'居民自动踩踏发电 6 kW，消耗体力。自带 20 kJ 缓冲，电线接底座。'],
+ mill:[{wood:4,stone:3,copper:2},'居民踩踏发电 6 kW，雷铎可达 9 kW。自带 20 kJ 缓冲，电线接底座。'],
  battery:[{stone:4,copper:3},'存储本线路的余电，停发时自动放电。容量 100 kJ，断线保留电量。',1],
  lamp:[{copper:2,coal:1},'用电 1 kW，照亮附近五格，令田圃生长加快 35%。',1],
  cooler:[{copper:4,stone:2},'可悬挂。接电并用热管连到散热器。常规 3 kW，深冷 6 kW。按 Q 调温，达标待机。',1],
@@ -695,7 +695,7 @@ function systems(dt){
    const actors=s.colony.crew.map(a=>({x:a.x,y:a.y-1}));
    actors.push({x:fx,y:fy});
    const wasTripped=Object.keys(w.trips||{}).length;
-   s.colony.power=Power.step(w,s.buildings);
+   s.colony.power=Power.step(w,s.buildings,Colony.millRate);
    if(!wasTripped&&Object.keys(w.trips).length){tell('电路过载跳闸 · K 查线路，Q 关设备后合闸',5);sound('alert')}
    const rockChanged=Gas.step(w,s.buildings,actors,{network:true});
    const iceChanged=Thermal.step(w,s.buildings,actors);

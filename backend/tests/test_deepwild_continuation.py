@@ -54,8 +54,9 @@ def test_pick_validation_keeps_unfinished_drafts_out_of_saves():
     assert valid_picks([5, 0])
     assert valid_picks([14, 15, 16, 17])
     assert valid_picks([17, 18, 19, 20])
-    assert valid_picks([None, 0, None, 20], drafting=True)
-    for picks in ([0, 6], [0, 0], [1, 2, 3], [0, 1, 2, None], [0, 1, 2, 21],
+    assert valid_picks([21, 26, 27, 33])
+    assert valid_picks([None, 0, None, 33], drafting=True)
+    for picks in ([0, 6], [0, 0], [1, 2, 3], [0, 1, 2, None], [0, 1, 2, 34],
                   [0, 1, 2, 0], [0, 1, 2, True], [0, 1, 2, []]):
         assert not valid_picks(picks)
 
@@ -86,43 +87,47 @@ async def test_full_draft_waits_for_both_confirmations_even_after_worker_restart
     assert [(a["look"], a["owner"]) for a in crew] == [(n, i % 2) for i, n in enumerate(picks)]
 
 
-async def test_only_an_offered_rare_founder_can_join_and_keeps_their_trait(expedition):
+@pytest.mark.parametrize("seed, founder, trait", [(19, 17, "bloom"), (4, 26, "origami")])
+async def test_only_an_offered_rare_founder_can_join_and_keeps_their_trait(
+    expedition, seed, founder, trait
+):
     manager, engine, store, room = expedition
-    # The first batch on this Rust seed includes Hua Xi (17) but not Obsidian (14).
-    room.state.seed = 4
+    # Neither Rust seed offers Obsidian (14).
+    room.state.seed = seed
     manager.act(room, room.host.id, "command", {"type": "pick", "look": 14})
     assert await engine.tick(room)
     assert room.state.errors[0] and room.state.picks == [None] * 4
-    key = await land(manager, engine, room, (17, 1, 2, 3))
+    key = await land(manager, engine, room, (founder, 1, 2, 3))
     await engine.close()
     engine._restore(room, store.get(key, "b"))
     assert await engine.tick(room)
     manager.act(room, room.host.id, "save", {})
     crew = unpack(store.get(key, "a"))["s"]["colony"]["crew"]
-    assert (crew[0]["pioneer"], crew[0]["trait"], crew[0]["owner"]) == (17, "bloom", 0)
+    assert (crew[0]["pioneer"], crew[0]["trait"], crew[0]["owner"]) == (founder, trait, 0)
 
 
 async def test_legendary_founders_keep_their_seats_and_travelers_after_reload(expedition):
     manager, engine, store, room = expedition
-    # This Rust seed offers 19 and 20 at landing. Only the later wave offers 18.
-    room.state.seed = 12730
-    manager.act(room, room.host.id, "command", {"type": "pick", "look": 18})
+    # This Rust seed offers 18 and 33 at landing. Only the later wave offers 30.
+    room.state.seed = 14422
+    manager.act(room, room.host.id, "command", {"type": "pick", "look": 30})
     assert await engine.tick(room)
     assert room.state.errors[0] and room.state.picks == [None] * 4
-    key = await land(manager, engine, room, (19, 20, 2, 3))
+    key = await land(manager, engine, room, (18, 33, 2, 3))
     record = store.get(key, "b")
     candidates = unpack(record)["s"]["colony"]["candidates"]
-    assert any(a.get("pioneer") == 18 and a["trait"] == "glacier" for a in candidates)
+    assert any(a.get("pioneer") == 30 and a["trait"] == "meteor" for a in candidates)
+    assert all(a["look"] >= simulation.FOUNDER_POOL_SIZE for a in candidates)
 
     await engine.close()
     engine._restore(room, record)
     assert await engine.tick(room)
     manager.act(room, room.players[1].id, "save", {})
     saved = unpack(store.get(key, "a"))
-    assert saved["picks"] == [19, 20, 2, 3]
+    assert saved["picks"] == [18, 33, 2, 3]
     colony = saved["s"]["colony"]
     assert [(a["pioneer"], a["trait"], a["owner"]) for a in colony["crew"][:2]] == [
-        (19, "artisan", 0), (20, "feast", 1),
+        (18, "glacier", 0), (33, "weaver", 1),
     ]
     assert colony["candidates"] == candidates
 

@@ -18,12 +18,25 @@ const Residents=(()=>{
   resonance:['矿脉共鸣','用敲击声辨认矿层。','采矿快 40%，精力消耗多 10%'],
   starlight:['星图记忆','能背出整本航行日志。','工作经验多 50%，研究快 25%'],
   mechanic:['精密装配','能闭着眼睛排线。','施工快 30%，铺设管线快 60%'],
-  bloom:['丰收之手','随身带着故乡的种子。','收田多得 1 份口粮，饱食消耗少 15%']
+  bloom:['丰收之手','随身带着故乡的种子。','收田多得 1 份口粮，饱食消耗少 15%'],
+  forager:['细心','会给碰见的每一种菇画小像。','采集快 35%，饱食消耗少 10%'],
+  pepper:['急性子','火还没点就先把菜切好了。','烹饪快 45%，移动快 10%'],
+  rhythm:['乐天派','什么杂音都能听出节拍。','发电时精力消耗少 45%'],
+  diver:['沉得住气','喜欢听气泡掠过头盔的声音。','缺氧时储氧消耗少 45%'],
+  fossil:['寻根问底','每块石头都要翻到背面看看。','采矿经验多 50%，采矿快 20%'],
+  origami:['巧思','总把草稿折成会飞的模型。','研究快 40%，精力消耗少 10%']
  };
  const legendaryTraits={
   glacier:['冰川耐力','曾在极夜独自掘穿冰川。','采矿快 50%，精力消耗少 15%'],
   artisan:['百工巧手','把每间屋子都当成一台精密仪器。','建造和拆除快 50%'],
-  feast:['四季食谱','再贫瘠的星球也能种出好味道。','农务和烹饪快 40%']
+  feast:['四季食谱','再贫瘠的星球也能种出好味道。','农务和烹饪快 40%'],
+  thunder:['不知疲倦','只要鼓点不停，就还能再跑一圈。','发电时精力消耗少 60%'],
+  sunroot:['向阳','随身带的花盆永远朝着光。','农务快 50%，收田多得 1 份口粮'],
+  nocturne:['夜行客','白天睡不着，夜里看得最清楚。','采集快 45%，夜间移动快 40%'],
+  meteor:['迎难而上','最喜欢镐尖敲不动的矿。','开采晶矿、金脉和玄武岩快 80%'],
+  sonar:['好奇心','把脚下的回声录成了整本地图。','研究快 55%，工作经验多 30%'],
+  remedy:['体贴','不尝一口，总怕伙伴嫌药太苦。','烹饪快 35%，每锅多做 1 份热餐'],
+  weaver:['心灵手巧','把施工线拉得像琴弦一样齐。','建造快 40%，铺设管线快 80%']
  };
  const traits={...commonTraits,...rareTraits,...legendaryTraits};
  const ordinaryTraits=Object.keys(commonTraits);
@@ -56,7 +69,32 @@ const Residents=(()=>{
    if(ore===3||ore===4)gain({[loot[ore]]:1},j.x+.5,j.y)
   }},
   rig:{walk:kind=>task(kind)==='build'?1.5:1,energy:kind=>task(kind)==='build'?.75:1},
-  banquet:{meals:2,cook:a=>companions(a).forEach(b=>restoreEnergy(b,5))}
+  banquet:{meals:2,cook:a=>companions(a).forEach(b=>restoreEnergy(b,5))},
+  basket:{gather(o){
+   if(o.kind==='berry'||o.kind==='mushroom')gain({food:1,seed:1},o.x+.5,o.y)
+  }},
+  aroma:{cook:a=>companions(a).forEach(b=>{b.food=Math.min(100,b.food+10)})},
+  tempo:{power:a=>companions(a).forEach(b=>restoreEnergy(b,4))},
+  seal:{work:j=>j.kind==='build'&&['pump','outlet','gaspump','gasout','gasfilter','pipe','duct','heatpipe'].includes(j.plan)?1.65:1},
+  strata:{dig:excavate},
+  paper:{study:mentor},
+  surge:{mill:1.5},
+  sprout:{tend(a,j,farm){farm.age=35}},
+  rewild:{gather(o){
+   if(o.ready>s.elapsed)o.ready=s.elapsed+(o.ready-s.elapsed)/2
+  }},
+  smelt:{dig(a,j,ore){
+   if(ore===5||ore===8)gain({[loot[ore]]:1},j.x+.5,j.y)
+  }},
+  echo:{study(a,j){
+   if(Survey.chartPocket(w,s.seen,j))float(j.x+.5,j.y-1,'鲸歌 · 发现气室')
+  }},
+  tonic:{meals:1,cook(a){
+   for(const b of s.colony.crew)if(nearby(a,b)){
+    b.exposure=0;b.sick=false;restoreEnergy(b,8)
+   }
+  }},
+  loom:{constructionAura:1.25}
  };
  function restoreEnergy(a,n){a.energy=Math.min(100,a.energy+n)}
  const nearby=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<=9;
@@ -66,6 +104,21 @@ const Residents=(()=>{
    award(b,3);
    float(b.x+.5,b.y-1,'讲习 · 经验 +3')
   }
+ }
+ function mentor(a,j,award){
+  let pupil;
+  for(const b of s.colony.crew){
+   if(b===a||b.level>=10)continue;
+   if(!pupil||b.level<pupil.level||b.level===pupil.level&&b.xp<pupil.xp)pupil=b
+  }
+  if(!pupil)return;
+  award(pupil,6);
+  float(pupil.x+.5,pupil.y-1,'纸鹤 · 经验 +6')
+ }
+ function excavate(a,j,ore){
+  if(ore!==2&&ore!==6)return;
+  a.oreCount=((a.oreCount||0)+1)%4;
+  if(!a.oreCount)gain({coal:1},j.x+.5,j.y)
  }
  function prospect(a,j,ore){
   if(![3,4,5,8].includes(ore))return;
@@ -100,7 +153,20 @@ const Residents=(()=>{
   ['花汐','tend','bloom','pollen','授粉','收田后，三格内生长中的田快进 12 秒'],
   ['玄霜','dig','glacier','refine','精炼','每挖一格铜脉或煤层，多得 1 份该矿'],
   ['曦轮','build','artisan','rig','助力臂','施工和拆除时移速快 50%，精力消耗少 25%'],
-  ['铃兰','cook','feast','banquet','星宴','每锅多做 2 份热餐，三格内同伴恢复 5 精力']
+  ['铃兰','cook','feast','banquet','星宴','每锅多做 2 份热餐，三格内同伴恢复 5 精力'],
+  ['苔铃','gather','forager','basket','菌伞篮','采野莓或蘑菇多得 1 份口粮和 1 颗种子'],
+  ['椒焰','cook','pepper','aroma','开胃香','做饭后，三格内同伴恢复 10 饱食'],
+  ['磁音','power','rhythm','tempo','齐拍','每轮发电结束，三格内同伴恢复 4 精力'],
+  ['澜舟','build','diver','seal','水密扳手','建造水泵、气泵、出口、过滤器和各类管道快 65%'],
+  ['赤砾','dig','fossil','strata','寻煤','每挖 4 格岩石或玄武岩，多得 1 份煤炭'],
+  ['霓羽','study','origami','paper','传书纸鹤','研究完成后给全队等级最低的同伴 6 经验'],
+  ['雷铎','power','thunder','surge','雷鼓','亲自踩踏时，踏轮发电从 6 提升到 9 kW'],
+  ['鹿葵','tend','sunroot','sprout','宿根','收田后保留 35 秒生长进度'],
+  ['夜航','gather','nocturne','rewild','留芽','采过的树、野莓和蘑菇再生时间减半'],
+  ['燧星','dig','meteor','smelt','熔晶','每开采一格晶矿或金脉，多得 1 份该矿'],
+  ['云鲸','study','sonar','echo','鲸歌','每次完成研究，探明最近一座未知气室的位置'],
+  ['绯绫','cook','remedy','tonic','药膳','做饭后，自己和三格内同伴消除污染病并恢复 8 精力'],
+  ['织光','build','weaver','loom','引线','三格内其他居民的建造速度提高 25%']
  ].map(([name,specialty,trait,key,skill,desc])=>({
   name,specialty,trait,signature:{name:skill,desc,...signatures[key]}
  }));
@@ -296,16 +362,26 @@ const Residents=(()=>{
  }
  function workRate(a,j){
   const personal=signature(a).work?.(j)??1;
+  let support=1;
+  if(j.kind==='build')for(const b of s.colony.crew){
+   if(b!==a&&nearby(a,b))support=Math.max(support,signature(b).constructionAura||1)
+  }
   const talent={dig:'miner',build:'mason',gather:'botany',tend:'botany'}[j.kind];
   const trained=equipped(a,talent)?(talent==='botany'?1.2:1.15):1;
-  return speed(a,j)*personal*trained
+  return speed(a,j)*personal*trained*support
  }
  function walking(a,kind){
   const escape=kind==='escape'&&equipped(a,'breath')?1.2:1;
-  return (move[a.trait]||1)*(signature(a).walk?.(kind)??1)*(equipped(a,'stride')?1.15:1)*escape
+  const night=a.trait==='nocturne'&&nightAt()>.4?1.4:1;
+  return (move[a.trait]||1)*(signature(a).walk?.(kind)??1)*(equipped(a,'stride')?1.15:1)*escape*night
  }
  function exertion(a,kind){
+  if(kind==='power'&&a.trait==='rhythm')return .55;
+  if(kind==='power'&&a.trait==='thunder')return .4;
   return (energy[a.trait]||1)*(signature(a).energy?.(kind)??1)
+ }
+ function airUse(a){
+  return (equipped(a,'breath')?3.9:6)*(a.trait==='diver'?.55:1)
  }
  function speed(a,j){
   switch(a.trait){
@@ -319,6 +395,16 @@ const Residents=(()=>{
    case 'glacier':return j.kind==='dig'?1.5:1;
    case 'artisan':return task(j.kind)==='build'?1.5:1;
    case 'feast':return ['cook','tend'].includes(j.kind)?1.4:1;
+   case 'forager':return j.kind==='gather'?1.35:1;
+   case 'pepper':return j.kind==='cook'?1.45:1;
+   case 'fossil':return j.kind==='dig'?1.2:1;
+   case 'origami':return j.kind==='study'?1.4:1;
+   case 'sunroot':return j.kind==='tend'?1.5:1;
+   case 'nocturne':return j.kind==='gather'?1.45:1;
+   case 'meteor':return j.kind==='dig'&&[5,6,8].includes(block(j.x,j.y))?1.8:1;
+   case 'sonar':return j.kind==='study'?1.55:1;
+   case 'remedy':return j.kind==='cook'?1.35:1;
+   case 'weaver':return j.kind!=='build'?1:conduitLayer(j.plan)?1.8:1.4;
    case 'early':return nightAt()>.4?.88:1.18;
    case 'owl':return nightAt()>.4?1.30:.94;
    case 'ambitious':return j.priority?1.4:1;
@@ -326,17 +412,21 @@ const Residents=(()=>{
    default:return 1
   }
  }
- function experience(a,n){
+ function experience(a,n,kind){
+  if(a.trait==='fossil'&&kind==='dig')n*=1.5;
+  if(a.trait==='sonar')n*=1.3;
   if(a.trait==='starlight')n*=1.5;
   if(a.trait==='curious')n=Math.round(n*1.3);
   return equipped(a,'mentor')&&s.colony.crew.some(b=>a!==b&&nearby(a,b))?n*1.2:n
  }
- const harvest=a=>3+(a.gather>=3?1:0)+(a.trait==='bloom'?1:0);
- const move={lively:1.25,steady:.92,frugal:.94},food={bloom:.85,curious:1.1,frugal:.75,hearty:1.08},energy={resonance:1.1,glacier:.85,lively:1.12,steady:.8,ambitious:1.08};
+ const harvest=a=>3+(a.gather>=3?1:0)+(['bloom','sunroot'].includes(a.trait)?1:0);
+ const move={lively:1.25,steady:.92,frugal:.94,pepper:1.1};
+ const food={bloom:.85,curious:1.1,frugal:.75,hearty:1.08,forager:.9};
+ const energy={resonance:1.1,glacier:.85,lively:1.12,steady:.8,ambitious:1.08,origami:.9};
  return {
   jobs,traits,skills,role,task,preset,nameOf,art,costumeBase,
   talents,signature,slots,equip,equipped,
-  pioneer,rare,legendary,recruitRates,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
-  speed,move,food,energy,experience,harvest,workRate,walking,exertion
+  pioneer,roster,rare,legendary,recruitRates,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
+  speed,move,food,energy,experience,harvest,workRate,walking,exertion,airUse
  }
 })();

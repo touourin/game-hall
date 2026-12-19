@@ -4,7 +4,7 @@ const scripts = [
   'liquid','gas','thermal','heat','ducts','plumbing','power','world','actors','structures','icons','score','audio',
   'space-art','paths','rooms','workers-art','facilities','game','expedition',
   'survey','residents','ore','colony','decisions','vision','landscape','power-view',
-  'render','gas-trial','power-trial','heat-trial','power-ui','planet-ui','people-ui','colony-ui','coop','ui',
+  'render','gas-trial','power-trial','heat-trial','power-ui','planet-ui','people-ui','resident-book','colony-ui','coop','ui',
 ];
 function buildPage(hall=false) {
   const plates = {};
