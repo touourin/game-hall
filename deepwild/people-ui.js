@@ -1,6 +1,6 @@
-// The simulation owns the crew. Only panel navigation and draft selections live here.
+// Selection and navigation are local. The simulation owns recruits and skills.
 window.PeopleUI=(()=>{
- const tabs={profile:'居民档案',priority:'工作优先级',recruit:'招募'};
+ const tabs={profile:'居民档案',talents:'进阶技能',priority:'工作优先级',recruit:'招募'};
  const options={
   auto:['自动备货','采集物资、收田、烹饪、发电和研究'],
   mining:['自动采矿','开采附近已探明、安全可达的矿物'],
@@ -18,10 +18,16 @@ window.PeopleUI=(()=>{
  const pressed=on=>`aria-pressed="${on}"`;
  const specialty=a=>`<span class="pu-job">${Residents.jobs[a.specialty]} +25%</span>`;
  const badge=a=>Residents.rare(a)?'<span class="pu-rare-label">✦ 稀有</span>':'';
+ const learned=a=>a.talents??[];
+ function signature(a,detail=false){
+  const {name,desc}=Residents.signature(a);
+  return `<span class="pu-signature"><b>${detail?'固有技 · ':''}${name}</b> ${desc}</span>`
+ }
  function offer(a,starter,mine,other,lock){
   const [trait,line,effect]=Residents.traits[a.trait],name=Residents.nameOf(a);
   const body=`${portrait(a)}<span class="pu-bio"><strong>${name}</strong>${specialty(a)}${badge(a)}</span>
-   <span class="pu-feature"><b>${trait}</b>${starter?'':`<span>${line}</span>`}<small>${effect}</small></span>`;
+   <span class="pu-feature"><b>${trait}</b>${starter?'':`<span>${line}</span>`}<small>${effect}</small></span>
+   ${signature(a)}`;
   const cls='pu-offer'+(Residents.rare(a)?' pu-rare':'');
   if(starter)return `<button type="button" class="${cls} pu-starter" data-op="pick-${a.look}" ${pressed(mine)} ${other||lock?'disabled':''}>
    ${body}${mine||other?`<span class="pu-picked">${other?'同伴已选':'✓ 已选'}</span>`:''}</button>`;
@@ -59,9 +65,29 @@ window.PeopleUI=(()=>{
   ).join('');
   return `<footer class="pu-controls">${switches}${btn('orders',`工单 <b>${c.orders.length}</b>`,'pu-orders')}</footer>`
  }
- function profile(c){
-  const a=c.crew[selected]||c.crew[0],traits=Residents.traits[a.trait];
-  const list=c.crew.map(r=>btn('person-'+r.id,`${face(r)}<span><b>${Colony.nameOf(r)}</b><small>${Colony.status(r)}</small></span>${r.points?`<em>+${r.points}</em>`:''}`,'pu-person',pressed(a===r))).join('');
+ function resident(c){
+  const a=c.crew[selected]||c.crew[0],training=tab==='talents';
+  const list=c.crew.map(r=>{
+   const slots=Residents.slots(r),count=learned(r).length;
+   const available=training?slots-count:r.points;
+   const status=training?`${r.level} 级`+(slots?` · ${count}/${slots}`:''):Colony.status(r);
+   const label=`${face(r)}<span><b>${Colony.nameOf(r)}</b><small>${status}</small></span>`;
+   return btn('person-'+r.id,label+(available?`<em>+${available}</em>`:''),'pu-person',pressed(a===r))
+  }).join('');
+  return `<div class="pu-profile">
+   <div class="pu-team">
+    <div class="pu-list" data-pu-scroll="resident">${list}</div>
+    <div class="pu-stock">
+     <span>口粮 <b>${s.inv.food}</b></span>
+     <span>热餐 <b>${c.meals}</b></span>
+     <span>储电 <b>${Math.floor(c.power)} / ${Colony.capacity()}</b></span>
+    </div>
+   </div>
+   ${training?talents(a):profile(a)}
+  </div>`
+ }
+ function profile(a){
+  const traits=Residents.traits[a.trait];
   const bars=[['饱食','food'],['精力','energy'],['氧气','air']].map(([name,k])=>{
    const n=Math.min(100,Math.max(0,Math.ceil(a[k])));
    return `<div class="pu-${k}${n<20?' pu-low':''}">${name} <b>${n}</b><span><i style="width:${n}%"></i></span></div>`
@@ -73,28 +99,44 @@ window.PeopleUI=(()=>{
     ${btn(`train-${a.id}-${k}`,full?'满':'＋','pu-add',`aria-label="${Colony.nameOf(a)}的${name}${full?'已满':'加一点'}" ${lock?'disabled':''}`)}</div>`
   }).join('');
   const required=Colony.required(a),max=a.level>=10;
-  return `<div class="pu-profile">
-   <div class="pu-team">
-    <div class="pu-list" data-pu-scroll="profile">${list}</div>
-    <div class="pu-stock">
-     <span>口粮 <b>${s.inv.food}</b></span>
-     <span>热餐 <b>${c.meals}</b></span>
-     <span>储电 <b>${Math.floor(c.power)} / ${Colony.capacity()}</b></span>
-    </div>
-   </div>
-   <article class="pu-detail">
+  const names=learned(a).map(key=>Residents.talents[key].name).join(' · ');
+  const free=Residents.slots(a)-learned(a).length;
+  const summary=names||(free?'尚未学习':'2 级解锁');
+  const link=`<b>进阶技能</b><span>${summary}</span><strong>${free?'可选 '+free+' 项':'查看'} ›</strong>`;
+  return `<article class="pu-detail">
     <div class="pu-id">${portrait(a)}<div>
      <div class="pu-line"><strong>${Colony.nameOf(a)}</strong>${badge(a)}${specialty(a)}${Coop.live&&a.owner!=null?'<span>'+(a.owner===Coop.seat?'我':'同伴')+'招募</span>':''}<span>${Colony.status(a)}</span></div>
      <div class="pu-line pu-level"><b>${a.level} 级</b><span>${max?'等级已满':`经验 ${Math.floor(a.xp)} / ${required}`}</span><span>完工 ${a.completed} 次</span></div>
      <div class="pu-xp"><i style="width:${max?100:Math.min(100,100*a.xp/required)}%"></i></div>
     </div></div>
-    <div class="pu-trait"><b>${traits[0]}</b>${traits[1]}<small>${traits[2]}</small></div>
+    <div class="pu-trait"><b>${traits[0]}</b>${traits[1]}<small>${traits[2]}</small>${signature(a,true)}</div>
     <div class="pu-vitals">${bars}</div>
+    ${btn('learn-'+a.id,link,'pu-learn')}
     <div class="pu-line pu-skills-title"><b>技能训练</b><span>可用 ${a.points} 点</span></div>
     <div class="pu-skills">${skills}</div>
     <div class="pu-note">每点技能提速 16%。采集含农务，后勤含烹饪、发电和研究。</div>
-   </article>
-  </div>`
+   </article>`
+ }
+ function talents(a){
+  const active=learned(a),slots=Residents.slots(a),full=active.length>=slots;
+  const cards=Object.entries(Residents.talents).map(([key,{name,desc}])=>{
+   const on=active.includes(key),locked=!on&&full;
+   const action=on?'卸下':!slots?'未解锁':full?'已满':'学习';
+   const attrs=`${pressed(on)} aria-label="${name}，${desc}，${action}" ${locked?'disabled':''}`;
+   const body=`<b>${on?'✓ ':''}${name}</b><span>${action}</span><small>${desc}</small>`;
+   return btn(`talent-${a.id}-${key}-${on?0:1}`,body,'pu-talent',attrs)
+  }).join('');
+  return `<article class="pu-detail pu-training">
+   <div class="pu-id">${portrait(a)}<div>
+    <div class="pu-line"><strong>${Colony.nameOf(a)}</strong>${badge(a)}${specialty(a)}<span>${a.level} 级</span></div>
+    ${signature(a,true)}
+   </div></div>
+   <div class="pu-training-info">
+    <div class="pu-line"><b>进阶技能</b><strong aria-live="polite">${slots?'已学 '+active.length+' / '+slots:'2 级解锁'}</strong></div>
+    <div class="pu-note">2 级和 5 级各解锁一项，可随时免费换技能。</div>
+   </div>
+   <div class="pu-talents">${cards}</div>
+  </article>`
  }
  function editor(a,key){
   const current=a.priorities[key];
@@ -140,10 +182,14 @@ window.PeopleUI=(()=>{
  }
  function roster(){
   const c=s.colony;
-  const nav=Object.entries(tabs).map(([id,title])=>btn('tab-'+id,title+(id==='profile'?` <b>${c.crew.length}</b>`:id==='recruit'&&c.candidates.length?` <b>${c.candidates.length}</b>`:''),'',pressed(tab===id))).join('');
+  const counts={profile:c.crew.length,recruit:c.candidates.length};
+  const nav=Object.entries(tabs).map(([id,title])=>{
+   const count=counts[id]?` <b>${counts[id]}</b>`:'';
+   return btn('tab-'+id,title+count,'',pressed(tab===id))
+  }).join('');
+  const render={profile:resident,talents:resident,priority:matrix,recruit:recruitment};
   return `<section class="pu-panel"><nav class="pu-tabs" aria-label="居民管理">${nav}</nav>
-   ${tab==='profile'?profile(c):tab==='priority'?matrix(c):recruitment(c)}
-   ${settings(c)}</section>`
+   ${render[tab](c)}${settings(c)}</section>`
  }
  function act(op){
   const [,cmd,arg,key,v]=op.split('-'),id=Number(arg);
@@ -152,13 +198,16 @@ window.PeopleUI=(()=>{
   switch(cmd){
    case 'orders':return openPanel('orders');
    case 'tab':tab=arg;passing=null;editing='';break;
-   case 'detail':case 'person':
-    tab='profile';editing='';selected=id;focusOp='p-person-'+id;break;
+   case 'detail':case 'learn':case 'person':
+    if(cmd!=='person')tab=cmd==='detail'?'profile':'talents';
+    editing='';selected=id;focusOp='p-person-'+id;break;
    case 'edit':editing=editing===`${id}-${key}`?'':`${id}-${key}`;break;
    case 'priority':
     action={type:'priority',id,key,value:+v};editing='';focusOp=`p-edit-${id}-${key}`;break;
    case 'preset':action={type:'preset',id};editing='';focusOp='p-detail-'+id;break;
    case 'train':action={type:'train',id,key};break;
+   case 'talent':
+    action={type:'talent',id,key,value:v==='1'};focusOp=`p-talent-${id}-${key}-${1-v}`;break;
    case 'option':action={type:'option',key:arg,value:key==='1'};focusOp=`p-option-${arg}-${1-key}`;break;
    case 'ask':passing=id;focusOp='p-cancel';break;
    case 'cancel':passing=null;break;
@@ -174,10 +223,17 @@ window.PeopleUI=(()=>{
  // Only redraw when values visible on the current page actually change.
  function visibleState(c){
   const a=c.crew[selected]||c.crew[0];
-  const fields=tab==='profile'?
-   [c.crew.map(r=>[r.points,Colony.status(r)]),a.level,a.xp,a.completed,a.dig,a.build,a.gather,a.service,
-    Math.ceil(a.food),Math.ceil(a.energy),Math.ceil(a.air),s.inv.food,c.meals,Math.floor(c.power),Colony.capacity()]:
-   tab==='priority'?c.crew.map(r=>r.priorities):[dryBeds(),s.inv.food,c.candidates.length&&Colony.recruitCost()];
+  let fields;
+  switch(tab){
+   case 'priority':fields=c.crew.map(r=>r.priorities);break;
+   case 'recruit':fields=[dryBeds(),s.inv.food,c.candidates.length&&Colony.recruitCost()];break;
+   default:{
+    const stock=[s.inv.food,c.meals,Math.floor(c.power),Colony.capacity()];
+    fields=tab==='talents'?[stock,c.crew.map(r=>[r.level,r.talents])]:
+     [stock,c.crew.map(r=>[r.points,Colony.status(r)]),a.level,a.xp,a.completed,a.dig,a.build,a.gather,a.service,
+      Math.ceil(a.food),Math.ceil(a.energy),Math.ceil(a.air),a.talents]
+   }
+  }
   return JSON.stringify([c.auto,c.assist,c.mining,c.crew.length,c.orders.length,c.candidates[0]?.look,fields])
  }
  function prepare(){

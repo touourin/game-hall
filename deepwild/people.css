@@ -14,7 +14,7 @@
 .pu-good,.pu-id .pu-line:first-child>span:last-child{color:var(--teal)}
 .pu-short,.pu-low{color:#ffad88}
 .pu-tabs,.pu-controls{display:grid;gap:6px}
-.pu-tabs{grid-template-columns:1fr 1fr 1fr;background:var(--pu-deep);padding:4px;border-radius:10px}
+.pu-tabs{grid-template-columns:1.15fr 1fr 1.15fr .8fr;background:var(--pu-deep);padding:4px;border-radius:10px}
 .pu-tabs button,.pu-controls button{font-weight:600;min-height:38px;border:1px solid transparent;border-radius:7px}
 .pu-tabs button{color:var(--muted)}
 .pu-tabs button[aria-pressed=true]{color:var(--ivory);background:#35514e;border-color:#d4b77b8c}
@@ -34,7 +34,7 @@
 /* Founders and arriving crew */
 .pu-offers{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .pu-detail,.pu-offer,.pu-wait{background:var(--pu-surface);border:1px solid var(--pu-edge);border-radius:12px 6px 13px 7px}
-.pu-offer{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;
+.pu-offer{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto auto;
  align-content:start;align-items:center;justify-items:start;gap:11px 16px;padding:15px 16px;text-align:left;
  background:radial-gradient(ellipse at top left,#355654,transparent 82%),var(--pu-surface)}
 .pu-bio{display:grid;gap:5px;text-align:left}
@@ -43,9 +43,13 @@
 .pu-feature span{display:block;color:var(--ivory);font-size:13px}
 .pu-feature small,.pu-trait small{display:block;margin-top:2px}
 .pu-feature small{text-wrap:balance}
+.pu-signature{display:block;grid-column:1/-1;color:var(--pu-soft);font-size:13px;line-height:1.5}
+.pu-signature b{color:#9cede1;white-space:nowrap;margin-right:4px}
+.pu-signature b:before{content:"✦ ";font-size:12px}
+.pu-offer .pu-signature{align-self:start;text-wrap:balance}
 .pu-invite{min-height:37px;font-weight:700;border-radius:7px;color:#342319;background:linear-gradient(#ffdf98,#e5ab5c)}
 .pu-invite:disabled{opacity:.72;color:#cad2ca;background:#142d32}
-.pu-starter{cursor:pointer;grid-template-rows:auto 1fr;line-height:1.4}
+.pu-starter{cursor:pointer;grid-template-rows:auto auto 1fr;line-height:1.4}
 .pu-starter:hover:not(:disabled){border-color:var(--gold)}
 .pu-starter[aria-pressed=true]{border-color:var(--gold);background:linear-gradient(120deg,#425e51,#30463e);box-shadow:inset 0 0 0 1px #ffd18480}
 .pu-starter:disabled{opacity:.69}
@@ -58,6 +62,7 @@
 .pu-wait{padding:36px 10px;text-align:center}
 .pu-wait strong{display:block;font:700 34px/1.7 var(--serif);color:var(--gold)}
 /* Resident file */
+#window:has(.pu-panel){width:min(920px,96vw)}
 .pu-profile{display:grid;gap:14px;grid-template-columns:minmax(165px,27%) 1fr}
 .pu-list,.pu-table{overflow:auto;scrollbar-width:thin;scrollbar-color:#5a7776 transparent}
 .pu-team{display:grid;align-content:start;gap:12px;min-width:0}
@@ -78,7 +83,8 @@
 .pu-xp,.pu-vitals span{background:var(--pu-deep);border-radius:5px;overflow:hidden;height:6px;display:block}
 .pu-xp i,.pu-vitals i{display:block;height:100%;background:var(--gold)}
 .pu-trait{border-radius:7px;background:#10282d85;padding:8px 12px;font-size:13px}
-.pu-trait b{margin-right:10px;font-size:14px}
+.pu-trait>b{margin-right:10px;font-size:14px}
+.pu-trait .pu-signature{margin-top:5px}
 .pu-vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:13px}
 .pu-vitals b{float:right}
 .pu-vitals span{margin-top:5px}
@@ -94,6 +100,27 @@
 .pu-panel .pu-add{width:34px;height:34px;border-radius:6px;color:var(--gold);font-size:17px}
 .pu-add:not(:disabled){border-color:#eeba65a1}
 .pu-panel .pu-add:disabled{font-size:14px}
+/* Advanced skills */
+.pu-learn{display:grid;grid-template-columns:auto 1fr auto;gap:8px 16px;background:#153938;border:1px solid #70d8ba58;border-radius:7px;text-align:left;padding:10px 12px}
+.pu-learn b,.pu-training-info .pu-line b{color:var(--teal)}
+.pu-learn span{color:var(--pu-soft);font-size:13px}
+.pu-learn strong,.pu-training-info .pu-line strong{color:var(--gold);font-family:inherit;font-size:14px;line-height:1.4}
+.pu-training{align-content:start}
+.pu-training .pu-signature{margin-top:6px}
+.pu-training-info{padding-top:12px;border-top:1px solid var(--pu-edge)}
+.pu-training-info .pu-line{justify-content:space-between;margin-bottom:3px}
+.pu-talents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.pu-talent{display:grid;grid-template-columns:1fr auto;justify-items:start;align-content:start;gap:5px;text-align:left;padding:10px 12px;line-height:1.45;
+ border:1px solid var(--pu-edge);border-radius:9px;background:linear-gradient(125deg,#2d4e50,var(--pu-deep))}
+.pu-talent b{color:var(--ivory);font-size:15px}
+.pu-talent small{grid-column:1/-1;font-size:13px;color:var(--pu-soft)}
+.pu-talent span{padding:3px 8px;font-size:12px;font-weight:700;line-height:1.4;color:#342319;background:#f3c377;border-radius:5px}
+.pu-talent[aria-pressed=true]{background:linear-gradient(125deg,#2d6053,#153937);border-color:#88e5bf}
+.pu-talent[aria-pressed=true] b{color:#a6ffe0}
+.pu-talent[aria-pressed=true] span{background:#9fe6cc;color:#103631}
+.pu-talent:disabled{opacity:1;background:#173137}
+.pu-talent:disabled span{background:#2a4447;color:#b7cac9}
+.pu-talent:disabled b,.pu-talent:disabled small{color:#bbccca}
 /* Priority grid and its inline 0–5 editor */
 .pu-table{max-height:clamp(190px,53vh,475px);background:#102931;border-radius:9px}
 .pu-table table{width:100%;border-spacing:0;table-layout:fixed}
@@ -118,7 +145,10 @@
  .pu-offer{padding:12px;gap:9px 11px}
  .pu-orbit{width:62px}
  .pu-bio strong{font-size:19px}
- .pu-feature small,.pu-job{font-size:12px}
+ .pu-feature small,.pu-job,.pu-signature{font-size:12px}
+ .pu-learn{gap:6px;padding:9px}
+ .pu-talent{padding:8px;gap:4px}
+ .pu-talent small{font-size:12px}
  .pu-profile{gap:9px;grid-template-columns:145px 1fr}
  .pu-detail{gap:10px;padding:13px}
  .pu-skill,.pu-skills{gap:6px}
@@ -140,7 +170,13 @@
  .pu-invite{grid-row:1;grid-column:3;padding:5px 10px}
  .pu-feature{padding-top:6px}
  .pu-feature span{display:inline;margin-left:8px}
+ .pu-tabs{gap:3px}
  .pu-tabs button{font-size:13px;gap:4px}
+ .pu-training .pu-id{gap:10px}
+ .pu-training .pu-orbit{width:55px}
+ .pu-talents{gap:6px}
+ .pu-talent b{font-size:14px}
+ .pu-talent span{font-size:11px;padding:3px 5px}
  .pu-table th,.pu-table td{padding:4px 2px}
  .pu-table thead th,.pu-table .pu-link{font-size:12px}
  .pu-table thead th:first-child{width:15%}
@@ -150,6 +186,10 @@
 }
 @container (max-width:355px){
  .pu-panel .pu-tabs button{font-size:12px;gap:3px}
+ .pu-tabs{grid-template-columns:1.2fr .95fr 1.1fr .85fr}
+ .pu-learn span{font-size:12px}
+ .pu-talent{gap:5px 2px;padding:7px}
+ .pu-talent b{font-size:13px}
  .pu-tabs b{font-size:11px;padding:2px 4px}
  .pu-needs{font-size:12px;gap:4px}
  .pu-id .pu-orbit{width:55px}
@@ -182,9 +222,11 @@
 .pu-intro strong{font-size:16px;color:var(--ivory)}
 .pu-intro b{color:#efc7ff}
 .pu-starters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 10px}
-.pu-starter{gap:9px 12px;padding:14px;grid-template-columns:auto minmax(0,1fr)}
-.pu-starter .pu-orbit{width:clamp(64px,8.5cqw,86px)}
-.pu-starter .pu-feature b{font-size:15px}
+.pu-starter{gap:7px 12px;padding:12px;grid-template-columns:auto minmax(0,1fr)}
+.pu-starter .pu-orbit{width:clamp(58px,7.4cqw,76px)}
+.pu-starter .pu-feature{padding-top:6px;text-wrap:balance}
+.pu-starter .pu-feature small{display:inline;line-height:1.45}
+.pu-starter .pu-feature b{margin-right:7px;font-size:15px}
 .pu-starter .pu-bio{gap:3px}
 .pu-rare-label{display:inline-flex;width:max-content;align-items:center;font-size:12px;font-weight:700;color:#f4d8ff;background:#552e71;border:1px solid #ce97ec99;border-radius:6px;line-height:1.5;padding:0 6px}
 .pu-offer.pu-rare{background:radial-gradient(ellipse at 20% 10%,#674586,transparent 80%),linear-gradient(145deg,#292e4a,#2f2842);border-color:#cd99f1}
@@ -205,7 +247,7 @@
  .pu-starter{padding:12px 10px;gap:8px}
  .pu-starter .pu-bio strong{font-size:19px}
  .pu-starter .pu-orbit{width:56px}
- .pu-starter .pu-job,.pu-starter .pu-feature small{font-size:12px}
+ .pu-starter .pu-job,.pu-starter .pu-feature small,.pu-starter .pu-signature{font-size:12px}
  .pu-starter .pu-rare-label{font-size:11px;padding:0 4px}
  .pu-draft-actions{gap:7px}
  .pu-draft-actions button,.pu-draft-actions .go{min-width:auto;padding:8px 12px}

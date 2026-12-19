@@ -234,13 +234,14 @@ const Colony=(()=>{
   c.demo=true;save();return true
  }
  function required(a){return 22+a.level*10}
- function reward(a,n){
-  a.completed++;
+ function award(a,n){
   if(a.level>=10)return;
-  a.xp+=Residents.experience(a,n);
+  a.xp=Math.round((a.xp+Residents.experience(a,n))*10)/10;
   if(a.xp>=required(a)){
    a.xp-=required(a);a.level++;a.points++;
-   float(a.x+.5,a.y-1,nameOf(a)+' 升至 '+a.level+' 级');sound('level')
+   const unlock=a.level===2||a.level===5;
+   float(a.x+.5,a.y-1,nameOf(a)+' 升至 '+a.level+' 级');sound('level');
+   if(unlock)tell(nameOf(a)+' 解锁进阶技能位 · 按 R 装备',3)
   }
  }
  function role(j){return Residents.role(j.kind)}
@@ -333,11 +334,23 @@ const Colony=(()=>{
  function complete(a,j){
   let {kind,x,y,plan}=j,c=s.colony,o=at(x,y);
   if(finished(j)||reason(j)||j.ore&&(!c.mining||!OreSurvey.safe(w,s,x,y)))return;
+  const skill=Residents.signature(a);
   switch(kind){
-   case 'dig':mine(x,y,true);break;
+   case 'dig':{
+    const ore=block(x,y);
+    mine(x,y,true);
+    if(block(x,y))return;
+    skill.dig?.(a,j,ore);
+    break
+   }
    case 'build':if(!place(plan,x,y,true))return;break;
    case 'remove':if(j.wire)unwire(x,y);else if(j.duct)unduct(x,y);else if(j.pipe)unpipe(x,y);else remove(o);break;
-   case 'gather':collect(thing(x,y),true);break;
+   case 'gather':{
+    const resource=thing(x,y);
+    collect(resource,true);
+    if(skill.tree&&resource.kind==='tree')gain({wood:1},x+.5,y);
+    break
+   }
    case 'eat':
     if(c.meals){
      let dining=s.buildings.some(b=>b.kind==='kitchen'&&Habitat.benefit(b.x,b.y)==='dining');
@@ -347,15 +360,26 @@ const Colony=(()=>{
     return;
    case 'tend':
     if(o?.kind!=='farm'||o.age<95)return;
-    o.age=0;s.harvest++;gain({food:Residents.harvest(a),seed:1},x,y);Expedition.record(0);break;
-   case 'cook':
+    o.age=0;s.harvest++;
+    gain({food:Residents.harvest(a),seed:1+(skill.seed||0)},x,y);
+    skill.tend?.(a,j);
+    Expedition.record(0);break;
+   case 'cook':{
     if(o?.kind!=='kitchen'||!s.inv.coal||s.inv.food<2)return;
-    s.inv.food-=2;s.inv.coal--;c.meals+=3;float(x,y,'热餐 +3');Expedition.record(2);break;
-   case 'study':if(o?.kind!=='desk')return;break;
-   case 'power':break;
+    const meals=3+(skill.meals||0);
+    s.inv.food-=2;s.inv.coal--;c.meals+=meals;
+    skill.cook?.(a);
+    float(x,y,'热餐 +'+meals);Expedition.record(2);break
+   }
+   case 'study':
+    if(o?.kind!=='desk')return;
+    skill.study?.(a,j,award);break;
+   case 'power':skill.power?.(a);break;
    default:return
   }
-  reward(a,Power.cable(plan)||j.wire||plan==='pipe'||plan==='duct'||j.pipe||j.duct?1:kind==='build'?7:kind==='study'?12:kind==='dig'?4:5);
+  a.completed++;
+  const segment=Power.cable(plan)||j.wire||plan==='pipe'||plan==='duct'||j.pipe||j.duct;
+  award(a,segment?1:({build:7,study:12,dig:4}[kind]||5));
   let i=c.orders.indexOf(j);if(i>=0)c.orders.splice(i,1)
  }
  function falling(a,r,dt){
@@ -367,12 +391,14 @@ const Colony=(()=>{
  }
  function advance(a,r,dt){
   let fresh=Geology.freshAir(w,a.x,a.y-1)&&!wet(a.x,a.y-1);
-  a.air=clamp(a.air+dt*(fresh?15:-6),0,100);
+  const airUse=Residents.equipped(a,'breath')?3.9:6;
+  a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;
   if((!fresh&&kind!=='escape'&&j)||(fresh&&kind==='escape')){reset(r);return}
   let resting=kind==='sleep'||kind==='rest';
-  a.food=Math.max(0,a.food-dt*(w.planet===2?1.2:1)*(Residents.food[a.trait]||1)*(s.hard?.4:.31)*(j&&!resting?1.2:.78));
-  if(!resting||r.path.length)a.energy=Math.max(0,a.energy-dt*(Residents.energy[a.trait]||1)*(kind==='power'?2.6:j?.66:.19));
+  const appetite=(Residents.food[a.trait]||1)*(Residents.equipped(a,'ration')?.85:1);
+  a.food=Math.max(0,a.food-dt*(w.planet===2?1.2:1)*appetite*(s.hard?.4:.31)*(j&&!resting?1.2:.78));
+  if(!resting||r.path.length)a.energy=Math.max(0,a.energy-dt*Residents.exertion(a,kind)*(kind==='power'?2.6:j?.66:.19));
   if(!j){
    if(falling(a,r,dt))return;
    if((r.wait-=dt)<=0)queue(a,r);
@@ -390,7 +416,7 @@ const Colony=(()=>{
   if(r.path.length){
    let to=r.path[0],dx=to.x-a.x,dy=to.y-a.y;
    if(dx)a.dir=Math.sign(dx);
-   const stride=dt*3.85*(Residents.move[a.trait]||1)*(kind==='escape'&&wet(a.x,a.y)?.68:1);
+   const stride=dt*3.85*Residents.walking(a,kind)*(kind==='escape'&&wet(a.x,a.y)?.68:1);
    r.dx+=dx*stride;r.dy+=dy*stride;
    if(Math.abs(r.dx)>=1||Math.abs(r.dy)>=1){
     a.x=to.x;a.y=to.y;r.dx=r.dy=0;r.path.shift()
@@ -404,12 +430,13 @@ const Colony=(()=>{
   if(resting){
    let bed=kind==='sleep';
    if(bed&&(at(x,y)?.kind!=='bed'||wet(x,y))){reset(r);return}
-   a.energy=Math.min(100,a.energy+dt*(bed?(Habitat.benefit(x,y)==='dorm'?6.4:4):1.3));
+   const recovery=bed?(Habitat.benefit(x,y)==='dorm'?6.4:4):1.3;
+   a.energy=Math.min(100,a.energy+dt*recovery*(bed&&Residents.equipped(a,'rest')?1.3:1));
    r.progress=a.energy/100;
    if(a.energy>=(bed?99:57)||a.food<15&&(s.inv.food||s.colony.meals))reset(r);
    return
   }
-  let bonus=(1+.16*a[role(j)]+(a.specialty===Residents.task(kind)?.25:0)+.03*(a.level-1))*Residents.speed(a,j);
+  let bonus=(1+.16*a[role(j)]+(a.specialty===Residents.task(kind)?.25:0)+.03*(a.level-1))*Residents.workRate(a,j);
   if(kind==='build'&&Habitat.benefit(x,y)==='shop')bonus*=1.3;
   if(kind==='study'&&s.colony.orders.length){reset(r);return}
   if(kind==='power'){

@@ -83,13 +83,19 @@ def _valid_command(command: dict[str, Any]) -> bool:
             and key in {"assist", "auto", "mining"}
             and isinstance(value, bool)
         )
-    if kind in {"priority", "train", "preset"}:
+    if kind in {"priority", "train", "talent", "preset"}:
         if not _integer(command.get("id"), 224 * 114):
             return False
         if kind == "preset":
             return fields == {"id"}
         if kind == "train":
             return fields == {"id", "key"} and key in {"dig", "build", "gather", "service"}
+        if kind == "talent":
+            return (
+                fields == {"id", "key", "value"}
+                and key in {"stride", "breath", "rest", "ration", "miner", "mason", "botany", "mentor"}
+                and isinstance(value, bool)
+            )
         return (
             fields == {"id", "key", "value"}
             and key in {"dig", "build", "gather", "tend", "cook", "power", "study"}

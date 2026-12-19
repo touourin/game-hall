@@ -77,7 +77,7 @@ async function run(){
     assert.deepEqual(start.state.picks,[0,1,2,3]);
     assert.equal(initial.seed,seed);
     assert.equal(initial.w.planet,seed%3);
-    assert.deepEqual(initial.colony.crew.map(nameOf),['阿榛','朔风','芽芽','铁杉']);
+    assert.deepEqual(initial.colony.crew.map(nameOf),['砾火','弦尺','桑露','逐风']);
     assert.deepEqual(initial.colony.crew.map(c=>c.owner),[0,1,0,1]);
     const index=(x,y)=>y*initial.w.w+x;
     const wall=[index(121,38),index(121,39),index(122,38),index(122,39)];
@@ -190,7 +190,7 @@ async function run(){
     assert.deepEqual(restored.state.s.inv,paused.state.s.inv);
     assert.equal(restored.state.s.elapsed,paused.state.s.elapsed);
     assert.equal(restored.state.s.w.springReached,true);
-    assert.deepEqual(restored.state.s.colony.crew.map(nameOf),['阿榛','朔风','芽芽','铁杉']);
+    assert.deepEqual(restored.state.s.colony.crew.map(nameOf),['砾火','弦尺','桑露','逐风']);
     const next=await post('sync',{code,token:guest.token,seq:restored.ack+1,actions:[priority(1,'dig',3)]});
     assert.equal(next.ack,restored.ack+1);
     assert.deepEqual(next.errors,[]);

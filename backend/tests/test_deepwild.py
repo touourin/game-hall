@@ -149,6 +149,30 @@ def test_only_commands_are_queued_with_strict_types_and_independent_seat_limits(
     assert room.state.actions[-1] == [second.seat, {"type": "pick", "look": 0}]
 
 
+def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
+    _, manager, room, _ = expedition()
+    command = {"type": "talent", "id": 0, "key": "stride", "value": True}
+    for change in (
+        {"id": -1}, {"id": 224 * 114}, {"id": False}, {"id": 0.5},
+        {"key": "dig"}, {"key": "guard"}, {"key": []},
+        {"value": 0}, {"value": 1}, {"value": "true"}, {"value": None},
+        {"level": 10}, {"planet": 3},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**command, **change})
+    for missing in ("id", "key", "value"):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {k: v for k, v in command.items() if k != missing})
+    assert not room.state.actions
+    for key in ("stride", "breath", "rest", "ration", "miner", "mason", "botany", "mentor"):
+        submit(manager, room, 0, "talent", id=0, key=key, value=True)
+        submit(manager, room, 1, "talent", id=224 * 114 - 1, key=key, value=False, planet=0)
+        assert room.state.actions[-2:] == [
+            [0, {**command, "key": key}],
+            [1, {**command, "key": key, "id": 224 * 114 - 1, "value": False, "planet": 0}],
+        ]
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required for simulation")
 async def test_draft_commands_do_not_accumulate_while_partner_is_offline():
     engine, manager, room, token = expedition()

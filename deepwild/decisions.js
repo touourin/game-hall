@@ -13,6 +13,9 @@ const Decisions=(()=>{
     for(let [k,v] of Object.entries(Residents.preset(who.specialty)))Colony.priority(who.id,k,v);
     return '';
    case 'option':if(Colony.setOption(k,a.value))return '';break;
+   case 'talent':
+    if(!who||typeof k!=='string')break;
+    return Residents.equip(who,k,a.value);
    case 'train':
     if(who&&typeof k==='string'&&Object.hasOwn(Colony.roles,k)&&who.points&&who[k]<5){
      who[k]++;who.points--;sound('level');return ''

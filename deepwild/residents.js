@@ -26,30 +26,115 @@ const Residents=(()=>{
  const last='遥川禾芽月舟歌羽秋岚石宁枫霜桥鹿苏野白葵葭朵丘棠青屿茗牧阳芒夏雾兰泉柠风';
  // look identifies an applicant in a command. Pioneer IDs keep named artwork
  // separate from procedurally generated residents in older saves.
+ // A signature can modify a rate or run once after successful work.
+ // Look up the effect by ID so changes to the displayed name don't affect play.
+ const signatures={
+  drill:{work:j=>j.kind==='dig'&&[3,4].includes(block(j.x,j.y))?1.25:1},
+  joinery:{work:j=>j.kind==='build'&&['wall','ladder'].includes(j.plan)?1.3:1},
+  seed:{seed:1},
+  scout:{walk:kind=>kind==='gather'?1.35:1},
+  stew:{meals:1},
+  dynamo:{energy:kind=>kind==='power'?.65:1},
+  night:{work:j=>j.kind==='study'&&nightAt()>.4?1.4:1},
+  lumber:{tree:true},
+  teach:{study:teach},
+  recharge:{power:a=>restoreEnergy(a,5)},
+  chisel:{work:j=>j.kind==='dig'&&[2,6].includes(block(j.x,j.y))?1.3:1},
+  hearth:{cook:a=>companions(a).forEach(b=>restoreEnergy(b,8))},
+  furniture:{work:j=>j.kind==='build'&&['bed','door','locker'].includes(j.plan)?1.35:1},
+  retreat:{walk:kind=>kind==='escape'?1.5:1},
+  prospect:{dig:prospect},
+  stars:{study:a=>restoreEnergy(a,12)},
+  salvage:{work:j=>j.kind==='remove'?1.5:1},
+  pollen:{tend:pollinate}
+ };
+ function restoreEnergy(a,n){a.energy=Math.min(100,a.energy+n)}
+ const nearby=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<=9;
+ const companions=a=>s.colony.crew.filter(b=>a!==b&&nearby(a,b));
+ function teach(a,j,award){
+  for(const b of companions(a))if(b.level<10){
+   award(b,3);
+   float(b.x+.5,b.y-1,'讲习 · 经验 +3')
+  }
+ }
+ function prospect(a,j,ore){
+  if(![3,4,5,8].includes(ore))return;
+  a.oreCount=((a.oreCount||0)+1)%4;
+  if(!a.oreCount)gain({[loot[ore]]:1},j.x+.5,j.y)
+ }
+ function pollinate(a,j){
+  for(const farm of s.buildings){
+   if(farm.kind!=='farm'||!farm.active||!nearby(j,farm)||farm.x===j.x&&farm.y===j.y)continue;
+   farm.age=Math.min(95,farm.age+12)
+  }
+ }
+ // The position of each entry is a permanent save ID. New entries go at the end.
  const pioneers=[
-  ['阿榛','dig','lively'],['朔风','build','steady'],['芽芽','tend','outgoing'],['铁杉','gather','solitary'],
-  ['小满','cook','early'],['长夏','power','curious'],['团团','study','owl'],['秋野','gather','early'],
-  ['云笺','study','frugal'],['飞梭','power','ambitious'],['砂糖','dig','solitary'],['麦酥','cook','hearty'],
-  ['岩冬','build','lively'],['白帆','gather','frugal'],['曜石','dig','resonance'],['望舒','study','starlight'],
-  ['铆钉','build','mechanic'],['花汐','tend','bloom']
- ];
+  ['砾火','dig','lively','drill','裂岩钻','开采铜脉和煤层快 25%'],
+  ['弦尺','build','steady','joinery','榫卯术','砌墙和架梯快 30%'],
+  ['桑露','tend','outgoing','seed','留种','每次收田多得 1 颗种子'],
+  ['逐风','gather','solitary','scout','疾行','前往采集点时移速提高 35%'],
+  ['栗酥','cook','early','stew','炖煮','每锅多做 1 份热餐'],
+  ['霆光','power','curious','dynamo','稳压','踩踏轮时精力消耗少 35%'],
+  ['团团','study','owl','night','夜读','夜间在研究台学习快 40%'],
+  ['秋野','gather','early','lumber','伐木','每次伐木多得 1 份木材'],
+  ['云笺','study','frugal','teach','讲习','完成研究时，三格内同伴获 3 经验'],
+  ['飞梭','power','ambitious','recharge','回充','每轮发电结束恢复 5 精力'],
+  ['砂糖','dig','solitary','chisel','凿石','挖普通岩石和玄武岩快 30%'],
+  ['麦酥','cook','hearty','hearth','暖炉','做饭后，三格内同伴恢复 8 精力'],
+  ['岩冬','build','lively','furniture','精工','建造床、门和储物柜快 35%'],
+  ['白帆','gather','frugal','retreat','踏浪','遇险撤离时移速提高 50%'],
+  ['曜石','dig','resonance','prospect','勘脉','每采 4 格矿脉，多得 1 份该矿'],
+  ['望舒','study','starlight','stars','观星','完成研究时恢复 12 精力'],
+  ['铆钉','build','mechanic','salvage','快拆','拆除设施与管线快 50%'],
+  ['花汐','tend','bloom','pollen','授粉','收田后，三格内生长中的田快进 12 秒']
+ ].map(([name,specialty,trait,key,skill,desc])=>({
+  name,specialty,trait,signature:{name:skill,desc,...signatures[key]}
+ }));
+ const talents={
+  stride:{name:'轻步',desc:'移动速度提高 15%'},
+  breath:{name:'调息',desc:'储氧消耗少 35%，撤离快 20%'},
+  rest:{name:'深眠',desc:'在床上睡眠时精力恢复快 30%'},
+  ration:{name:'节粮',desc:'饱食消耗少 15%'},
+  miner:{name:'掘进',desc:'开挖速度提高 15%'},
+  mason:{name:'营造',desc:'施工速度提高 15%'},
+  botany:{name:'园艺',desc:'采集和农务速度提高 20%'},
+  mentor:{name:'切磋',desc:'三格内有同伴时，经验多 20%'}
+ };
  // The first six IDs also identify the original settlers in old saves.
  const originalCount=6;
  const starters=[0,1,2,3],offerCount=8,rareRate=8,refreshes=3;
  const roster=pioneers.map((_,id)=>id);
- const rareIds=roster.filter(id=>Object.hasOwn(rareTraits,pioneers[id][2]));
+ const rareIds=roster.filter(id=>Object.hasOwn(rareTraits,pioneers[id].trait));
  const commonIds=roster.filter(id=>!starters.includes(id)&&!rareIds.includes(id));
  const rare=a=>rareIds.includes(a.pioneer);
  // Portrait keys are never saved. Keep them outside the range of recruit IDs.
  const costumeBase=2**31;
  const art=a=>a.pioneer>=originalCount?costumeBase+a.pioneer:a.look;
+ // Unnamed travelers learn the signature of the first pioneer in their trade.
+ const teachers=new Map();
+ for(const p of pioneers)if(!teachers.has(p.specialty))teachers.set(p.specialty,p);
+ function signature(a){
+  const id=a.pioneer??(a.look<originalCount?a.look:null);
+  return (pioneers[id]||teachers.get(a.specialty)).signature
+ }
+ const slots=a=>Number(a.level>=2)+Number(a.level>=5);
+ const equipped=(a,key)=>a.talents?.includes(key)===true;
+ function equip(a,key,on){
+  if(typeof on!=='boolean'||!Object.hasOwn(talents,key))return '未知进阶技能';
+  const learned=a.talents||[];
+  if(equipped(a,key)===on)return '';
+  if(on&&learned.length>=slots(a))return slots(a)?'进阶技能位已满，请先卸下一项':'升到 2 级后解锁进阶技能';
+  a.talents=on?[...learned,key]:learned.filter(k=>k!==key);
+  return ''
+ }
  function pioneer(id,look=id){
-  const [,specialty,trait]=pioneers[id];
+  const {specialty,trait}=pioneers[id];
   return {look,pioneer:id,specialty,trait,priorities:preset(specialty)}
  }
  function nameOf(a){
-  if(a.pioneer!==undefined)return pioneers[a.pioneer][0];
-  if(a.look<originalCount)return pioneers[a.look][0];
+  if(a.pioneer!==undefined)return pioneers[a.pioneer].name;
+  if(a.look<originalCount)return pioneers[a.look].name;
   const n=a.look-originalCount,lap=floor(n/(first.length*last.length));
   return first[n%first.length]+last[(n*13+floor(n/first.length))%last.length]+(lap?'·'+(lap+1):'')
  }
@@ -167,19 +252,35 @@ const Residents=(()=>{
   let ids=new Set(),named=new Set();
   return [...c.crew,...c.candidates].every(a=>{
    if(!a||!Number.isInteger(a.look)||a.look<0||a.look>=c.nextLook||ids.has(a.look)||!Object.hasOwn(traits,a.trait)||!Object.hasOwn(jobs,a.specialty))return false;
+   if(a.talents!==undefined&&(!Array.isArray(a.talents)||a.talents.length>slots(a)||
+      new Set(a.talents).size!==a.talents.length||!a.talents.every(k=>typeof k==='string'&&Object.hasOwn(talents,k))))return false;
+   if(a.oreCount!==undefined&&(!Number.isInteger(a.oreCount)||a.oreCount<0||a.oreCount>=4))return false;
    if(a.pioneer!==undefined){
     if(!Number.isInteger(a.pioneer)||!pioneers[a.pioneer]||named.has(a.pioneer)||
-     a.specialty!==pioneers[a.pioneer][1]||a.trait!==pioneers[a.pioneer][2])return false;
+     a.specialty!==pioneers[a.pioneer].specialty||a.trait!==pioneers[a.pioneer].trait)return false;
     named.add(a.pioneer)
    }
    ids.add(a.look);
    return a.priorities&&Object.keys(jobs).every(k=>Number.isInteger(a.priorities[k])&&a.priorities[k]>=0&&a.priorities[k]<=5)
   })
  }
+ function workRate(a,j){
+  const personal=signature(a).work?.(j)??1;
+  const talent={dig:'miner',build:'mason',gather:'botany',tend:'botany'}[j.kind];
+  const trained=equipped(a,talent)?(talent==='botany'?1.2:1.15):1;
+  return speed(a,j)*personal*trained
+ }
+ function walking(a,kind){
+  const escape=kind==='escape'&&equipped(a,'breath')?1.2:1;
+  return (move[a.trait]||1)*(signature(a).walk?.(kind)??1)*(equipped(a,'stride')?1.15:1)*escape
+ }
+ function exertion(a,kind){
+  return (energy[a.trait]||1)*(signature(a).energy?.(kind)??1)
+ }
  function speed(a,j){
   switch(a.trait){
    case 'outgoing':case 'solitary':{
-    let near=s.colony.crew.some(b=>a!==b&&(a.x-b.x)**2+(a.y-b.y)**2<=9);
+    const near=s.colony.crew.some(b=>a!==b&&nearby(a,b));
     return a.trait==='outgoing'?(near?1.22:.94):(near?.94:1.24)
    }
    case 'resonance':return j.kind==='dig'?1.4:1;
@@ -193,14 +294,16 @@ const Residents=(()=>{
   }
  }
  function experience(a,n){
-  if(a.trait==='starlight')return 1.5*n;
-  return a.trait==='curious'?Math.round(n*1.3):n
+  if(a.trait==='starlight')n*=1.5;
+  if(a.trait==='curious')n=Math.round(n*1.3);
+  return equipped(a,'mentor')&&s.colony.crew.some(b=>a!==b&&nearby(a,b))?n*1.2:n
  }
  const harvest=a=>3+(a.gather>=3?1:0)+(a.trait==='bloom'?1:0);
  const move={lively:1.25,steady:.92,frugal:.94},food={bloom:.85,curious:1.1,frugal:.75,hearty:1.08},energy={resonance:1.1,lively:1.12,steady:.8,ambitious:1.08};
  return {
   jobs,traits,skills,role,task,preset,nameOf,art,costumeBase,
+  talents,signature,slots,equip,equipped,
   pioneer,rare,rareRate,refreshes,draft,choose,selection,offer,batch,settle,valid,migrate,
-  speed,move,food,energy,experience,harvest
+  speed,move,food,energy,experience,harvest,workRate,walking,exertion
  }
 })();
