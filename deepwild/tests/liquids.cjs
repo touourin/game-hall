@@ -41,7 +41,7 @@ test('freshwater saves need no conversion, and invalid contents are rejected',()
  assert.equal(Liquid.kind(w,I),'water');
  assert.equal(Liquid.amount(w,I,'water'),8);
  assert(Liquid.valid(w));
- for(const liquid of [null,[],{[I]:0},{[I]:-1},{[I]:65536},{[I]:0.5},{[I]:0x4113},{[I+1]:1},{'01':2}]){
+ for(const liquid of [null,[],{[I]:0},{[I]:-1},{[I]:0x100000000},{[I]:0x90000000},{[I]:0.5},{[I]:0x4113},{[I+1]:1},{'01':2}]){
   assert(!Liquid.valid({...w,liquid}))
  }
  for(const k of Liquid.keys){
@@ -52,7 +52,7 @@ test('freshwater saves need no conversion, and invalid contents are rejected',()
  }
 });
 
-test('falling, stratification, wall displacement and resuming preserve all five quantities',()=>{
+test('falling, stratification, wall displacement and resuming preserve the original five quantities',()=>{
  const w=box();
  for(let n=0;n<5;n++)fill(w,I-W*n,['oil','water','sewage','brine','lava'][n]);
  const original=totals(w);

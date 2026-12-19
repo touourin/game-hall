@@ -3,10 +3,12 @@ const Colony=(()=>{
  const facilities=['bed','door','locker','kitchen','mill','battery','lamp','desk'];
  const {nameOf,skills:roles,jobs}=Residents;
  const action={dig:'开挖',gather:'采集',build:'施工',remove:'拆除',sleep:'睡觉',rest:'歇脚',eat:'吃饭',tend:'收获',cook:'做饭',power:'发电',study:'研习',escape:'撤离',yield:'让路'};
- const natural=['tree','fern','boulder','berry','mushroom','crystal'];
+ const natural=['tree','fern','boulder','berry','mushroom','crystal','chest'];
  const MAX=480;
  let turn=0,ores=[],fieldCache,leaderTimer=0,obstacle='',obstacleTimer=0;
  let active=[],planning=false,dirty=true,revision=0,scanTimer=0;
+ // Old valley worlds grant seals at guarded relics. Planets use survey goals.
+ const gatherable=o=>natural.includes(o.kind)||!w.landing&&o.kind==='relic';
  function idle(){return {job:null,path:[],wait:0,progress:0,dx:0,dy:0,dir:0,alarm:''}}
  function init(){
   if(!s.colony){
@@ -94,6 +96,7 @@ const Colony=(()=>{
  }
  function reason(j){
   let {x,y,kind,plan}=j;
+  if(kind==='gather'&&thing(x,y)?.guard)return '先用弩炮塔击败石碑守卫';
   if(kind==='dig'){
    let b=block(x,y),o=at(x,y-1),a=thing(x,y-1);
    if(!b||b===7)return '已清空';
@@ -113,7 +116,7 @@ const Colony=(()=>{
  }
  function finished(j){
   let {x,y,kind}=j,o=thing(x,y);
-  if(kind==='gather')return !o||!natural.includes(o.kind)||o.ready>s.elapsed;
+  if(kind==='gather')return !o||!gatherable(o)||o.ready>s.elapsed;
   if(kind==='dig')return !block(x,y)||block(x,y)===7;
   if(j.wire)return !Power.has(w,x,y);
   if(Power.cable(j.plan))return Power.has(w,x,y)>=Power.rating(j.plan);
@@ -134,7 +137,8 @@ const Colony=(()=>{
   const removing=removesConduit(k);
   if(!w.landing&&(planetPlan(k)||removing))return 0;
   if(x<1||x>=w.w-1||y<2||y>=w.h-1||list.length>=MAX)return 0;
-  if(!removing&&!conduitLayer(k)&&Expedition.protectedCell(x,y))return 0;
+  const recovering=k==='gather'&&thing(x,y)?.kind==='chest';
+  if(!removing&&!recovering&&!conduitLayer(k)&&Expedition.protectedCell(x,y))return 0;
   const add=(kind,plan)=>{
    if(list.length>=MAX||list.some(o=>o.kind===kind&&o.x===x&&o.y===y&&
      (kind!=='build'||conduitLayer(plan)===conduitLayer(o.plan))))return 0;
@@ -286,7 +290,7 @@ const Colony=(()=>{
  }
  function freshCell(i){
   const x=i%w.w,y=floor(i/w.w)-1;
-  return !Liquid.lavaContact(w,i)&&Geology.freshAir(w,x,y)&&!wet(x,y)
+  return !Liquid.hazard(w,i)&&Geology.freshAir(w,x,y)&&!wet(x,y)
  }
  function safeCell(i){
   return freshCell(i)&&(!w.landing||!Thermal.unsafe(w,i))
@@ -315,7 +319,7 @@ const Colony=(()=>{
    }
    if(!best){
     const i=a.y*w.w+a.x;
-    r.alarm=Liquid.lavaContact(w,i)?'岩浆求援':wet(a.x,a.y-1)?'被淹求援':
+    r.alarm=Liquid.hazard(w,i)?'危险液体 · 求援':wet(a.x,a.y-1)?'被淹求援':
      w.landing&&Thermal.unsafe(w,i)?'温度危险 · 求援':'缺氧求援';
     r.wait=.6;return
    }
@@ -431,10 +435,10 @@ const Colony=(()=>{
  function advance(a,r,dt){
   const feet=a.y*w.w+a.x,fresh=freshCell(feet);
   const extreme=w.landing&&Thermal.unsafe(w,feet),safe=fresh&&!extreme;
-  const risk=w.landing?Liquid.lavaContact(w,feet)?'lava':Gas.hazard(w,feet-w.w):'';
+  const risk=w.landing?Liquid.hazard(w,feet)||Gas.hazard(w,feet-w.w):'';
   if(w.landing)Gas.exposure(a,risk,dt,fresh,r.job?.kind==='sleep'&&!r.path.length);
   const danger=risk&&risk!=='polluted';
-  if(danger||extreme)a.energy=Math.max(0,a.energy-dt*(risk==='lava'?18:3));
+  if(danger||extreme)a.energy=Math.max(0,a.energy-dt*(risk==='lava'||risk==='metal'?18:risk==='acid'?8:3));
   const airUse=(Residents.equipped(a,'breath')?3.9:6)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;

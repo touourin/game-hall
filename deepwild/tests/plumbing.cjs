@@ -185,20 +185,20 @@ test('two pumps competing for the last free unit only charge one pump',()=>{
   near(s.buildings[0].fuel,2-tick);
 });
 
-test('each liquid can be pumped selectively without changing the other four',()=>{
+test('all nine liquid filters select a single component from a full eight-part mixture',()=>{
   for(const key of Liquid.keys){
     const s=fixture(),{w,buildings:[pump,out]}=s;
     pump.mode=out.mode=key;
     Liquid.set(w,source,'water',0);
-    // Deliberately include all five liquids in a single intake tile.
-    for(const k of Liquid.keys){
+    const batch=[key,...Liquid.keys.filter(k=>k!==key)].slice(0,8);
+    for(const k of batch){
       const i=at(2,11);
       Liquid.set(w,i,k,1);
       assert.equal(Liquid.transfer(w,i,source,1,k),1);
     }
     step(s);
     for(const k of Liquid.keys){
-      assert.equal(Liquid.amount(w,source,k),Number(k!==key));
+      assert.equal(Liquid.amount(w,source,k),Number(batch.includes(k)&&k!==key));
       assert.equal(Liquid.amount(w,target,k),Number(k===key));
     }
     assert.equal(pump.liquid,key);assert.equal(out.liquid,key);

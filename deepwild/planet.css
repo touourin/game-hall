@@ -9,6 +9,7 @@
 .planet em{font-style:normal;text-align:center;border-radius:6px;background:var(--planet);color:#13252b;width:100%;padding:9px 3px;font-weight:bold;margin-top:8px}
 .planet:disabled{opacity:.82}.planet:disabled em{background:#253944;color:#f3d197}
 #mission{grid-column:span 2;font-size:12px!important;color:#aef1e2;line-height:1.45;text-align:left;display:grid;justify-items:start;gap:1px!important;padding:6px 10px!important}
+#colonyNav>[data-op=crew]{grid-column:1/-1}
 #mission strong{color:#ffda8a;font-size:13px}#mission small{font-size:11px}
 #mission kbd{margin-left:8px}
 #crewList{max-height:48vh;overflow:auto;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#637777 transparent;touch-action:pan-y;padding:3px}
@@ -138,7 +139,6 @@
 @media(max-width:670px) and (min-height:511px) and (max-height:735px){
  #hud:has(#meter:not([hidden]) #gasControls:not([hidden])) #ductTools,
  #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #waterTools{display:none}
- #meter:has(:is(#gasControls,#liquidControls):not([hidden])){max-height:max(139px,calc(100vh - 395px))}
 }
 
 #airworks{grid-column:span 1;color:#9bf7d5}
@@ -152,7 +152,8 @@
 #gasRule,#liquidRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
 #gasChoices,#liquidChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
 #liquidChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
-#gasChoices :is([data-op=v-gas-auto],[data-op=v-gas-rest]){grid-column:span 2}
+#liquidChoices [data-op=v-liquid-auto]{grid-column:1/-1}
+#gasChoices :is([data-op=v-gas-ammonia],[data-op=v-gas-auto],[data-op=v-gas-rest]){grid-column:span 2}
 :is(#gasControls,#liquidControls) button{border-radius:5px;background:#183f48;color:var(--tint);min-height:28px;padding:2px;font-size:11px;border:1px solid #98c4ad5c}
 :is(#gasControls,#liquidControls) button.current{color:#171c24}
 @media(max-width:1350px),(max-height:650px){
@@ -169,14 +170,13 @@
  #meter:has(#gasControls:not([hidden])) #depthLine.empty{display:none}
 }
 @media(max-height:510px){
- #meter:has(:is(#gasControls,#liquidControls):not([hidden])) #meterMix{display:none}
  #colonyNav:has(#ductTools:not([hidden])) #starter,#colonyNav:has(#waterTools:not([hidden])) #starter{display:none}
 }
 @media(max-width:950px),(max-height:510px) {
  #ductTools{grid-template-columns:1fr 1fr 1.25fr 1.25fr 1fr;gap:0;padding:2px}
  #colonyNav #ductTools button{font-size:9px!important}
 }
-#meter:has(:is(#gasControls,#liquidControls):not([hidden])) #pipeInfo{font-size:11px}
+#meter.routing #pipeInfo{font-size:11px}
 
 /* Electrical tools and the pinned circuit inspector. */
 #electricity{color:#ffdd86}
@@ -227,31 +227,61 @@
 }
 @media(max-height:510px){
  #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])){top:85px;gap:3px;max-height:calc(100vh - 153px);overflow:auto}
- #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) #mode,#colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) [data-op=crew]{display:none}
+ #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) [data-op=crew]{display:none}
  :is(#powerTools,#thermalTools) canvas{width:16px;height:16px}
  #powerMeter .powerTrack{height:4px}
  #meter:has(#powerMeter:not([hidden])){max-height:calc(100vh - 146px)}
 }
 #powerMeter.isolated :is(.powerTrack,.powerData){display:none}
 
-/* Keep the liquid selector and pump switch together on compact screens.
-   Full circuit details remain available in the electricity overlay. */
-@media(max-height:510px),(max-width:670px){
- #meter:has(#liquidControls:not([hidden])):not(.electro) :is(.powerTrack,.powerData,#powerInfo,#depthLine.empty){display:none}
- #meter:has(#liquidControls:not([hidden])) #liquidChoices button{min-height:25px}
+/* A pinned pump or filter shares the left column with portraits. Keep
+   the selector and switch together. The K overlay shows full circuit data. */
+@media(max-height:810px),(max-width:670px){
+ #hud:has(#meter.routing:not([hidden])) #crewList{display:none}
 }
-@media(max-height:510px){
- #meter:has(#liquidControls:not([hidden])) #liquidRule{font-size:10px;line-height:1.25}
- #meter:has(#liquidControls:not([hidden])):not(.electro) #meterState{display:none}
- #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #crewList{display:none}
+@media(max-height:510px),(max-width:670px){
+ #meter.routing :is(#meterMix,#depthLine.empty){display:none}
+ #meter.routing:not(.electro) :is(.powerTrack,.powerData,#powerInfo){display:none}
+ :is(#liquidChoices,#gasChoices) button{min-height:25px}
 }
 @media(max-width:670px) and (min-height:511px){
  #hud:has(#waterTools:not([hidden])) #warn{left:var(--edge);transform:none;max-width:calc(100vw - 187px);padding:4px 6px;top:232px}
  #hud:has(#waterTools:not([hidden])) #crewList{max-height:96px}
- #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #notice:not([hidden])~#context{display:none}
+ #hud:has(#meter.routing:not([hidden])) #warn{top:auto;bottom:80px;left:50%;transform:translateX(-50%);max-width:94vw;font-size:10px}
+ #hud:has(#meter.routing:not([hidden])) #warn:not([hidden])~#context{display:none}
+ #hud.planning #meter.routing{width:min(208px,calc(100vw - var(--edge)*2 - 158px));max-height:calc(100vh - 286px);padding:5px}
+ #gasChoices{grid-template-columns:repeat(3,1fr)}
+ #gasChoices [data-op=v-gas-auto]{grid-column:auto}
+ #liquidChoices button{padding:1px}
+ #liquidChoices [data-op=v-liquid-metal]{letter-spacing:-.5px}
+}
+@media(max-height:660px){
+ #meter.routing :is(#meterMix,#depthLine.empty,#meterState){display:none}
+ #meter.routing #pipeInfo{padding-top:2px;margin-top:1px}
+}
+@media(max-width:670px) and (min-height:511px) and (max-height:610px){
+ #meter.routing :is(#liquidControls,#liquidChoices,#pumpControls){margin-top:3px}
+ #meter.routing #meterTemperature{display:none}
+}
+@media(max-height:510px){
+ #hud.surveying #colonyNav:has(:is(#ductTools,#waterTools):not([hidden])){max-height:calc(100vh - 160px);overflow:auto;gap:3px}
+ #hud:has(#meter.routing:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 420px);font-size:10px;padding:3px}
+ #hud:has(#meter.routing:not([hidden])) #notice:not([hidden])~#context{display:none}
+ #hud #meter.routing{max-height:calc(100vh - 148px)}
+ #meter.routing :is(#meterTemperature,.circuitHeading){display:none}
+ #meter.routing #powerMeter{margin:0;padding:0}
+ #meter.routing .powerButtons button{margin-top:2px}
+ #liquidRule{line-height:1.25}
+ #liquidChoices{grid-template-columns:repeat(4,1fr)}
+ #liquidChoices :is([data-op=v-liquid-auto],[data-op=v-liquid-metal]){grid-column:span 2}
+}
+@media(max-height:374px){
+ #hud #meter.routing{padding-block:2px}
+ #meter.routing :is(#liquidControls,#liquidChoices,#pumpControls){margin-top:2px}
+ #meter.routing :is(#gasChoices button,#liquidChoices button,#pumpControls button,.powerButtons button){min-height:19px;padding:1px}
 }
 
-/* Local temperature overlay. Keep the toggle available during expeditions. */
+/* Local temperature overlay. */
 #thermalToggle{color:#a0ebf9}
 #hud.surveying #colonyNav #starter{grid-column:span 1}
 #hud:not(.planning) #thermalToggle,#colonyNav:has(#starter[hidden],:is(#powerTools,#thermalTools,#ductTools,#waterTools):not([hidden])) #thermalToggle{grid-column:span 2}
@@ -262,10 +292,10 @@
 #colonyNav #powerTools [data-op=v-tool-turbine]:not(.current){background:#613928}
 #colonyNav #powerTools [data-op=v-tool-turbine] canvas{width:17px;height:17px}
 #hud.thermal #legend,#hud:has(#meter:not([hidden])) #thermalLegend{display:none}
-#thermalLegend{position:absolute;bottom:48px;left:var(--edge);width:246px;padding:9px 11px;border-color:#7aa6a7;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+#thermalLegend{position:absolute;bottom:48px;left:var(--edge);width:302px;padding:9px 11px;border-color:#7aa6a7;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
 #thermalLegend>div:first-child{display:flex;align-items:center;justify-content:space-between;color:#ffda95;margin-bottom:7px}
 #leaderTemp{color:#d4efeb}
-#thermalScale{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+#thermalScale{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
 #thermalScale span{text-align:center;font-size:10px;white-space:nowrap}
 #thermalScale span:before{content:"";display:block;margin-bottom:4px;height:8px;border-radius:2px;background:var(--heat);box-shadow:inset 0 0 0 1px #ffffff30}
 #meterTemperature{display:flex;align-items:center;justify-content:space-between;color:#deeee6;margin-top:5px;gap:5px;font-size:12px}
@@ -275,29 +305,30 @@
 #targetChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:4px}
 #targetChoices button{font-size:12px;font-weight:600;min-height:28px;padding:2px;border-radius:5px;background:#183f48;color:var(--tint);border:1px solid #98c4ad5c}
 #targetChoices button:not(.current){color:color-mix(in srgb,var(--tint) 74%,white)}
+#targetChoices .cryo{grid-column:span 2;background:linear-gradient(120deg,#1f3448,#302c50);border-color:#a2beef7a}
 @media(max-width:1200px){
  #thermalLegend{bottom:171px}
 }
 @media(max-width:950px),(max-height:650px){
  #heatState,#heatInfo{font-size:10px}
  #colonyNav #powerTools [data-op=v-tool-turbine] canvas{display:none}
- #thermalLegend{bottom:149px;width:212px;padding:6px;font-size:10px}
+ #thermalLegend{bottom:149px;width:min(266px,94vw);padding:6px;font-size:10px}
  #thermalScale span{font-size:9px}
  #meterTemperature,#targetLabel{font-size:10px}
  #coolerControls{margin:4px 0}
  #targetChoices button{min-height:25px;font-size:11px}
 }
-@media(max-width:950px){
+@media(max-width:1050px){
  #notice:not([hidden])~#thermalLegend{display:none}
 }
 @media(max-height:810px){
  #hud:has(#meter.heat:not([hidden])) #crewList{display:none}
 }
-@media(max-height:650px){
+@media(max-height:730px){
  #meter.heat :is(#meterMix,#depthLine.empty,#meterState){display:none}
 }
 @media(min-width:671px) and (max-width:1200px) and (min-height:511px){
- #hud #meter.heat{bottom:clamp(148px,23vh,175px);max-height:calc(100vh - 265px)}
+ #hud #meter.heat{bottom:clamp(148px,23vh,175px);max-height:calc(100vh - 280px)}
 }
 @media(max-width:670px) and (min-height:511px){
  #hud.surveying #speed{top:96px}
@@ -325,6 +356,8 @@
  #hud.thermal #notice{max-width:calc(100vw - 366px);padding:3px;font-size:10px}
  #hud #meter.heat{bottom:88px;max-height:calc(100vh - 175px)}
  #meter.heat :is(.powerTrack,.powerData){display:none}
+ #meter.heat:has(.fault) :is(#powerInfo,#heatInfo){display:none}
+ #meter.heat #targetChoices button{min-height:22px}
 }
 @media(max-height:374px){
  #hud.surveying #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])){max-height:calc(100vh - 172px);gap:2px}
@@ -335,7 +368,8 @@
  #meter.heat #targetLabel,#meter.heat #meterTemperature span{display:none}
  #meter.heat #meterTemperature{position:absolute;top:5px;right:32px}
  #meter.heat :is(#heatInfo,#powerMeter,#powerInfo,#coolerControls){padding:0;margin:1px 0}
- #meter.heat #powerSwitch{margin-top:2px;padding:2px}
+ #meter.heat .powerButtons button{margin-top:2px;padding:2px}
+ #meter.heat #powerNote{font-size:9px;margin-top:2px}
  #hud.thermal #context{font-size:9px;padding:2px 4px!important;max-width:84%}
 }
 @media(max-width:590px) and (max-height:510px){

@@ -32,7 +32,7 @@ const Heat=window.Heat=(()=>{
   }
   return buildings.every(b=>
    (b.heatRate===undefined||device(b)&&Number.isFinite(b.heatRate)&&b.heatRate>=0&&b.heatRate<1e6)&&
-   (b.heatCarry===undefined||b.kind==='radiator'&&Number.isInteger(b.heatCarry)&&b.heatCarry>=0&&b.heatCarry<9)&&
+   (b.heatCarry===undefined||b.kind==='radiator'&&Number.isInteger(b.heatCarry)&&b.heatCarry>=0&&b.heatCarry<=Liquid.maxSinkMass)&&
    (b.heatState===undefined||device(b)&&Object.hasOwn(states,b.heatState))&&
    (b.steamState===undefined||b.kind==='turbine'&&['running','cold','empty','idle','blocked'].includes(b.steamState)))
  }

@@ -1,5 +1,6 @@
 // w.water is the total fill in eighths. Only non-fresh constituents need
-// storage. Four 4-bit quantities fit in one integer, even in a mixed cell.
+// storage. Eight 4-bit quantities fit in one unsigned 32-bit number. The original
+// four occupy the same low digits even when loading pre-expansion saves.
 // Fresh water is the remainder, so an old save needs no migration.
 const Liquid=window.Liquid=(()=>{
  'use strict';
@@ -8,14 +9,26 @@ const Liquid=window.Liquid=(()=>{
   sewage: {name:'污水',color:'#dff582',map:'#7d9731',density:1.02},
   brine:  {name:'盐水',color:'#9cfcf6',map:'#23c5d0',density:1.1},
   oil:    {name:'石油',color:'#d8b4ff',map:'#673d8a',density:.8},
-  lava:   {name:'岩浆',color:'#ffd487',map:'#ff5617',density:2.7}
+  lava:   {name:'岩浆',color:'#ffd487',map:'#ff5617',density:2.7,initial:820,mass:40},
+  lox:    {name:'液氧',color:'#c2ddff',map:'#658bfe',density:1.14,initial:-205,mass:6},
+  lhydrogen:{name:'液氢',color:'#f3d6ff',map:'#bd8ff6',density:.07,initial:-265,mass:6},
+  acid:   {name:'硫酸',color:'#efff91',map:'#8edd26',density:1.84},
+  metal:  {name:'液态金属',color:'#ffebb4',map:'#ee8d54',density:7,initial:1080,mass:20}
  };
  const keys=Object.keys(types);
- const units={water:0,sewage:1,brine:16,oil:256,lava:4096};
+ const units=Object.fromEntries(keys.map((k,i)=>[k,i?16**(i-1):0]));
  const light=keys.slice().sort((a,b)=>types[a].density-types[b].density);
  const heavy=light.slice().reverse();
- const nonFresh=v=>(v&15)+(v>>4&15)+(v>>8&15)+(v>>12);
+ function nonFresh(v){
+  // The top digit can have its high bit set (eight units of metal).
+  let sum=0;
+  for(;v;v>>>=4)sum+=v&15;
+  return sum
+ }
  const capacity=8;
+ // A radiator skips molten cells. Its largest possible receiving mass is
+ // a cell filled with the heaviest non-molten liquid.
+ const maxSinkMass=capacity*Math.max(...keys.filter(k=>k!=='lava'&&k!=='metal').map(k=>types[k].mass||1));
  const full=new Set(keys.map(k=>capacity*units[k]));
  function valid(w){
   if(w.liquid===undefined)return true;
@@ -23,7 +36,7 @@ const Liquid=window.Liquid=(()=>{
   return Object.entries(w.liquid).every(([key,v])=>{
    const i=+key;
    return Number.isInteger(i)&&String(i)===key&&i>=0&&i<w.w*w.h&&
-    Number.isInteger(v)&&v>0&&v<=0xffff&&!w.tiles[i]&&nonFresh(v)<=w.water[i]
+    Number.isInteger(v)&&v>0&&v<=0xffffffff&&!w.tiles[i]&&nonFresh(v)<=w.water[i]
   })
  }
  function amount(w,i,k){
@@ -56,7 +69,7 @@ const Liquid=window.Liquid=(()=>{
  function set(w,i,k,n){
   if(!Object.hasOwn(units,k)||!Number.isInteger(n)||n<0||n>capacity||
     !Number.isInteger(i)||i<0||i>=w.water.length||w.tiles[i]&&n)throw Error('Invalid liquid cell');
-  if(k==='lava'&&n&&w.temp)w.temp[i]=82000;
+  if(types[k].initial!==undefined&&n&&w.temp)w.temp[i]=types[k].initial*100;
   w.water[i]=n;write(w,i,n*units[k])
  }
  // Internal quantity changes are paired: move, convert, or consume as fuel.
@@ -88,7 +101,7 @@ const Liquid=window.Liquid=(()=>{
   const v=w.liquid?.[from];
   if(v){
    const k=kind(w,from);
-   if(k==='lava')n=Math.min(n,1);
+   if(k==='lava'||k==='metal')n=Math.min(n,1);
    if(k==='oil')n=Math.min(n,3)
   }
   return transfer(w,from,to,n)
@@ -103,14 +116,29 @@ const Liquid=window.Liquid=(()=>{
   const sink=heavy.find(k=>amount(w,top,k)),rise=light.find(k=>amount(w,bottom,k));
   if(types[sink].density<=types[rise].density)return;
   const n=Math.min(2,amount(w,top,sink),amount(w,bottom,rise));
+  if(w.temp&&w.temp[top]!==w.temp[bottom]){
+   Thermal.exchangeLiquid(w,top,bottom,n*(types[sink].mass||1),n*(types[rise].mass||1))
+  }
   const delta=(units[sink]-units[rise])*n;
   write(w,top,(w.liquid[top]||0)-delta);
   write(w,bottom,(w.liquid[bottom]||0)+delta)
  }
- const hot=(w,i)=>!!(w.liquid?.[i]&0xf000);
- // Worker coordinates are at the feet. A full tile also supports a
- // swimmer immediately above its surface, including on a molten pool.
- const lavaContact=(w,i)=>hot(w,i)||hot(w,i-w.w)||w.water[i+w.w]>=6&&hot(w,i+w.w);
+ const hot=(w,i)=>!!(w.liquid?.[i]&0xf000f000);
+ const cryogenic=(w,i)=>!!(w.liquid?.[i]&0x00ff0000);
+ function mass(w,i){
+  const v=w.liquid?.[i];
+  if(!v)return w.water[i];
+  return w.water[i]+(types.lava.mass-1)*((v>>>12)&15)+(types.lox.mass-1)*((v>>>16)&15)+
+   (types.lhydrogen.mass-1)*((v>>>20)&15)+(types.metal.mass-1)*(v>>>28)
+ }
+ // Feet, head, or the pool supporting a swimmer.
+ function hazard(w,i){
+  if(!w.liquid)return '';
+  const below=w.water[i+w.w]>=6?w.liquid[i+w.w]:0;
+  const v=w.liquid[i]|w.liquid[i-w.w]|below;
+  return v&0xf000?'lava':v&0xf0000000?'metal':v&0xf000000?'acid':''
+ }
+ const lavaContact=(w,i)=>hazard(w,i)==='lava';
  const coolant=(w,i)=>!!w.water[i]&&(!w.liquid?.[i]||amount(w,i,'water')>0||amount(w,i,'sewage')>0);
  function neighbors(w,i){
   const cells=[i],W=w.w;
@@ -132,7 +160,7 @@ const Liquid=window.Liquid=(()=>{
  }
  // React at exposed surfaces once per second, after the gas exchange.
  // One liquid unit of water is exactly twelve units of steam in either direction.
- const OXYGEN=0,CARBON=1,METHANE=2,HYDROGEN=3,CHLORINE=4,NATURAL=5,STEAM=6,POLLUTED=7;
+ const OXYGEN=0,CARBON=1,CHLORINE=4,STEAM=6,POLLUTED=7,SULFIDE=9,AMMONIA=10;
  const gasCell=(w,i)=>!w.tiles[i]&&w.water[i]<6;
  const gasHas=(w,i,k,n)=>gasCell(w,i)&&Gas.amount(w.gas[i],k)>=n;
  function vaporize(w,i,k,vent){
@@ -156,7 +184,8 @@ const Liquid=window.Liquid=(()=>{
  }
  function burn(w,i,cells,flames){
   if(!cells.some(j=>flames.has(j)||hot(w,j)))return;
-  const air=cells.find(j=>gasHas(w,j,OXYGEN,8)&&Gas.volume(w.gas[j])<=Gas.limit-8);
+  const air=cells.find(j=>gasHas(w,j,OXYGEN,8)&&Gas.volume(w.gas[j])<=Gas.limit-8&&
+   !Gas.inert(w.gas[j]));
   if(air===undefined)return;
   change(w,i,'oil',-1);
   const exhaust=Gas.add(Gas.add(w.gas[air],OXYGEN,-8),CARBON,8);
@@ -173,11 +202,9 @@ const Liquid=window.Liquid=(()=>{
    !actors.some(a=>Math.abs(a.x-x)<=.5&&y>=a.y-1&&y<=a.y+2)
  }
  function quench(w,i,cells,buildings,actors){
-  // Heat can ignite a fuel/oxygen mixture touching the lava, even without oil.
-  for(const j of cells)if(gasHas(w,j,OXYGEN,12)){
-   const g=w.gas[j];
-   if(Gas.amount(g,METHANE)+Gas.amount(g,HYDROGEN)+Gas.amount(g,NATURAL)>=10)Gas.igniteAt(w,j)
-  }
+  for(const j of cells)if(gasCell(w,j)&&Gas.flammable(w.gas[j]))Gas.igniteAt(w,j);
+  const metal=!amount(w,i,'lava');
+  if(metal&&(!w.temp||w.temp[i]<10000))return false;
   const source=cells.find(j=>coolant(w,j)||amount(w,j,'brine'));
   if(source===undefined)return false;
   const k=amount(w,source,'water')?'water':amount(w,source,'brine')?'brine':'sewage';
@@ -195,6 +222,11 @@ const Liquid=window.Liquid=(()=>{
    }
   }
   if(!vaporize(w,source,k,vent))return false;
+  if(metal){
+   // The metal exchanges heat, then solidifies in the thermal step.
+   w.temp[i]-=Math.round(3200/Thermal.capacity(w,i));
+   return false
+  }
   change(w,i,'lava',-1);
   // Never entomb an actor, overwrite a utility or erase trapped gas.
   if(w.water[i]||!canHarden(w,i,buildings,actors))return false;
@@ -202,6 +234,46 @@ const Liquid=window.Liquid=(()=>{
   w.gas[vent]=Gas.combine(w.gas[vent],w.gas[i]);w.gas[i]=0;
   w.tiles[i]=6;
   return true
+ }
+ function replace(w,i,from,to){
+  change(w,i,from,-1);change(w,i,to,1)
+ }
+ // Local game reactions share a face or a cell and use discrete doses.
+ // Corrosion strips a copper deposit without opening a path under buildings.
+ function acid(w,i,cells){
+  const base=cells.find(j=>gasHas(w,j,AMMONIA,4));
+  if(base!==undefined){
+   w.gas[base]=Gas.add(w.gas[base],AMMONIA,-4);
+   replace(w,i,'acid','brine');return
+  }
+  const water=cells.find(j=>amount(w,j,'water'));
+  if(water!==undefined){
+   replace(w,water,'water','sewage');replace(w,i,'acid','sewage');
+   if(w.temp)w.temp[i]=Math.min(140000,w.temp[i]+800);
+   return
+  }
+  const vein=cells.find(j=>w.tiles[j]===4);
+  if(vein===undefined)return;
+  w.tiles[vein]=2;replace(w,i,'acid','sewage');
+  return true
+ }
+ // Process wet gas interfaces as fresh water itself has no sparse entry.
+ function dissolve(w){
+  for(let i=0;i<w.gas.length;i++){
+   const v=w.gas[i];
+   if(typeof v==='number'||!(v[SULFIDE]>=4||v[AMMONIA]>=4)||!gasCell(w,i))continue;
+   const cells=neighbors(w,i);
+   if(v[AMMONIA]>=4&&cells.some(j=>amount(w,j,'acid')))continue;
+   const water=cells.find(j=>amount(w,j,'water'));
+   if(water===undefined)continue;
+   if(v[SULFIDE]>=4&&Gas.amount(v,OXYGEN)>=4){
+    w.gas[i]=Gas.add(Gas.add(v,SULFIDE,-4),OXYGEN,-4);
+    replace(w,water,'water','acid')
+   }else if(v[AMMONIA]>=4){
+    w.gas[i]=Gas.add(v,AMMONIA,-4);
+    replace(w,water,'water','sewage')
+   }
+  }
  }
  function react(w,buildings=[],actors=[]){
   const flames=new Set();
@@ -212,16 +284,18 @@ const Liquid=window.Liquid=(()=>{
   const molten=[];
   for(const id in w.liquid){
    const i=Number(id),v=w.liquid[i],cells=neighbors(w,i);
+   if(v&0x0f000000&&acid(w,i,cells))hardened=true;
    if(v&0x000f)sewage(w,i,cells);
    if(!w.temp&&(v&0x00f0)){
     const steam=cells.find(j=>gasHas(w,j,STEAM,25)&&Gas.volume(w.gas[j])<=Gas.limit-12);
     if(steam!==undefined)vaporize(w,i,'brine',steam)
    }
    if(v&0x0f00)burn(w,i,cells,flames);
-   if(v&0xf000)molten.push(i)
+   if(v&0xf000f000)molten.push(i)
   }
+  dissolve(w);
   for(const i of molten)if(quench(w,i,neighbors(w,i),buildings,actors))hardened=true;
   return hardened
  }
- return {types,keys,valid,set,kind,label,amount,transfer,flow,settle,hot,lavaContact,coolant,burnFuel,react,canHarden,vaporize}
+ return {types,keys,maxSinkMass,valid,set,kind,label,amount,transfer,flow,settle,hot,cryogenic,mass,hazard,lavaContact,coolant,burnFuel,react,canHarden,vaporize,change}
 })();

@@ -31,13 +31,10 @@
   <button class="frame" data-op="guide" aria-label="手册 H">?</button>
   <button class="frame" data-op="pause" aria-label="暂停 Esc"><svg width="14" height="14" viewBox="0 0 14 14"><path stroke="currentColor" stroke-width="4" d="M3 0v14M11 0v14"/></svg></button>
  </div>
- <button id="task" data-op="guide"><strong id="goal"></strong><span id="goalDesc"></span></button>
- <div id="status"></div>
  <div id="hint" hidden></div>
  <div id="notice" hidden></div>
  <div id="warn" hidden></div>
  <div id="colonyNav">
-  <button id="mode" class="go" data-op="v-mode"></button>
   <button class="frame" data-op="crew">居民 <kbd>R</kbd><b id="pointCount"></b></button>
   <button class="frame" id="mission" data-op="chart" hidden></button>
   <button class="frame planOnly" data-op="v-probe" id="probe">环境探测 <kbd>Q</kbd></button>
@@ -48,7 +45,7 @@
   <button class="frame planOnly" data-op="v-starter" id="starter">规划寝室</button>
   <div class="frame planOnly geo" id="thermalTools" hidden>
    <button data-op="v-tool-insulated"><canvas data-icon="insulated"></canvas>隔热墙</button>
-   <button data-op="v-tool-cooler" title="接入 3 kW 电力，用热管排热"><canvas data-icon="cooler"></canvas>制冷机</button>
+   <button data-op="v-tool-cooler" title="常规 3 kW，深冷 6 kW，用热管排热"><canvas data-icon="cooler"></canvas>制冷机</button>
    <button data-op="v-tool-heatpipe" title="从制冷机或集热器的底格拖到散热器"><canvas data-icon="heatpipe"></canvas>热管</button>
    <button data-op="v-tool-radiator" title="向室外排热，或放在水边烧水"><canvas data-icon="radiator"></canvas>散热器</button>
    <button data-op="v-tool-collector" title="紧贴岩浆或高温岩层收集热量"><canvas data-icon="collector"></canvas>集热器</button>
@@ -65,7 +62,7 @@
    <button data-op="v-tool-wire" title="普通电线 · 4 kW"><canvas data-icon="wire"></canvas>普通线<small>4 kW</small></button>
    <button data-op="v-tool-heavywire" title="重载电线 · 10 kW"><canvas data-icon="heavywire"></canvas>重载线<small>10 kW</small></button>
    <button data-op="v-tool-unwire"><b>×</b>拆线</button>
-   <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机<small>3 kW</small></button>
+   <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机<small>3/6 kW</small></button>
    <button data-op="v-tool-turbine" title="蒸汽轮机 · 6 kW"><canvas data-icon="turbine"></canvas>轮机</button>
    <button data-op="v-fault" id="powerState" disabled></button>
   </div>
@@ -145,13 +142,8 @@
  </aside>
  <div id="planBar" class="planOnly"></div>
  <div id="planStock" class="frame planOnly"></div>
- <div id="bar"></div>
  <div id="context"></div>
- <div id="tips">A D 移动　空格 跳跃　长按左键 挖掘　E 互动　J 挥剑　滚轮 缩放</div>
- <div id="pad">
-  <div class="pad-left"><button data-hold="KeyA">◀</button><button data-hold="KeyD">▶</button><button data-hold="KeyS">▼</button></div>
-  <div class="pad-right"><button data-hold="KeyE">采</button><button data-hold="KeyJ">剑</button><button data-hold="KeyW">跳</button></div>
- </div>
+ <div id="tips"></div>
 </div>
 <div id="overlay" hidden>
  <section id="window" class="frame" role="dialog" aria-modal="true" aria-labelledby="heading">

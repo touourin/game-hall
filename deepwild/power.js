@@ -13,7 +13,7 @@ const Power=(()=>{
  const index=(w,b)=>b.y*w.w+b.x;
  const wet=(w,b)=>b.kind!=='pump'&&w.water[index(w,b)]>=5;
  const electrical=b=>b.kind==='lamp'||b.kind==='cooler'||b.electric&&!b.coalMode;
- const demand=b=>watts[b.kind]||0;
+ const demand=b=>b.kind==='cooler'&&Thermal.cryogen(b.target)?6:watts[b.kind]||0;
  const capacity=buildings=>buildings.reduce((n,b)=>n+(storage[b.kind]||0),0);
  const total=buildings=>buildings.reduce((n,b)=>n+(b.charge||0),0);
  const inspect=(w,buildings,x,y)=>w.circuits?.[w.powerNet?.[y*w.w+x]];

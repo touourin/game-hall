@@ -5,8 +5,10 @@
 (() => {
  'use strict';
  const {min,max,floor,round}=Math;
- const species=['oxygen','carbon','methane','hydrogen','chlorine','natural','steam','polluted'];
- const keys=['o2','co2','ch4','h2','cl2','ng','steam','polluted'];
+ // Gas indices are persistent. Append species without reordering old saves.
+ const species=['oxygen','carbon','methane','hydrogen','chlorine','natural','steam','polluted','nitrogen','sulfide','ammonia'];
+ const keys=['o2','co2','ch4','h2','cl2','ng','steam','polluted','n2','h2s','nh3'];
+ const legacyCount=8,nitrogen=8,sulfide=9,ammonia=10;
  const types={
   air:{name:'有氧',color:'#75f6d8',map:'#39b59d',density:2},
   carbon:{name:'二氧化碳',color:'#ffacbf',map:'#ba5a78',density:3},
@@ -16,33 +18,44 @@
   natural:{name:'天然气',color:'#ffa178',map:'#eb734d',density:1.3},
   steam:{name:'蒸汽',color:'#e9f5ff',map:'#c7dbe5',density:1.5},
   polluted:{name:'污染氧',color:'#d6c871',map:'#b1a14a',density:2.1},
+  nitrogen:{name:'氮气',color:'#adbfff',map:'#7988d8',density:1.8},
+  sulfide:{name:'硫化氢',color:'#ffd552',map:'#b67723',density:2.45},
+  ammonia:{name:'氨气',color:'#ff9fe3',map:'#cc659e',density:1.1},
   thin:{name:'低氧',color:'#cfbaff',map:'#80719f'},
   vacuum:{name:'真空',color:'#9ba9c9',map:'#25304b'}
  };
  const gases=['air',...species.slice(1)],count=species.length;
- const labels=['氧','CO₂','甲烷','氢','氯','天然气','蒸汽','污染氧'];
+ const labels=['氧','CO₂','甲烷','氢','氯','天然气','蒸汽','污染氧','氮','硫化氢','氨'];
  const C=128,H=16384,ambient=100,limit=240;
  const compact=(o,c,m)=>o+c*C+m*H;
- function pack(o=0,c=0,m=0,h=0,cl=0,ng=0,steam=0,polluted=0){
-  return h||cl||ng||steam||polluted||o+c+m>ambient?
-   [o,c,m,h,cl,ng,steam,polluted]:compact(o,c,m)
+ function pack(o=0,c=0,m=0,h=0,cl=0,ng=0,steam=0,polluted=0,n2=0,h2s=0,nh3=0){
+  return h||cl||ng||steam||polluted||n2||h2s||nh3||o+c+m>ambient?
+   [o,c,m,h,cl,ng,steam,polluted,n2,h2s,nh3]:compact(o,c,m)
  }
  function amount(v,k){
-  return typeof v==='number'?(k<3?v>>(7*k)&127:0):v[k]
+  return typeof v==='number'?(k<3?v>>(7*k)&127:0):(v[k]??0)
  }
  function volume(v){
   if(typeof v==='number')return (v&127)+(v>>7&127)+(v>>14);
-  return v[0]+v[1]+v[2]+v[3]+v[4]+v[5]+v[6]+v[7]
+  let n=0;
+  for(let k=0;k<v.length;k++)n+=v[k];
+  return n
  }
  function valid(v){
   if(typeof v==='number')return Number.isInteger(v)&&v>=0&&v<=100*H&&volume(v)<=ambient;
-  return Array.isArray(v)&&v.length===count&&v.every(n=>Number.isInteger(n)&&n>=0)&&volume(v)<=limit
+  return Array.isArray(v)&&(v.length===legacyCount||v.length===count)&&
+   v.every(n=>Number.isInteger(n)&&n>=0)&&volume(v)<=limit
  }
  function vector(v){
-  return typeof v==='number'?[v&127,v>>7&127,v>>14,0,0,0,0,0]:v.slice()
+  if(typeof v==='number')return [v&127,v>>7&127,v>>14,0,0,0,0,0,0,0,0];
+  // Expand old mixtures only on write, never mutate a saved cell in place.
+  const a=v.slice();
+  while(a.length<count)a.push(0);
+  return a
  }
  function encode(a){
-  return a[3]||a[4]||a[5]||a[6]||a[7]||a[0]+a[1]+a[2]>ambient?a:compact(a[0],a[1],a[2])
+  for(let k=3;k<count;k++)if(a[k])return a;
+  return a[0]+a[1]+a[2]>ambient?a:compact(a[0],a[1],a[2])
  }
  function add(v,k,n){
   if(!n)return v;
@@ -62,16 +75,20 @@
   return out
  }
  const open=(w,i)=>!w.tiles[i]&&w.water[i]<6;
+ const poison=v=>v[4]>=6?'chlorine':v[sulfide]>=4?'sulfide':v[ammonia]>=8?'ammonia':'';
  function breathable(w,i){
   if(!open(w,i))return false;
   const v=w.gas[i];
   if(typeof v==='number')return (v&127)>=28&&(v>>7&127)<38&&(v>>14)<45;
-  return v[0]+v[7]>=28&&v[1]<38&&v[2]+v[3]+v[5]<45&&v[4]<6&&v[6]<25&&volume(v)<=125
+  const oxygen=v[0]+v[7],pressure=volume(v);
+  return oxygen>=28&&(!v[nitrogen]||oxygen*100>=28*pressure)&&
+   v[1]<38&&v[2]+v[3]+v[5]<45&&!poison(v)&&v[6]<25&&pressure<=125
  }
  function hazard(w,i){
   const v=w.gas?.[i];
   if(!v||typeof v==='number'||!open(w,i))return '';
-  if(v[4]>=6)return 'chlorine';
+  const toxic=poison(v);
+  if(toxic)return toxic;
   if(v[6]>=25&&(!w.temp||Thermal.at(w,i)>Thermal.hot))return 'steam';
   if(volume(v)>125)return 'pressure';
   return v[7]>=8&&breathable(w,i)?'polluted':''
@@ -108,7 +125,8 @@
  function describe(w,i,details=true){
   const v=w.gas[i],pressure=volume(v);
   if(!pressure)return '真空 · 无法呼吸';
-  const state={chlorine:'氯气中毒',steam:'高温烫伤',polluted:'可呼吸 · 易生病',pressure:'压力危险'}[hazard(w,i)];
+  const state={chlorine:'氯气中毒',sulfide:'硫化氢中毒',ammonia:'氨气中毒',
+   steam:'高温烫伤',polluted:'可呼吸 · 易生病',pressure:'压力危险'}[hazard(w,i)];
   return (state||(breathable(w,i)?'可呼吸':'缺氧'))+' · '+(pressure>100?'高压 ':'气压 ')+pressure+(details?' · '+label(v):'')
  }
  function init(w,air){
@@ -185,10 +203,13 @@
   const a=vector(left),b=vector(right);
   if(diff>1)transfer(a,b,diff>>1,va);
   if(diff< -1)transfer(b,a,-diff>>1,vb);
-  const scale=(top?20:6.4)*max(ambient,va,vb);
+  const rate=top?20:6.4;
   for(let n=0;n<exchanges.length;n++){
    const e=exchanges[n],p=e[0],q=e[1];
    if(!a[p]&&!b[p]||!a[q]&&!b[q])continue;
+   // Using full pressure here rounds every small exchange to zero in a
+   // crowded mixture. Scale by the pair's own pressure, damping traces.
+   const scale=rate*max(ambient/4,a[p]+a[q],b[p]+b[q]);
    const flow=round((a[p]*b[q]*(top?e[2]:1)-a[q]*b[p])/scale);
    if(!flow)continue;
    const moved=max(-min(a[q],b[p]),min(flow,a[p],b[q]));
@@ -289,11 +310,12 @@
    if(farm&&w.gasTick%6)return;
    let remaining=farm?1:6;
    for(const j of intake(w,i,farm?2:3,1)){
-    for(const k of farm?[1]:[4,7,1]){
+    for(const k of farm?[1]:[4,sulfide,ammonia,7,1]){
      const n=min(remaining,amount(g[j],k));
      if(!n)continue;
      g[j]=add(g[j],k,-n);
      if(farm||k===7)g[j]=add(g[j],0,n);
+     if(k===ammonia)g[j]=add(g[j],nitrogen,n);
      remaining-=n;if(!remaining)return
     }
    }
@@ -307,11 +329,21 @@
    const clean=min(4,v[7],v[4]*2);
    g[i]=add(add(add(v,4,-Math.ceil(clean/2)),7,-clean),0,clean)
   }
+  // Ammonia traps a little CO2 each second, reducing the local gas load.
+  if(v[ammonia]&&v[1]&&w.gasTick%6===0){
+   const bound=min(2,v[ammonia],v[1]);
+   g[i]=add(add(g[i],ammonia,-bound),1,-bound)
+  }
   if(!w.temp&&v[6]>=12&&w.gasTick%6===0){
    const cool=j=>w.liquid?Liquid.coolant(w,j):w.water[j];
    if((cool(i)||cool(i+W)||cool(i-W)||i%W&&cool(i-1)||(i+1)%W&&cool(i+1))&&drain(w,i))
     g[i]=add(g[i],6,-12)
   }
+ }
+ // Nitrogen-rich pockets suppress ignition but do not produce oxygen.
+ const inert=v=>amount(v,nitrogen)>0&&amount(v,nitrogen)*2>=volume(v);
+ function flammable(v){
+  return amount(v,0)>=12&&!inert(v)&&amount(v,2)+amount(v,3)+amount(v,5)+amount(v,sulfide)>=10
  }
  // Flames ignite only fuel mixed with oxygen in the same connected space.
  // A fireball consumes local fuel, makes hot exhaust and raises pressure.
@@ -320,16 +352,18 @@
   if(!open(w,start))return;
   for(const i of intake(w,start,1,-1)){
    const v=g[i];
-   if(amount(v,0)<12||amount(v,2)+amount(v,3)+amount(v,5)<10)continue;
+   if(!flammable(v))continue;
    if(w.blasts?.some(e=>e.i===i))continue;
    let power=0;
    for(const j of intake(w,i,1,-1)){
+    if(inert(g[j]))continue;
     const a=vector(g[j]);
-    for(const k of [5,3,2]){
+    for(const k of [5,3,2,sulfide]){
      const burnt=min(24,a[k],floor(a[0]/2));
      if(!burnt)continue;
      a[0]-=2*burnt;a[k]-=burnt;
-     if(k!==3)a[1]+=burnt;
+     if(k===sulfide)a[7]+=burnt;
+     else if(k!==3)a[1]+=burnt;
      a[6]+=min(limit-volume(a),burnt*(k===5?6:4));
      power+=burnt*(k===5?2:1)
     }
@@ -395,8 +429,10 @@
    if(!grid?.network||b.kind!=='gasgen'&&b.kind!=='turbine')machinery(w,b,grid);
    if(b.active&&(b.kind==='fire'||b.kind==='torch'))igniteAt(w,b.y*W+b.x)
   }
-  return !!(w.liquid&&w.gasTick%6===0&&Liquid.react(w,buildings,actors))
+  // Even a fresh-water-only world can absorb a gas. It has no liquid map
+  // until a dose actually dissolves.
+  return !!(window.Liquid&&w.gasTick%6===0&&Liquid.react(w,buildings,actors))
  }
  window.Gas={species,types,pack,amount,combine,add,read,volume,valid,limit,kind,describe,label,
-  init,step,skyline,displace,igniteAt,machinery,breathable,exhale,hazard,exposure,intake};
+  init,step,skyline,displace,inert,flammable,igniteAt,machinery,breathable,exhale,hazard,exposure,intake};
 })();

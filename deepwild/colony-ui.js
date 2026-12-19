@@ -30,7 +30,7 @@ const ColonyUI=(()=>{
   }).join('')
  }
  // The HUD and the map use the same scale and the world overlay palette.
- const thermalBands=[[0,'≤0'],[8,'1–15'],[22,'16–27'],[32,'28–39'],[45,'40–52'],[60,'>52']];
+ const thermalBands=[[-253,'≤−253'],[-183,'≤−183'],[0,'≤0'],[8,'1–15'],[22,'16–27'],[32,'28–39'],[45,'40–52'],[60,'>52']];
  function setupThermal(){
   $('thermalScale').innerHTML=thermalBands.map(([t,label])=>'<span style="--heat:'+Thermal.color(t)+'">'+label+'</span>').join('');
   PowerUI.init()
@@ -42,14 +42,16 @@ const ColonyUI=(()=>{
   $('planBar').innerHTML=tools.map(([key,name,glyph],i)=>button(key==='build'||key==='orders'?key:'v-tool-'+key,
    '<kbd>'+(['1','2','B','3','4','5','6','7','O'][i])+'</kbd>'+(glyph.length===1?'<i>'+glyph+'</i>':icon(glyph,32))+'<span>'+name+'</span><b></b>','slot')).join('');
   $('planStock').innerHTML=['wood','stone','copper','coal','food'].map(k=>'<span>'+icon(k,18)+'<b id="cnt-'+k+'"></b></span>').join('');
-  if(s.colony.planning){Colony.planning=true;oldZoom=zoom;zoom=clamp(zoom*.93,.75,1.64);resize();focus()}
-  showMode()
+  // Older solo saves can open with the captain controls selected.
+  s.colony.planning=Colony.planning=true;
+  Colony.enable();oldZoom=zoom;zoom=clamp(zoom*.93,.75,1.64);resize();focus()
+  refreshRoster()
  }
- function showMode(){
-  $('hud').classList.toggle('planning',Colony.planning);
+ function refreshRoster(){
+  $('hud').classList.add('planning');
+  $('mission').dataset.op=w.landing?'chart':'guide';
   $('hud').classList.toggle('surveying',!!w.landing);
-  $('mode').innerHTML=Coop.live?'联机 · '+Coop.code:(Colony.planning?'亲自冒险':'聚落规划')+' <kbd>G</kbd>';
-  $('tips').textContent=Colony.planning?'左键拖框下单　右键拖动或 WASD 平移　滚轮缩放　空格暂停　R 居民　G 返回冒险':'A D 移动　空格 跳跃　长按左键 挖掘　E 互动　J 挥剑　G 聚落规划';
+  $('tips').textContent='左键拖框下单　右键拖动或 WASD 平移　滚轮缩放　空格暂停　R 居民　O 工单';
   $('probe').hidden=!w.landing;$('probe').classList.toggle('current',probe);
   $('crewList').innerHTML=s.colony.crew.map(a=>button('v-find-'+a.id,PeopleUI.face(a)+'<span><strong>'+Colony.nameOf(a)+'</strong><small></small></span><em></em>','frame')).join('');
   portraits($('crewList'));highlight()
@@ -78,7 +80,7 @@ const ColonyUI=(()=>{
  }
  function hud(){
   let c=s.colony;
-  $('mission').hidden=!w.landing;
+  $('mission').hidden=false;
   monitor();
   if(w.landing){
    $('mission').innerHTML='<strong>✧ '+Expedition.worlds[w.planet].name+' · 星图 <kbd>T</kbd></strong><small>'+Expedition.brief()+'</small>';
@@ -87,7 +89,11 @@ const ColonyUI=(()=>{
    $('biome').textContent=Expedition.worlds[w.planet].name+' · '+zone;
    if(thermal)$('leaderTemp').textContent='队长附近 '+Thermal.label(w,i);
   }
-  if($('crewList').children.length!==c.crew.length)showMode();
+  if(!w.landing){
+   const [title,desc]=objective();
+   $('mission').innerHTML='<strong>'+title+'</strong><small>'+desc+'</small>'
+  }
+  if($('crewList').children.length!==c.crew.length)refreshRoster();
   $('pointCount').textContent=c.crew.some(a=>a.points)?'●':'';
   if(!Colony.planning)return;
   $('starter').hidden=!!c.demo;
@@ -136,6 +142,8 @@ const ColonyUI=(()=>{
   if(w.landing)guide=PowerUI.guide(tool,pin)||guide;
   if(thermal&&tool==='dig')guide=heatPractice&&!pin&&!probe&&rate===0?
    '空格启动 · Q 看轮机和制冷机 · 拆热管可测试断路':'热管连接制冷机与室外散热器 · Q 监测';
+  if(cryoPractice&&w.planet===0&&tool==='dig'&&!probe&&!pin)
+   guide=rate===0?'空格启动 · 左侧氧气，右侧氢气 · 观察下方集液槽':'按 Q 点制冷机调温 · 按 P 可抽走液体';
   let count=c.orders.length,stuck=count&&!Colony.active.some(r=>r.job);
   $('context').textContent=(rate===0?'已暂停　':'')+(guide||'放置'+names[tool]+'蓝图 · '+Object.entries(plans[tool][0]).map(([k,v])=>names[k]+'×'+v).join('　'))+
     (stuck&&Colony.obstacle?'　·　'+Colony.obstacle:'');
@@ -151,12 +159,9 @@ const ColonyUI=(()=>{
   $('depthBar').style.width=level*12.5+'%';
   $('depthValue').textContent=level+'/8';
   const note=$('liquidMix');
-  const risk=level&&(Liquid.amount(w,i,'lava')?'远离岩浆 · 遇水产生蒸汽':
-   Liquid.amount(w,i,'oil')?'遇氧及明火可燃烧':
-   Liquid.amount(w,i,'sewage')?'污染氧气 · 氯气可净化':
-   Liquid.amount(w,i,'brine')?'接触高温蒸汽可蒸馏':'');
-  note.hidden=!mixed&&!risk;
-  if(!note.hidden)note.textContent=[mixed&&Liquid.label(w,i),risk].filter(Boolean).join(' · ')
+  const {risk,hint}=Survey.liquidNote(w,i)||{};
+  note.hidden=!mixed&&!risk&&!hint;
+  if(!note.hidden)note.textContent=[mixed&&Liquid.label(w,i),risk,hint].filter(Boolean).join(' · ')
  }
  function liquidOptions(o){
   const pump=o.kind==='pump',mode=Plumbing.mode(o);
@@ -213,17 +218,22 @@ const ColonyUI=(()=>{
   const gas=Ducts.port(o),meterInfo=$('pipeInfo');
   const waterLine=known&&Plumbing.has(w,x,y),gasLine=known&&Ducts.has(w,x,y);
   meterInfo.hidden=!gas&&!Plumbing.port(o)&&!gasLine&&!waterLine;
-  $('pumpControls').hidden=!pump||probe;
+  const coal=Power.device(o)&&o.fuel!=null&&!Power.electrical(o);
+  $('pumpControls').hidden=probe||!pump&&!coal;
+  $('pumpSwitch').hidden=!pump;
+  $('pumpFuel').hidden=!coal;
+  if(coal){
+   $('pumpFuel').textContent='加煤 · 余 '+Math.ceil(o.fuel)+' 秒';
+   $('pumpFuel').disabled=o.fuel>=120||!s.inv.coal
+  }
   $('gasControls').hidden=probe||!gas||pump;
   $('liquidControls').hidden=probe||!Plumbing.port(o);
+  meter.classList.toggle('routing',!$('liquidControls').hidden||!$('gasControls').hidden);
   if(!$('liquidControls').hidden)liquidOptions(o);
   if(gas||Plumbing.port(o)){
    meterInfo.textContent=(o.kind==='gasfilter'?'过滤器':names[o.kind])+' · '+(gas?Ducts:Plumbing).status(o)+' · '+(o.sent||0)+' 份';
    if(pump){
     $('pumpSwitch').textContent=o.closed?'启泵':'停泵';
-    $('pumpFuel').hidden=!!Power.electrical(o);
-    $('pumpFuel').textContent='加煤 · 余 '+Math.ceil(o.fuel)+' 秒';
-    $('pumpFuel').disabled=o.fuel>=120||!s.inv.coal
    }else if(gas&&!probe){
     const filter=o.kind==='gasfilter',selected=Ducts.mode(o);
     $('gasRule').textContent=o.outdoors?'露天排放至大气':filter?'筛出气体 · 其他气体走余气口':selected==='auto'?'跟随过滤器 · 直连时混送':selected==='rest'?'接收过滤后剩余的气体':'只接收'+Ducts.names[selected]+' · 需过滤器';
@@ -257,14 +267,6 @@ const ColonyUI=(()=>{
  function focus(x=w.landing?112.5:s.p.x,y=w.landing?38.5:s.p.y+1){
   cam.x=x*16-cw/2;cam.y=y*16-ch/2;redrawMap=true
  }
- function toggle(){
-  probeMode(false);clearInput();choose('pick');rate=1;
-  s.colony.planning=Colony.planning=!Colony.planning;
-  if(Colony.planning){
-   Colony.enable();oldZoom=zoom;zoom=clamp(zoom*.93,.75,1.64);resize();focus()
-  }else{zoom=oldZoom;resize();resetView()}
-  showMode();reveal();updateHud();save()
- }
  function key(k){
   if(k==='KeyY'&&w.landing)return command('v-thermal');
   if(k==='KeyK'&&w.landing)return command('v-electric');
@@ -278,7 +280,6 @@ const ColonyUI=(()=>{
  function command(op){
   let [,cmd,arg,role]=op.split('-'),c=s.colony,a=c.crew[+arg];
   switch(cmd){
-   case 'mode':if(Coop.live)return openPanel('net');toggle();return;
    case 'center':focus();return;
    case 'far':zoomBy(.8);return;
    case 'near':zoomBy(1.25);return;
@@ -329,8 +330,9 @@ const ColonyUI=(()=>{
    case 'pump':{
     if(!pin||pin.planet!==w.planet)return;
     const {x,y}=pin,o=at(x,y);
-    if(!['pump','gaspump'].includes(o?.kind))return;
-    Coop.submit({type:o.kind,x,y,key:arg==='fuel'?'fuel':'closed',value:!o.closed});
+    const pump=o?.kind==='pump'||o?.kind==='gaspump';
+    if(arg==='fuel')Coop.submit({type:pump?o.kind:'power',x,y,key:'fuel'});
+    else if(pump)Coop.submit({type:o.kind,x,y,key:'closed',value:!o.closed});
     updateHud();return
    }
    case 'unpin':pin=null;probeMode(false);return;
@@ -342,7 +344,7 @@ const ColonyUI=(()=>{
     if(Colony.starter()){if(w.landing)focus(112.5,40.6);else focus(w.spawn+.5,25);tell('已安排竖井、木门和寝室 · 可框选取消',3.5)}
     return;
    case 'goto':{
-    let o=orderRefs[+arg];closePanel();if(!Colony.planning)toggle();focus(o.x+.5,o.y);return
+    let o=orderRefs[+arg];closePanel();focus(o.x+.5,o.y);return
    }
    case 'boost':case 'drop':{
     let o=orderRefs[+arg];if(!o)return;
@@ -362,14 +364,14 @@ const ColonyUI=(()=>{
    ...(w.landing?[['电力工程 · K',['wire','heavywire','mill','gasgen','battery','lamp']],['生命保障与防卫',['vent','scrubber','turret','beacon']]]:[['能源与机械',['mill','battery','lamp','vent','pump','turret','beacon']]])
   ];
   return inventory()+'<p>选择后点击目标底格。可先下单再备料，岩层内会先开挖。给宽家具左右留点空位。</p>'+
-   row(button('v-tool-remove','标记拆除')+(w.landing?button('v-watermenu','水利 P')+button('v-ducts','气路 L')+button('v-electric','电力 K'):'')+button('orders','查看工单'))+
+   row(button('bag','背包与成长 C')+button('v-tool-remove','标记拆除')+(w.landing?button('v-watermenu','水利 P')+button('v-ducts','气路 L')+button('v-electric','电力 K'):'')+button('orders','查看工单'))+
    list.map(([title,ks])=>'<h3>'+title+'</h3>'+grid(ks.map(k=>{
     let [cost,desc,tech]=plans[k];
     return choice(k,names[k],planText(k,desc),'v-tool-'+k,tech&&!s.foundry?'先建工坊 · 可预排':k==='ladder'&&s.stock?'余 '+s.stock+' 节':costLabel(cost),false,k===tool)
    }).join(''))).join('')
  }
  function guide(){
-  return '<h3>聚落规划</h3><p>开局每人选择两名居民。着陆后，居民会备货并执行工单。单人按 G 可亲自冒险，居民仍会继续工作。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
+  return '<h3>聚落规划</h3><p>开局每人选择两名居民。着陆后，居民会备货并执行工单。按 R 调整各人的工作优先级。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
   '<h3>筑墙 · 4</h3><p>在已探索的空格拖框。虚线代表蓝图，居民到场后会显示金色施工进度，完工才扣 1 石料并隔水隔气。按 R 设置建造优先级，按 O 查看工人和施工受阻的原因。</p>'+
   '<h3>亲手规划房间</h3><p>用「铺梯」从平地向下拖出竖井，再用「开挖」拖出房间。至少留两格高的通路。门洞高两格，按 B 选木门，点门洞底格。岩石或石墙围出 4 至 128 格的封闭空间，摆床变寝室，田圃变花园，工坊或研究台变工坊，灶台变餐室。先试试「规划寝室」。</p>'+
   '<h3>温度控制 · Y</h3><p>先建工坊。按 Y 在室内建制冷机，在室外装散热器。选「热管」，从制冷机底格一直拖到散热器所在格，按 K 给制冷机接电。热管可穿人工石墙和隔热墙，1 铜矿可制 8 节。拆热管可以回收管节。按 Q 点设备查看排热情况。</p>'+
@@ -377,7 +379,7 @@ const ColonyUI=(()=>{
   '<h3>电力工程 · K</h3><p>按 K 选电线，从发电机底格拖到电池和设备底格，居民会逐节铺设。电线可穿人工石墙，与水管、气管、热管分层。相邻电线自动相连，交叉处也会合并。踏轮、多燃料机和蒸汽轮机各发 6 kW，自存 20 kJ。电池另存 100 kJ，停机后自动接替。点线或按 Q 检查设备、切换电源。</p>'+
   '<p>普通线可带 4 kW，重载线 10 kW，混用取最低值。水泵、气泵运行各需 2 kW，生长灯需 1 kW。过载会让整条线路跳闸。关掉部分设备、拆线分网或将整条线升级后，点红线「合闸」。泵首次接线会切到电网，断线会停机，按 Q 可手动改回燃煤。</p>'+
   '<h3>气泵与分流 · L</h3><p>建好工坊，按 L 选择气路。将气泵放在气源旁，排气口放在目标房间，用气管拖动连接。气泵抽取通路 3 格内的混合气体，每秒最多 72 份。气管可以穿过人工石墙，不能穿原岩。室内出口达到 100 份时暂停，先排走废气才能继续补氧。把排气口放在露天地表可以直接排入大气。</p>'+
-  '<p>将过滤器串在气泵与排气口之间，按 Q 点它，从八种气体中选一种分离。默认排气口跟随过滤器，直连气泵时输送混合气。过滤器后分支接第二个排气口，按 Q 点它设为「余气」或指定气体。没有去处的气体留在原处。气泵可加煤或接电，受淹、缺气、断管时暂停。</p>'+
+  '<p>将过滤器串在气泵与排气口之间，按 Q 点它，从 '+Ducts.species.length+' 种气体中选一种分离。默认排气口跟随过滤器，直连气泵时输送混合气。过滤器后分支接第二个排气口，按 Q 点它设为「余气」或指定气体。没有去处的气体留在原处。气泵可加煤或接电，受淹、缺气、断管时暂停。</p>'+
   '<h3>防洪和液体分流 · P</h3><p>挖穿液池，液体会顺着矿道流向低处。石墙能阻拦液体，木门会渗漏。液位达到 5/8 时床和工坊等会停用。先建工坊，按 P 在池边放水泵，在目标池上方放出水口，再选输水管从泵拖到出口。遇岩层先挖通。1 石料做 8 节，拆管可回收。</p>'+
   '<p>按 Q 点水泵可启停、加煤或选择抽取的液体，接线后改用电网。点出水口设置接收种类，专用出口满了也不会混入自动出口。每台泵每秒最多送 6 份，8 份装满一格。没有可用出口时停机。</p>'+
   '<h3>管理居民 · R</h3><p>每人独立积累经验、选择分工和加点。居民会自己吃饭、睡觉。备足床和口粮后可以招人。居民要有路、有氧气才能干活，按 V 看通风。按 O 检查工单，木梯能打通竖井，供氧机可延伸作业范围。可开启自动采矿，居民会采集能安全够到的裸露矿脉。</p>'
@@ -427,6 +429,12 @@ const ColonyUI=(()=>{
   }
   if(dragging&&!dragging.pan&&e.type==='pointerup'){
    pointerPos(e);let [a,b]=area();
+   if(tool==='dig'&&a.x===b.x&&a.y===b.y&&s.seen[a.y*w.w+a.x]){
+    const target=interactable(a.x,a.y);
+    if(target?.kind==='bench'||!Coop.live&&(target?.kind==='camp'||!w.landing&&target?.fuel!=null)){
+     dragging=null;return use(target)
+    }
+   }
    if(PowerUI.tool(tool)&&tool!=='unwire'&&a.x===b.x&&a.y===b.y&&s.seen[a.y*w.w+a.x]){
     const wire=Power.has(w,a.x,a.y);
     if(Power.cable(tool)?wire>=Power.rating(tool):Power.device(at(a.x,a.y))){
@@ -470,7 +478,7 @@ const ColonyUI=(()=>{
  function drawNames(label){
   let sx=innerWidth/cw,sy=innerHeight/ch;
   labels.save();labels.font='bold '+(innerWidth<700?10:12)+'px "PingFang SC",sans-serif';
-  if(Colony.planning&&!heatPractice&&!((gasPractice||powerPractice)&&w.planet===0))for(let room of Habitat.rooms())if(room.built){
+  if(Colony.planning&&!heatPractice&&!cryoPractice&&!((gasPractice||powerPractice)&&w.planet===0))for(let room of Habitat.rooms())if(room.built){
    let x=px(room.x)*sx,y=py(room.y-.85)*sy;
    let title=room.name+' · '+(room.flooded?'受淹 '+room.fill+'%':room.area+' 格');
    if(x>0&&x<innerWidth&&y>0&&y<innerHeight)label(x,y,title,room.flooded?'#94eaff':'#ffe395')
@@ -608,7 +616,7 @@ const ColonyUI=(()=>{
   if(!info||info==='空地')return;
   hint.textContent=info;hint.hidden=false;hint.style.left=clamp(pointer.x,Math.min(180,innerWidth/2),Math.max(innerWidth-180,innerWidth/2))+'px';hint.style.top=Math.max(52,pointer.y-28)+'px'
  }
- return {init,thermalBands,focus,showMode,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,roster,portraits,prop,actors,wallPlan,drawOrders,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
+ return {init,thermalBands,focus,setRate(v){if(v!==rate){rate=v;highlight()}},hud,command,blueprints,guide,orders,roster,portraits,prop,actors,wallPlan,drawOrders,overlay,labels:drawNames,key,down,drag,up,camera,cancel(){dragging=null},
   cleanup(){if(Colony.planning){zoom=oldZoom;Colony.planning=false}},
   watchPump(x,y){pin={x,y,planet:w.planet};command('v-tool-pump')},
   electrical(){return PowerUI.tool(tool)&&Colony.planning&&!!w.landing},

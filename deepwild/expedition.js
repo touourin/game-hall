@@ -102,22 +102,37 @@ const Expedition=(()=>{
   }
   return rooms
  }
+ // Leave several layers of ordinary rock between extreme deposits and the
+ // two approaches, the shallow drinking pool and the first dormitory.
+ function clearOfLanding(w,i){
+  const x=i%w.w,y=Math.floor(i/w.w),spring=w.springs[0].x;
+  const clear=(x0,x1,y0,y1)=>Math.max(0,x0-x,x-x1)+Math.max(0,y0-y,y-y1)>=6;
+  return clear(103,120,32,40)&&clear(108,118,41,45)&&
+    clear(Math.min(spring,101),Math.max(spring,122),38,39)
+ }
  function seedLiquids(w,seed){
   const roll=dice(seed,0x3ee57663),W=w.w;
+  const geology=dice(seed,0xcc47a5ad),deposits=[];
+  const extremes=['lox','lhydrogen','metal'];
   lenses(w,dice(seed,0x48274f1b),true);
   const pick=palette=>palette[roll(0,palette.length-1)];
   const take=bag=>bag.splice(roll(0,bag.length-1),1)[0];
   const main=pick(['water','brine','sewage']);
   const near=['brine','sewage','oil'].filter(k=>k!==main);
   if(w.planet===1||roll(1,8)===1)near.push('lava');
-  const shallow=['brine','sewage','water','oil'];
+  const shallow=['brine','sewage','water','oil','acid','lox','lhydrogen'];
+  const upper=[
+   ['water','water','oil','acid'],
+   ['oil','acid','metal','metal'],
+   ['brine','lox','lhydrogen','lox']
+  ][w.planet];
   const deep=[];
-  // The rust planet has more molten deposits. Frost's deep aquifers are
-  // mostly brine and the temperate planet has more fresh water.
+  // Guaranteed deposits are dealt without replacement. The remaining
+  // basins reflect the climate, even when a planet has several similar pools.
   const lower=[
-   ['water','water','brine','oil','lava','lava'],
-   ['brine','oil','lava','lava','lava','lava'],
-   ['water','brine','brine','brine','oil','lava']
+   ['water','water','brine','oil','lava','lava','acid','metal','metal'],
+   ['brine','oil','lava','lava','lava','lava','metal','metal','metal'],
+   ['water','brine','brine','brine','oil','lava','metal','lox','lhydrogen']
   ][w.planet];
   const landing=40*W+104,reservoir=w.reservoir.y*W+w.reservoir.x;
   w.pools=[];
@@ -127,14 +142,48 @@ const Expedition=(()=>{
    let kind;
    if(p===w.reservoir)kind=main;
    else if(sky)kind=pick(['water','water','brine']);
-   else if(p.x>=93&&p.x<=131&&p.y<=47)kind=take(near);
-   else if(p.y<74)kind=shallow.length?take(shallow):pick(['water','brine','sewage','oil']);
+   else if(p.x>=93&&p.x<=131&&p.y<=47){
+    kind=take(near);
+    // A second stream keeps the starter reservoir and old lava lenses stable.
+    if(kind!=='lava'){
+     if(cells.every(i=>clearOfLanding(w,i)))kind=extremes[geology(0,extremes.length-1)];
+     else if(geology(1,4)===1)kind='acid'
+    }
+   }else if(p.y<74)kind=shallow.length?take(shallow):pick(upper);
    else{
     if(!deep.length)deep.push(...lower);
     kind=take(deep)
    }
    for(const i of cells)Liquid.set(w,i,kind,w.water[i]);
+   if(extremes.includes(kind))deposits.push(cells);
    w.pools.push(p)
+  }
+  return deposits
+ }
+ // A newly generated mineral shell has equilibrated with its contents.
+ // Stop at caves and other pools. From here on normal heat flow takes over.
+ function temperShells(w,deposits){
+  if(!w.temp)return;
+  const W=w.w,visited=new Set();
+  const cold=[1,1,1,.7],hot=[.8,.45];
+  let ring=[];
+  for(const cells of deposits){
+   const temp=w.temp[cells[0]];
+   for(const i of cells)ring.push([i,temp])
+  }
+  for(let d=0;ring.length;d++){
+   const next=[];
+   for(const [i,temp] of ring){
+    const weight=(temp>0?hot:cold)[d];
+    if(!weight)continue;
+    for(const j of [i-W,i+W,i-1,i+1]){
+     if(!w.tiles[j]||w.tiles[j]===7||visited.has(j)||Math.abs(i%W-j%W)>1)continue;
+     visited.add(j);
+     w.temp[j]=Math.round(w.temp[j]+(temp-w.temp[j])*weight);
+     next.push([j,temp])
+    }
+   }
+   ring=next
   }
  }
  function center(cells,W){
@@ -152,10 +201,20 @@ const Expedition=(()=>{
   const roll=dice(w.seed,0x47d21f6b),W=w.w;
   const landing=w.landing.y*W+w.landing.x;
   const spring=w.springs[0].y*W+w.springs[0].x;
-  // Deal a fresh shuffled set each cycle to distribute resources and hazards.
-  const profiles=[...Gas.species,'thin','vacuum','mixed','pressure'];
+  const rooms=regions(w,i=>!w.tiles[i]&&w.water[i]<6);
+  const large=room=>room.cells.length>=8&&room.bottom>room.top;
+  const deposits=rooms.filter(room=>large(room)&&!room.sky&&
+    !room.cells.includes(landing)&&!room.cells.includes(spring)).length;
+  // Joined caves occasionally leave fewer pockets than profiles. Reserve a
+  // pocket for each resource before dealing optional pressure and mix types.
+  const profiles=[...Gas.species],extra=['thin','vacuum','mixed','pressure'];
+  while(profiles.length+extra.length>deposits&&extra.length)extra.splice(roll(0,extra.length-1),1);
+  profiles.push(...extra);
   const component=()=>roll(0,Gas.species.length-1);
-  const springCap={oxygen:98,carbon:18,methane:28,hydrogen:28,chlorine:1,natural:28,steam:16,polluted:5};
+  const springCap={oxygen:98,carbon:18,methane:28,hydrogen:28,chlorine:1,natural:28,steam:16,polluted:5,nitrogen:24};
+  const springGases=Object.keys(springCap);
+  const lightGases=['methane','hydrogen','natural','ammonia','nitrogen'];
+  const heavyGases=['carbon','chlorine','polluted','sulfide'];
   const bag=[];
   const draw=()=>{
    if(!bag.length)bag.push(...profiles);
@@ -163,7 +222,8 @@ const Expedition=(()=>{
   };
   const pure=(index,n)=>Gas.add(0,index,n);
   w.pockets=[];
-  for(const {cells,top,bottom,sky} of regions(w,i=>!w.tiles[i]&&w.water[i]<6)){
+  for(const room of rooms){
+   const {cells,top,bottom,sky}=room;
    if(sky||cells.includes(landing)){
     for(const i of cells)w.gas[i]=sky&&!air[i]?0:100;
     continue
@@ -171,21 +231,22 @@ const Expedition=(()=>{
    if(cells.includes(spring)){
     // The spring itself is an oxygen source. Start the rest of the grotto
     // with a random, dilute gas so opening the first tunnel remains viable.
-    const gas=component(),cap=springCap[Gas.species[gas]];
+    const name=springGases[roll(0,springGases.length-1)];
+    const gas=Gas.species.indexOf(name),cap=springCap[name];
     const n=roll(Math.ceil(cap*.6),cap);
     const path=(w.springs[0].y-1)*W;
     for(const i of cells)w.gas[i]=i>=path?100:pure(gas,n);
     continue
    }
    // Ignore tiny cracks when dealing the main deposits or placing map labels.
-   const large=cells.length>=8&&bottom>top;
-   if(large)w.pockets.push(center(cells,W));
-   const profile=large?draw():Gas.species[component()];
+   const deposit=large(room);
+   if(deposit)w.pockets.push(center(cells,W));
+   const profile=deposit?draw():Gas.species[component()];
    const amount=roll(65,99);
    if(profile==='mixed'){
     const split=roll(top,bottom-1);
-    const light=Gas.species.indexOf(['methane','hydrogen','natural'][roll(0,2)]);
-    const heavy=Gas.species.indexOf(['carbon','chlorine','polluted'][roll(0,2)]);
+    const light=Gas.species.indexOf(lightGases[roll(0,lightGases.length-1)]);
+    const heavy=Gas.species.indexOf(heavyGases[roll(0,heavyGases.length-1)]);
     for(const i of cells)w.gas[i]=pure(Math.floor(i/W)<=split?light:heavy,amount)
    }else{
     let gas=Gas.species.indexOf(profile),n=amount;
@@ -256,11 +317,13 @@ const Expedition=(()=>{
   for(let x=110;x<=114;x++)tile(x,31,id===2?3:4);
   tile(sideX(122),39,4);
   lenses(z,roll);
-  if(typeof Liquid!=='undefined')seedLiquids(z,mixedSeed);
+  const deposits=typeof Liquid!=='undefined'?seedLiquids(z,mixedSeed):[];
   for(let [x,y,kind] of [[106,39,'tree'],[109,39,'mushroom'],[117,39,'berry'],[119,39,'tree'],[sideX(124),39,'tree'],[sideX(east),39,'mushroom']])
    z.props.push({x,y,kind,alien:true});
   for(let o of z.props)if(o.kind==='relic')o.guard=true;
-  Geology.refreshAir(z,[]);return z
+  Geology.refreshAir(z,[]);
+  temperShells(z,deposits);
+  return z
  }
  function protectedCell(x,y){
   return !!w.landing&&(Math.abs(x-112)<=1&&y>=37&&y<=40||w.springs.some(q=>q.x===x&&(q.y===y||q.y+1===y)))

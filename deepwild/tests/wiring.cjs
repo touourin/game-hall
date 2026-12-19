@@ -6,7 +6,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const storage=new Map(),noop=()=>{};
 const env={
-  assert,console,visible:new Set(),redrawMap:false,startUI:noop,choose:noop,
+  assert,console,visible:new Set(),redrawMap:false,startUI:noop,resetView:noop,closePanel:noop,
   openPanel:k=>assert.fail('unexpected panel '+k),Sound:{scene:noop,play:noop},
   localStorage:{getItem:key=>storage.get(key),setItem:(key,data)=>storage.set(key,data)}
 };
@@ -210,4 +210,36 @@ function settlement(){
   until(()=>lamps().every(b=>b.active),'reconnect lamp circuit');
   assert.equal(circuit(114).limit,10);
   console.log('Partial and whole circuit upgrades, manual reset, disconnect and stock reuse OK');
+
+  start(50);
+  order('bench',108);
+  finish();
+  s.inv.gem=1;
+  for(const [x,kind] of [[106,'vent'],[110,'scrubber'],[116,'turret']])order(kind,x);
+  finish();
+  for(const x of [106,110,116]){
+    const b=at(x,39),before=b.fuel,coal=s.inv.coal;
+    assert(before<120);
+    assert.equal(control('fuel',x),'');
+    nearValue(b.fuel,before+120);
+    assert(control('fuel',x),'cannot overfill');
+    assert.equal(s.inv.coal,coal-1);
+    assert.equal(control('coal',x,false),'');
+    assert(control('fuel',x),'cannot burn coal while connected to the grid');
+    assert.equal(s.inv.coal,coal-1)
+  }
+  assert(control('fuel',108),'workshop is not a coal-powered device');
+  reload();
+  assert(at(110,39).fuel>=120);
+  console.log('Refuel life support and defense devices from the shared planning controls OK');
+
+  start(5);
+  recover(true);recover(true);reveal();
+  const bag=w.props.find(p=>p.kind==='chest'&&Expedition.protectedCell(p.x,p.y));
+  assert(bag);
+  assert(drag('wall',bag.x,bag.x,bag.y),'no building on the lander');
+  order('gather',bag.x,bag.x,bag.y);
+  finish();
+  assert(!w.props.includes(bag));
+  console.log('Residents can retrieve dropped items from protected ground without building there');
 }

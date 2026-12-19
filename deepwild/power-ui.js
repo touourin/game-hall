@@ -16,17 +16,22 @@ const PowerUI=(()=>{
   return (Power.device(b)?names[b.kind]:strip(wire))+' · '+(!wire?'未接线':m?.tripped?'已跳闸':m?m.load+' / '+m.limit+' kW':'接线中')+' · Q 查看'
  }
  function init(){
-  $('targetChoices').innerHTML=Thermal.targets.map((t,i)=>
-   '<button data-op="v-settemp-'+i+'" style="--tint:'+Thermal.color(t)+'">'+t+'°</button>'
-  ).join('')
+  $('targetChoices').innerHTML=Thermal.targets.map((t,i)=>{
+   const liquid=Liquid.types[Thermal.cryogen(t)?.key]?.name;
+   const hint=liquid?' class="cryo" title="深冷需 6 kW 重载线和热管，冷却本格和上下左右各一格"':'';
+   return '<button data-op="v-settemp-'+i+'" style="--tint:'+Thermal.color(t)+'"'+hint+'>'+
+    (liquid?liquid+' ':'')+t+'°</button>'
+  }).join('')
  }
  function coolerStatus(b,wire,trip){
   if(trip)return '跳闸保护 · 暂停制冷';
-  if(!wire)return '需接电 · 制冷功率 3 kW';
+  const power=Power.demand(b)+' kW';
+  if(!wire)return '需接电 · 制冷功率 '+power;
   if(!Heat.hasPipe(w,b.x,b.y)||b.heatState==='missing')return '按 Y 铺热管接室外散热器';
   if(b.heatState==='blocked')return '检查散热端温度与周围介质';
   if(!Thermal.demand(w,b))return '待机 · 达标时不耗电';
-  return b.active?'制冷中 · 3 kW · 通路 4 格':'等待供电 · 需要 3 kW'
+  if(!b.active)return '等待供电 · 需要 '+power;
+  return Thermal.cryogen(b.target)?'深冷中 · '+power+' · 相邻 1 格':'制冷中 · '+power+' · 通路 4 格'
  }
  function turbineStatus(b){
   const state=b.active?'发电 6 kW':b.steamState==='blocked'?'回水口堵塞':
@@ -38,6 +43,7 @@ const PowerUI=(()=>{
   box.hidden=!visible||(!device&&!wire);
   $('coolerControls').hidden=!visible||probe||b?.kind!=='cooler';
   if(!$('coolerControls').hidden){
+   $('targetLabel').textContent='目标温度 · '+Power.demand(b)+' kW'+(Thermal.cryogen(b.target)?' · 需重载线':'');
    const buttons=$('targetChoices').children;
    for(let i=0;i<buttons.length;i++){
     const button=buttons[i],active=Thermal.targets[i]===(b.target??22);
@@ -103,7 +109,7 @@ const PowerUI=(()=>{
    }
    if(at(102,39)?.off)return '储电耗尽 · 重新开启左侧发电机'
   }
-  return ({cooler:'接电 3 kW · 热管接室外散热器 · 按 Q 调温',turbine:'蒸汽轮机 · 4 格内需 100℃ 以上蒸汽 · 接电线，留回水口',
+  return ({cooler:'常规 3 kW · 深冷 6 kW · 接热管排热 · 按 Q 调温',turbine:'蒸汽轮机 · 4 格内需 100℃ 以上蒸汽 · 接电线，留回水口',
    gasgen:'接入电网 · 供蒸汽，或供石油、可燃气并补氧',wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',
    heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备和管道'})[k]
  }

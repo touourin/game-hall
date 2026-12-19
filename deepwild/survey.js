@@ -110,7 +110,7 @@
         if(s.seen[j])continue;
         const id=w.tiles[j];
         if(!id&&w.water[j]>=4){
-          if(w.liquid&&Liquid.amount(w,j,'lava'))hot++;else water++;
+          if(w.liquid&&Liquid.hot(w,j))hot++;else water++;
           continue
         }
         if(v<(w.surface?.[u]??0))continue; // Open sky isn't an underground echo.
@@ -134,6 +134,20 @@
   }
 
   const fallback=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'];
+  // The map and the pinned monitor both flag hazardous traces in a mixture.
+  const liquidNotes=[
+    {key:'lava',risk:'岩浆烫伤危险',hint:'遇水产生蒸汽'},
+    {key:'metal',risk:'高温烫伤危险',hint:'冷却至 650℃ 可凝成铜脉'},
+    {key:'acid',risk:'腐蚀危险',hint:'腐蚀铜脉 · 氨气可中和'},
+    {key:'lhydrogen',risk:'深冷冻伤危险',hint:'−250℃ 起可汽化为氢气'},
+    {key:'lox',risk:'深冷冻伤危险',hint:'−180℃ 起可汽化为氧气'},
+    {key:'oil',hint:'遇氧及明火可燃烧'},
+    {key:'sewage',hint:'污染氧气 · 氯气可净化'},
+    {key:'brine',hint:'接触高温蒸汽可蒸馏'}
+  ];
+  function liquidNote(w,i){
+    if(w.water[i])return liquidNotes.find(({key})=>Liquid.amount(w,i,key));
+  }
   function readout(w,s,x,y,details=true){
     x=Math.floor(x);y=Math.floor(y);
     if(!(x>=0&&x<w.w&&y>=0&&y<w.h))return '星图边界';
@@ -149,7 +163,8 @@
     }
     const level=w.water[i], gas=level>=6?'淹没':w.gas?Gas.describe(w,i):fresh(w,x,y)?'氧气充足':'缺氧';
     const liquid=level?' · '+Liquid.label(w,i)+' · 液位 '+Math.round(level*12.5)+'%':'';
-    return temp+' · '+gas+liquid+(level&&Liquid.amount(w,i,'lava')?' · 岩浆烫伤危险':'');
+    const risk=liquidNote(w,i)?.risk;
+    return temp+' · '+gas+liquid+(risk?' · '+risk:'');
   }
-  window.Survey={reveal,signal,readout};
+  window.Survey={reveal,signal,readout,liquidNote};
 })();

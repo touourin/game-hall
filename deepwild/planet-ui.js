@@ -15,13 +15,12 @@ const Orbit=(()=>{
    let goal=site?.seal?'✓ 已获得古印':site?.fieldwork?'连通氧泉即可取得古印':Expedition.goals[i];
    return '<button style="--planet:'+q.color+'" class="planet" data-op="orbit-'+i+'" '+(why?'disabled':'')+'><canvas width="400" height="300" data-world="'+i+'"></canvas><b>'+q.name+'</b><strong>'+q.type+'</strong><span>'+q.bio+'<small>勘探目标　'+goal+'</small></span><em>'+tag+'</em></button>'
   }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选两名居民。':'挑选两名居民，也可以随机招募。')+'</p>')+
-   (!dual&&!travel?button('heattrial','地热演练 · 不占存档','option wide'):'')
+   (!dual&&!travel?thermalTrials():'')
  }
  function select(i){
   if(page==='run'){
    let e=Expedition.lock(i);if(e)return tell(e);
    if(Coop.live){Coop.submit({type:'travel',id:i});closePanel();return}
-   if(!Colony.planning)ColonyUI.command('v-mode');
    Expedition.travel(i);closePanel();ColonyUI.command('v-tool-dig');ColonyUI.focus();return
   }
   chosenPlanet=i;
@@ -137,10 +136,10 @@ const Orbit=(()=>{
    const i=y*w.w+x;
    if(!s.seen[i])return;
    const t=Thermal.at(w,i),reading=compact?Math.round(t)+'℃':Thermal.label(w,i);
-   const ink=t>52?'#ff9083':t<=0?'#8ac4ff':Thermal.color(t);
+   const ink=t>52?'#ff9083':t<=-253?'#e3c9ff':t<=-183?'#a5baff':t<=0?'#93dfff':Thermal.color(t);
    tag(x+.5,y+.5-offset,(compact||!name?'':name+' · ')+reading,ink,offset*cell)
   }
-  // Label the first solid layer below a lava pool, then any dangerously
+  // Label the first solid layer below a molten pool, then any dangerously
   // hot gas that has reached the landing chamber. Never sample blind cells.
   function hotEdge(x,y){
    for(let v=y+1;v<Math.min(y+7,w.h)&&known(x,v);v++){
@@ -163,8 +162,9 @@ const Orbit=(()=>{
    const i=y*w.w+x,k=Gas.kind(w,i),high=Gas.volume(w.gas[i])>100;
    const name=high&&k==='air'?'氧气':gasName(k,compact);
    if(ColonyUI.thermal)return degrees(x,y,title?'着陆舱':Gas.types[k].name);
-   const status=(high?'高压 · ':'')+name;
-   tag(x+.5,y+.45,(compact?'':title)+status,high?'#ffb387':Gas.types[k].color)
+   const hazard=Gas.hazard(w,i),toxic=hazard==='sulfide'||hazard==='ammonia'||hazard==='chlorine';
+   const status=(toxic?'有毒 · ':high?'高压 · ':'')+name;
+   tag(x+.5,y+.45,(compact?'':title)+status,toxic?'#ffcd91':high?'#ffb387':Gas.types[k].color)
   }
   if(!ColonyUI.thermal&&powerPractice&&w.planet===0){
    const m=Power.inspect(w,s.buildings,116,39),gen=at(102,39),lamp=at(116,39);
@@ -195,9 +195,16 @@ const Orbit=(()=>{
    if(!compact)tag(126.6,40.8,'抽出 CO₂','#ffb1bd');
    c.restore();return
   }
+  if(cryoPractice&&w.planet===0){
+   for(const x of [105,119]){
+    const i=40*w.w+x,key=x===105?'lox':'lhydrogen';
+    const n=Liquid.amount(w,i,key),label=n?Liquid.types[key].name+' '+n+'/8':x===105?'氧气':'氢气';
+    if(known(x,40))tag(x+.5,41.7,label,Liquid.types[key].color,cell)
+   }
+  }
   if(ColonyUI.thermal||ColonyUI.heating)for(const b of s.buildings){
    if(!known(b.x,b.y))continue;
-   if(b.kind==='cooler')degrees(b.x,b.y,b.active?'制冷中':'制冷机',1.6);
+   if(b.kind==='cooler')degrees(b.x,b.y,b.active?(Thermal.cryogen(b.target)?'深冷中':'制冷中'):'制冷机',1.6);
    if(b.kind==='turbine'){
     // Leave a second row for a radiator mounted beside the steam inlet.
     const rise=Math.max(1.6*cell,cell+(small?25:30));

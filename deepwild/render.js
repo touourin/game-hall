@@ -27,7 +27,6 @@ function resetView(){
 }
 function aimTile(){
  let x=floor((cam.x+pointer.x*cw/innerWidth)/16),y=floor((cam.y+pointer.y*ch/innerHeight)/16);
- if(!Colony.planning&&plans[chosen]&&needsFloor(chosen)&&block(x,y)&&!block(x,y-1))y--;
  return {x,y}
 }
 function glow(c,x,y,r,rgb,a=.72){
@@ -53,7 +52,20 @@ function atmosphere(i,u,v,t){
  const dir=Math.sign(Gas.types.air.density-type.density);
  const a=u+2+noise(i,22)*12+Math.sin(6*phase+h),b=v+2+12*(dir<0?phase:1-phase);
  ctx.save();ctx.globalAlpha=Math.sin(Math.PI*phase)*.77;
- ellipse(ctx,a,b,kind==='air'?.5:1.18,.45,type.color);
+ if(kind==='sulfide'||kind==='ammonia'){
+  // Twin drifting droplets and curling ribbons make the two vapours
+  // recognisable against the high-pressure hatch even without a tooltip.
+  if(kind==='sulfide'){
+   ellipse(ctx,a,b,1,.76,type.map,0,type.color,.38);
+   ellipse(ctx,a-1.2,b-1,.52,.41,type.color)
+  }else{
+   ctx.beginPath();ctx.moveTo(a-1.7,b+.25);ctx.bezierCurveTo(a-1,b-1.8,a+.8,b+1.8,a+1.7,b-.25);
+   ctx.strokeStyle=type.color;ctx.lineWidth=.64;ctx.stroke()
+  }
+ }else if(kind==='nitrogen'){
+  ellipse(ctx,a,b,1.8,.32,type.color,.22*Math.sin(t+i));
+  ellipse(ctx,a-.7,b+1.2,.94,.25,type.color)
+ }else ellipse(ctx,a,b,kind==='air'?.5:1.18,.45,type.color);
  if(strong&&dir){
   ctx.beginPath();ctx.moveTo(a-1.4,b+1.7*dir);ctx.lineTo(a,b);ctx.lineTo(a+1.4,b+1.7*dir);
   ctx.strokeStyle=type.color;ctx.lineWidth=.55;ctx.stroke()
@@ -231,7 +243,11 @@ const washes={
  sewage:['#b0c650ec','#839934e6','#526624eb','#3e5026e0','#303820ed'],
  brine:['#76f8faed','#23c5d0eb','#1297a4e7','#10758ce8','#0d576eea'],
  oil:['#9163bde9','#573574f6','#33214df4','#261834f5','#160f22f2'],
- lava:['#ffdd57ff','#ff811bff','#ff4c1cfe','#cb2b18fd','#951324fa']
+ lava:['#ffdd57ff','#ff811bff','#ff4c1cfe','#cb2b18fd','#951324fa'],
+ lox:['#bfebffff','#78a8fffa','#456df4ef','#5046cde9','#222980f2'],
+ lhydrogen:['#f7e3ffff','#e2bdfff9','#bd90fdef','#9066c8e9','#603baaf2'],
+ acid:['#e7ff8bfe','#b9f32af8','#7ec518f6','#4b980df0','#266118ec'],
+ metal:['#ffffdeff','#ffdf8aff','#ffae4eff','#d87845ff','#974635ff']
 };
 function stream(c,i,x,y,n,t){
  const type=Liquid.types[Liquid.kind(w,i)],swirl=.48*Math.sin(t*4+(y+cam.y)*.28);
@@ -257,11 +273,25 @@ function liquidSurface(c,i,key,x,v,t){
  }
  if(!w.landing||!s.seen[i])return;
  if(key==='lava')glow(c,x+8,v,35+wave,'255,92,16',.48);
+ if(key==='metal')glow(c,x+8,v,26+wave,'255,184,73',.5);
  const above=i-w.w;
  if(above<0||w.tiles[above]||w.water[above]>=6||!s.seen[above])return;
  const rise=(seed+t*.61)%1,rx=x+2+seed*10+1.5*Math.sin(t*3+seed*5),ry=v-1-rise*12;
  if(key==='lava'){
   ellipse(c,rx,ry,.7*(1-rise),1.34*(1-rise),'#ffe37c',wave*.25)
+ }else if(key==='metal'){
+  // A white-hot sheen and a pinprick of light above the crucible.
+  ellipse(c,x+8,v+.7,6,.52,'#fff6cb',.04*wave);
+  ellipse(c,rx,ry,.64*(1-rise),1.4*(1-rise),'#fffbd7',wave*.38)
+ }else if(key==='lox'||key==='lhydrogen'){
+  const oxygen=key==='lox';
+  c.save();c.globalAlpha=.54*Math.sin(rise*Math.PI);
+  // Keep the condensation low on the pool instead of drawing steam.
+  ellipse(c,rx,v-1.2-rise*4,2+rise*4,.6+rise,oxygen?'#c9f2ff':'#fff2ff',wave*.12);
+  ellipse(c,x+8,v-.6,6,.58,'#ffffff');
+  c.restore()
+ }else if(key==='acid'){
+  ellipse(c,rx,v-.32,.7+rise,.4+rise*.72,'#dbff75ab',0,'#f2ffca',.32)
  }
  // Mist is driven by the gas actually touching this surface.
  const steam=Gas.amount(w.gas[above],steamIndex);
@@ -306,6 +336,18 @@ function liquidCell(c,i,x,y,t,depth,falling){
     // Uneven cooling crust with molten edges and slow-rising bubbles.
     if(noise(i,5)<.48)ellipse(c,u,v+h*.55,2.3+seed*3,1.25,'#7e2018a6',.6-seed,'#ffd04398',.48);
     ellipse(c,u,a,.5+seed,.37+seed*.5,'#ffdc4a99',0,'#fffba9b5',.35)
+   }else if(key==='metal'){
+    ellipse(c,u,a,1.7+seed*2.3,.44,'#fff6bfda',.26*Math.sin(t+i));
+    ellipse(c,x+6,v+h*.53,2.1+seed,.56,'#7b433ba1',seed*.5-.34)
+   }else if(key==='lox'||key==='lhydrogen'){
+    const oxygen=key==='lox';
+    ellipse(c,u,a,oxygen?.72:1.1,oxygen?.94:.63,oxygen?'#3879ec74':'#8b62ee83',seed,'#f1fcffaf',.34);
+    if(seed<.4)ellipse(c,u+1.5,a-1.4,.38,.47,'#f2faffc6');
+    if(!oxygen)ellipse(c,x+6,v+h*.57,3.1,.38,'#fff1ffd3',.24*Math.sin(t+i))
+   }else if(key==='acid'){
+    ellipse(c,u,a,1.1,1.1,'#68951472',0,'#f3ff8bd6',.43);
+    ellipse(c,u-.36,a-.43,.36,.3,'#fbffe1ef');
+    if(seed<.35)ellipse(c,u+1.7,a+1,.6,.6,'#e5ff8f9f')
    }else if(key==='brine'){
     ellipse(c,u,a,.65,.65,'#dcffffa8');
     if(seed<.26){
@@ -407,7 +449,10 @@ function render(t,dt){
    if(w.water[i]){
     let falling=w.landing&&!w.tiles[i+w.w]&&w.water[i+w.w]<8&&w.water[i]<7;
     waterCells.push([i,u,v,depth,falling]);
-    if(!depth&&s.seen[i]&&Liquid.hot(w,i))light.push([u+8,v+8,48,'255,100,25']);
+    if(!depth&&s.seen[i]){
+     if(Liquid.amount(w,i,'metal'))light.push([u+8,v+8,40,'255,193,86']);
+     else if(Liquid.hot(w,i))light.push([u+8,v+8,48,'255,100,25'])
+    }
     depth=falling?0:depth+1
    }else depth=0
   }
@@ -489,11 +534,10 @@ function render(t,dt){
  if(y1===w.h)rect(ctx,'#0a1021',0,py(w.h),cw,ch);
  Orbit.decorate(t);
  ColonyUI.drawOrders(t);
- if(Colony.planning)ColonyUI.overlay(t);else cursorHint(t);
+ ColonyUI.overlay(t);
  drawText()
 }
 function drawText(){
- let g=guideTarget(),p=s.p;
  labels.clearRect(0,0,innerWidth,innerHeight);labels.save();labels.textAlign='center';
  labels.font='bold 14px "PingFang SC",sans-serif';labels.lineJoin='round';labels.lineWidth=4;labels.strokeStyle='#101928';
  function label(x,y,text,color){labels.strokeText(text,x,y);labels.fillStyle=color;labels.fillText(text,x,y)}
@@ -504,55 +548,7 @@ function drawText(){
   label(px(n.x)*innerWidth/cw,py(n.y)*innerHeight/ch-15-(j++%3)*15,n.msg,n.col)
  }
  labels.globalAlpha=1;
- if(!Colony.planning&&g&&gap(g)>4){
-  let a=Math.atan2(g.y-p.y,g.x-p.x),r=Math.min(159,innerHeight*.21,innerWidth*.31);
-  let x=px(p.x)*innerWidth/cw+r*Math.cos(a),y=py(p.y-.6)*innerHeight/ch+r*Math.sin(a);
-  label(x,y,(g.kind?'古印 ':'标记 ')+round(gap(g))+' 格','#ffe496');
-  labels.translate(x+Math.cos(a)*30,y+Math.sin(a)*19);labels.rotate(a);label(0,5,'➤','#ffc05a')
- }
  labels.restore()
-}
-function cursorHint(t){
- let hint=$('hint');hint.hidden=true;
- if(panel)return;
- if(!w.landing&&!hasCamp()&&chosen==='pick'&&s.elapsed<40){
-  for(let [key,required,kind] of [['wood',6,'tree'],['stone',4,'boulder']]){
-   if(s.inv[key]>=required)continue;
-   let o=w.props.filter(q=>q.kind===kind&&!(q.ready>s.elapsed)).sort((a,b)=>gap(a)-gap(b))[0];
-   if(!o||gap(o)>7)continue;
-   let u=px(o.x+.5),v=py(o.y-.8)+2*Math.sin(t*4);
-   ctx.save();ctx.translate(u,v);brush(ctx,'M-5 -3 Q0 -1 5 -3 L0 3Z','#ffdc5c','#49301f',.74);
-   brush(ctx,'M-2.5 -1.8Q0 -.7 2.7 -1.8',null,'#fff4c6',.62);ctx.restore()
-  }
- }
- if(!pointer.aim)return;
- let {x,y}=aimTile(),id=block(x,y),o=interactable(x,y);
- let text='',reason='',build=plans[chosen],col='#ffe297';
- if(build&&!keys.KeyX){
-  const wall=wallPlanKind(chosen);
-  reason=wall?'':placeReason(chosen,x,y);
-  text=wall?'安排居民建造'+names[chosen]:reason||'建造'+names[chosen];
-  col=reason?'#ff7961':'#94ffc1';ctx.globalAlpha=.68;
-  if(wall)ColonyUI.wallPlan(px(x),py(y),false,0,chosen);
-  else ColonyUI.prop(ctx,chosen,px(x+.5),py(y+1),t,1);
-  ctx.globalAlpha=1
- }else if(o&&chosen!=='sword'){
-  x=o.x;y=o.y;text=names[o.kind];
-  if(o.ready>s.elapsed)text+=' · 再生中';
-  else if(s.buildings.includes(o))text+=keys.KeyX?' · 拆除':o.fuel!=null?' · '+Math.ceil(o.fuel)+' 秒 · 添煤':o.kind==='farm'?' · '+floor(o.age/95*100)+'%':' · 互动';
-  else if(['tree','boulder','crystal'].includes(o.kind))text+=' · 按住采集';
-  else text+=' · 采集';
-  if(w.landing&&ColonyUI.thermal&&s.seen[y*w.w+x])text=Thermal.label(w,y*w.w+x)+' · '+text
- }else if(w.landing&&s.seen[y*w.w+x]&&(ColonyUI.thermal||id===11||w.insulation?.[y*w.w+x]))text=Survey.readout(w,s,x,y);
- else if(id&&s.seen[y*w.w+x])text=tiles[id]+' · 按住挖掘';
- else if(w.landing&&w.water[y*w.w+x]&&s.seen[y*w.w+x])text=Survey.readout(w,s,x,y);
- if(!text||chosen==='sword'&&!keys.KeyX||!s.seen[y*w.w+x]&&!build)return;
- if(!canReach(x,y)){col='#ff9778';if(!reason)text+=gap({x,y})>4.5?' · 太远':' · 有遮挡'}
- const box=new Path2D();box.roundRect(px(x)+.35,py(y)+.35,15.3,15.3,2.2);
- brush(ctx,box,col+'28','#291820a5',1.32);brush(ctx,box,null,col,.67);
- hint.textContent=text;hint.hidden=false;
- hint.style.left=clamp(pointer.x,Math.min(116,innerWidth/2),Math.max(innerWidth-116,innerWidth/2))+'px';
- hint.style.top=Math.max(48,pointer.y-34)+'px'
 }
 // A travelling sketch map, drawn from explored cell boundaries and live markers.
 let cartography;

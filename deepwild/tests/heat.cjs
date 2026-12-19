@@ -210,7 +210,109 @@ test('reject malformed pipes, flow directions, residue and diagnostic fields in 
   {heatStock:-1},{heatFlow:{[idx(3)]:2}},{heatFlow:{[idx(3)]:-1}}]){
   assert(!Heat.valid({...w,...bad},devices))
  }
- for(const bad of [{heatRate:-1},{heatCarry:9},{heatState:'oops'},{steamState:'running'}]){
+ for(const bad of [{heatRate:-1},{heatCarry:49},{heatState:'oops'},{steamState:'running'}]){
   assert(!Heat.valid(w,[{...devices[1],...bad}]))
  }
+});
+
+test('a radiator submerged in cryogen keeps sub-degree heat across a save',()=>{
+ for(const k of ['lox','lhydrogen']){
+  const {w,devices}=cooling();
+  liquid(w,idx(11),k);advance(w,devices);
+  const carry=devices[1].heatCarry;
+  assert(carry>8&&carry<Thermal.capacity(w,idx(11)));
+  const restored=copy(w),clone=copy(devices);
+  assert(Heat.valid(restored,clone));
+  advance(w,devices,6);advance(restored,clone,6);
+  assert.deepEqual(copy(w),copy(restored));assert.deepEqual(copy(devices),copy(clone))
+ }
+});
+
+test('both deep-cold presets need heavy wiring, export their heat and liquefy a sealed gas charge',()=>{
+ for(const [target,gas,key] of [[-200,0,'lox'],[-265,3,'lhydrogen']]){
+  const w=box(),devices=[{kind:'cooler',x:3,y:6,target},{kind:'battery',x:5,y:6,charge:100},
+   {kind:'radiator',x:11,y:6}];
+  const [cooler,battery,sink]=devices,cell=idx(3),basin=idx(3,7);
+  air(w,cell,Gas.add(0,gas,48));air(w,basin,0);air(w,idx(5));
+  for(let x=10;x<=12;x++)for(let y=5;y<=7;y++)liquid(w,idx(x,y));
+  w.insulation={};
+  for(let x=2;x<=4;x++)for(let y=5;y<=8;y++){
+   const i=idx(x,y);
+   if(w.tiles[i]){w.tiles[i]=9;w.insulation[i]=1}
+  }
+  line(w,3,11);w.wires[cell]=w.wires[idx(4)]=w.wires[idx(5)]=1;
+  advance(w,devices);
+  assert(Power.inspect(w,devices,3,6).tripped);
+  assert.equal(battery.charge,100);
+  w.wires[cell]=w.wires[idx(4)]=w.wires[idx(5)]=2;
+  assert(Power.reset(w,devices,3,6));
+  advance(w,devices);
+  assert.equal(battery.charge,99);assert(cooler.active&&sink.heatRate>6);
+  assert.equal(Power.inspect(w,devices,3,6).draw,6);
+  for(let n=0;n<110;n++){
+   advance(w,devices);
+   assert.equal([cell,basin].reduce((v,i)=>v+Gas.amount(w.gas[i],gas)+12*Liquid.amount(w,i,key),0),48)
+  }
+  assert(Liquid.amount(w,basin,key)>0,key+' should collect below the cold head');
+  assert(Thermal.valid(w,devices)&&Heat.valid(w,devices)&&Power.valid(w,devices)&&Liquid.valid(w))
+ }
+});
+
+test('phase changes are selective, reversible, pressure limited and stable inside the deadband',()=>{
+ for(const [point,gas,key] of [[-183,0,'lox'],[-253,3,'lhydrogen']]){
+  const w=box(point),i=idx(4);
+  air(w,i,Gas.add(Gas.add(0,8,30),gas,24));
+  function second(t){
+   w.temp.fill(t*100);
+   for(let n=0;n<6;n++)Thermal.step(w)
+  }
+  second(point+.1);assert.equal(w.water[i],0);
+  second(point);second(point);assert.equal(Liquid.amount(w,i,key),2);
+  assert.equal(Gas.amount(w.gas[i],gas),0);assert.equal(Gas.amount(w.gas[i],8),30);
+  second(point+2);assert.equal(w.water[i],2);
+  w.gas[i]=Gas.add(0,8,Gas.limit-11);second(point+4);assert.equal(w.water[i],2);
+  w.gas[i]=Gas.add(0,8,30);second(point+3);second(point+3);
+  assert.equal(w.water[i],0);assert.equal(Gas.amount(w.gas[i],gas),24);
+  assert.equal(Gas.amount(w.gas[i],8),30);
+  assert(Thermal.valid(w)&&Liquid.valid(w))
+ }
+});
+
+test('a full metal cell survives a save, carries heat as it sinks and cannot solidify over a wire',()=>{
+ const w=box(),a=idx(4),b=idx(4,7);
+ liquid(w,a,'metal');liquid(w,b,'lhydrogen');
+ assert.equal(copy(w).liquid[a],0x80000000);assert(Liquid.valid(copy(w)));
+ const energy=()=>Liquid.mass(w,a)*w.temp[a]+Liquid.mass(w,b)*w.temp[b];
+ const before=energy();
+ for(let n=0;n<4;n++)Liquid.settle(w,a,b);
+ assert(Math.abs(energy()-before)<4*(Liquid.mass(w,a)+Liquid.mass(w,b)));
+ assert.equal(Liquid.amount(w,a,'lhydrogen'),8);assert.equal(Liquid.amount(w,b,'metal'),8);
+ assert(w.temp[a]<108000&&w.temp[b]>65000);
+ assert(Liquid.valid(w));assert.equal(Liquid.hazard(w,a),'metal');
+ Liquid.set(w,a,'water',1);
+ const t=w.temp[b];
+ Liquid.react(w);
+ assert(w.temp[b]<t);assert.equal(Gas.amount(w.gas[a],6),12);
+ assert.equal(Liquid.amount(w,b,'metal'),8);
+ w.temp.fill(64000);w.wires[b]=2;
+ for(let n=0;n<6;n++)Thermal.step(w);
+ assert.equal(w.tiles[b],0);
+ delete w.wires[b];
+ for(let n=0;n<6;n++)Thermal.step(w);
+ assert.equal(w.tiles[b],4);assert.equal(w.water[b],0);assert(Liquid.valid(w))
+});
+
+test('sulfide and oxygen react at wet surfaces, acid neutralizes, dilutes or corrodes copper',()=>{
+ const w=box(),i=idx(3),j=idx(3,5);
+ liquid(w,i);air(w,j,Gas.add(40,9,4));Liquid.react(w);
+ assert.equal(Gas.amount(w.gas[j],0),36);assert.equal(Gas.amount(w.gas[j],9),0);
+ assert.equal(Liquid.amount(w,i,'acid'),1);assert.equal(Liquid.hazard(w,i),'acid');
+ w.gas[j]=Gas.add(0,10,4);Liquid.react(w);
+ assert.equal(Liquid.amount(w,i,'brine'),1);assert.equal(Gas.volume(w.gas[j]),0);
+ liquid(w,j,'acid',1);const t=w.temp[j];Liquid.react(w);
+ assert.equal(Liquid.amount(w,j,'sewage'),1);assert.equal(Liquid.amount(w,i,'sewage'),1);
+ assert(w.temp[j]>t);
+ liquid(w,idx(8),'acid',1);w.tiles[idx(9)]=4;assert(Liquid.react(w));
+ assert.equal(w.tiles[idx(9)],2);assert.equal(Liquid.amount(w,idx(8),'sewage'),1);
+ assert(Liquid.valid(w))
 });

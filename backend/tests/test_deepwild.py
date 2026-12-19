@@ -162,7 +162,7 @@ def test_private_room_gas_commands_allow_species_and_outlet_modes_only():
     assert not room.state.actions
     for index, mode in enumerate((
         "oxygen", "carbon", "methane", "hydrogen", "chlorine", "natural", "steam", "polluted",
-        "auto", "rest",
+        "nitrogen", "sulfide", "ammonia", "auto", "rest",
     )):
         seat = index % 2
         submit(manager, room, seat, "gasmode", x=117, y=38, value=mode, planet=1)
@@ -180,7 +180,7 @@ def test_liquid_modes_belong_to_pumps_and_outlets_in_both_seats():
         with pytest.raises(GameRuleError):
             manager.act(room, room.host.id, "command", {**command, **change})
     assert not room.state.actions
-    for index, mode in enumerate(("water", "sewage", "brine", "oil", "lava", "auto")):
+    for index, mode in enumerate(("water", "sewage", "brine", "oil", "lava", "lox", "lhydrogen", "acid", "metal", "auto")):
         seat = index % 2
         submit(manager, room, seat, "liquidmode", x=107, y=39, value=mode, planet=1)
         assert room.state.actions[-1] == [seat, {**command, "value": mode}]
@@ -198,10 +198,12 @@ def test_climate_blueprints_and_thermostat_allow_only_shared_controls():
             manager.act(room, room.host.id, "command", {**command, **change})
     assert not room.state.actions
     point = {"x": 109, "y": 39}
+    submit(manager, room, 1, "power", key="fuel", **point, planet=2)
+    assert room.state.actions[-1] == [1, {"type": "power", "key": "fuel", **point, "planet": 2}]
     for seat, plan in enumerate(("insulated", "cooler")):
         submit(manager, room, seat, "assign", key=plan, planet=2, **{"from": point, "to": point})
         submit(manager, room, seat, "drop", key="build", plan=plan, planet=2, **point)
-    for index, target in enumerate((-10, 8, 22, 30)):
+    for index, target in enumerate((-10, 8, 22, 30, -200, -265)):
         seat = index % 2
         submit(manager, room, seat, "settemp", **point, value=target, planet=2)
         assert room.state.actions[-1] == [seat, {**command, "value": target}]

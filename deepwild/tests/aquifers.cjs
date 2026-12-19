@@ -8,7 +8,7 @@ env.window=env;
 const scripts=['liquid','gas','thermal','world','expedition','survey'].map(name=>
  fs.readFileSync(__dirname+'/../'+name+'.js','utf8')).join('\n;\n');
 const Expedition=vm.runInNewContext(scripts+'\n;Expedition',env);
-const {Geology,Liquid,Survey}=env;
+const {Gas,Geology,Liquid,Survey,Thermal}=env;
 const index=(w,p)=>p.y*w.w+p.x;
 
 function pool(w,start){
@@ -27,8 +27,13 @@ test('the planet and seed reproduce the same deposits without refilling a saved 
  assert.notDeepEqual(a.pools,Expedition.make(717,2).pools);
  const i=index(a,a.reservoir);
  Liquid.set(a,i,'oil',3);
+ const cryo=a.pools.find(p=>Liquid.kind(a,index(a,p))==='lhydrogen');
+ const floor=Math.max(...pool(a,index(a,cryo)))+a.w;
+ assert(a.tiles[floor]&&a.temp[floor]<-25000);
+ a.temp[floor]+=850;
  const restored=JSON.parse(JSON.stringify(a));
  Geology.refreshAir(restored);
+ assert.equal(restored.temp[floor],a.temp[floor]);
  assert.equal(Liquid.amount(restored,i,'oil'),3);
  assert(Liquid.valid(restored));
  delete restored.liquid;
@@ -38,30 +43,35 @@ test('the planet and seed reproduce the same deposits without refilling a saved 
  assert.equal(restored.pools,undefined);
 });
 
-test('the landing pool is fresh and all five liquids occur in separate surveyed or remote basins',()=>{
- const molten=[];
+test('the landing pool is fresh and all nine liquids occur in separate surveyed or remote basins',()=>{
+ const molten=[],cold=[],metals=[],scanned=new Set();
  for(let planet=0;planet<3;planet++){
   const shapes=new Set(),sizes=new Set(),counts=new Set(),near=new Set();
-  let lava=0;
+  let lava=0,cryogens=0,metal=0;
   for(let seed=1;seed<=12;seed++){
    const w=Expedition.make(seed,planet),survey={seen:new Uint8Array(w.water.length)};
    Survey.reveal(w,survey,new Set());
-   assert(Liquid.valid(w));
+   assert(Liquid.valid(w)&&Thermal.valid(w));
    const used=pool(w,40*w.w+104),kinds=new Set(),visible=[];
    for(const i of used)assert.equal(Liquid.kind(w,i),'water');
    for(const p of w.pools){
     const i=index(w,p),kind=Liquid.kind(w,i),cells=pool(w,i);
     assert(kind);
+    const initial=Liquid.types[kind].initial;
     kinds.add(kind);
     for(const j of cells){
      assert(!used.has(j)&&!w.tiles[j]&&!w.gas[j]);
      assert.equal(Liquid.amount(w,j,kind),8);
+     if(initial!==undefined)assert.equal(Thermal.at(w,j),initial);
      used.add(j)
     }
     if(p.y>=74&&kind==='lava')lava++;
+    if(kind==='lhydrogen'||kind==='lox')cryogens++;
+    if(kind==='metal')metal++;
     if(survey.seen[i]){
      visible.push([p.x,p.y,cells.size]);
      sizes.add(cells.size);
+     scanned.add(kind);
      near.add(kind)
     }
    }
@@ -74,14 +84,17 @@ test('the landing pool is fresh and all five liquids occur in separate surveyed 
   assert.equal(shapes.size,12);
   assert(sizes.size>=4&&counts.size>=2);
   assert(near.has('brine')&&near.has('sewage')&&near.has('oil'));
-  molten.push(lava)
+  molten.push(lava);cold.push(cryogens);metals.push(metal)
  }
+ assert.deepEqual(scanned,new Set(Liquid.keys));
  assert(molten[1]>molten[0]&&molten[0]>molten[2]);
+ assert(cold[2]>Math.max(cold[0],cold[1]));
+ assert(metals[1]>Math.max(metals[0],metals[2]));
 });
 
 test('breaking a natural rock seal releases the actual trapped fluid',()=>{
  const w=Expedition.make(1455,0);
- for(const kind of ['brine','sewage','oil','lava']){
+ for(const kind of Liquid.keys.filter(k=>k!=='water')){
   const p=w.pools.find(p=>p.y>=41&&Liquid.kind(w,index(w,p))===kind);
   const bottom=Math.max(...pool(w,index(w,p))),hole=bottom+w.w;
   assert(w.tiles[hole]&&!w.water[hole]);
@@ -93,4 +106,24 @@ test('breaking a natural rock seal releases the actual trapped fluid',()=>{
   assert.equal(volume(),before);
   assert(Liquid.valid(w))
  }
+});
+
+test('small cryogenic seams stay usable behind rock while the landing stays temperate',()=>{
+ // A three-cell hydrogen seam in survey range and larger, deeper cold pools.
+ const w=Expedition.make(26,0);
+ const seam=w.pools.find(p=>p.y<40&&Liquid.kind(w,index(w,p))==='lhydrogen');
+ const cells=pool(w,index(w,seam));
+ assert.equal(cells.size,3);
+ const landing=index(w,w.landing);
+ for(let t=0;t<180*6;t++){
+  Geology.step(w);Gas.step(w);Thermal.step(w);
+  if(t%6===5)assert(!Thermal.unsafe(w,landing)&&Gas.breathable(w,landing));
+ }
+ for(const i of cells)assert.equal(Liquid.amount(w,i,'lhydrogen'),8);
+ for(const kind of ['lhydrogen','lox','metal']){
+  const p=w.pools.find(p=>p.y>=40&&Liquid.kind(w,index(w,p))===kind);
+  const t=Thermal.at(w,index(w,p));
+  assert(kind==='metal'?t>650:t<(kind==='lox'?-183:-253));
+ }
+ assert(Thermal.valid(w)&&Liquid.valid(w));
 });

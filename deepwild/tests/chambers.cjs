@@ -22,6 +22,17 @@ function room(w,point){
  return cells
 }
 
+function checkDeposits(w){
+ for(const [k,name] of Gas.species.entries()){
+  assert(w.pockets.some(p=>Gas.amount(w.gas[index(w,p)],k)>=65),'missing natural '+name)
+ }
+ for(const p of [w.landing,w.springs[0]])for(const i of room(w,p)){
+  const v=Gas.read(w,i);
+  assert.equal(v.h2s,0);
+  assert.equal(v.nh3,0)
+ }
+}
+
 test('same seed and planet reproduce all caves, and restoring does not reset the air',()=>{
  const a=Expedition.make(717,1),b=Expedition.make(717,1);
  assert.deepEqual(a,b);
@@ -42,6 +53,7 @@ test('nearby and deep chambers change shape, position and contents on every plan
   for(let seed=1;seed<=12;seed++){
    const w=Expedition.make(seed,id),source=w.springs[0];
    assert(w.gas.every(Gas.valid));
+   checkDeposits(w);
    assert(w.water[index(w,w.reservoir)]>=6);
    water.add(JSON.stringify(w.reservoir));
    springs.add(source.x);sides.add(w.springSide);
@@ -70,9 +82,18 @@ test('nearby and deep chambers change shape, position and contents on every plan
   assert.deepEqual(sides,new Set([-1,1]));
   assert(shapes.size===12&&water.size>=4&&springs.size>=4);
   assert(near.size>=8,'the initial survey should vary');
+  for(const name of ['nitrogen','sulfide','ammonia'])assert(near.has(name));
   assert.deepEqual(deep,new Set([...Object.keys(Gas.types),'pressure','mixed']));
  }
  assert(compressed.size>=4,'high pressure is not tied to one gas')
+});
+
+test('even when caves join, the remaining chambers supply each gas',()=>{
+ for(const seed of [53,356]){
+  const w=Expedition.make(seed,2);
+  assert(w.pockets.length<Gas.species.length+4);
+  checkDeposits(w)
+ }
 });
 
 test('the spring stays isolated until dug and has two breathable cells along either approach',()=>{

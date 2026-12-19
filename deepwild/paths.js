@@ -8,7 +8,7 @@
   function clear(world, i, safe, swim=false) {
     const {w,h,tiles,water}=world;
     return i>=w && i<w*h && !tiles[i] && !tiles[i-w] && (swim||water[i-w]<(safe&&world.landing?5:6)) &&
-      (!safe || (!world.liquid||!window.Liquid.lavaContact(world,i))&&
+      (!safe || (!world.liquid||!window.Liquid.hazard(world,i))&&
         (!world.temp||!window.Thermal.unsafe(world,i))&&window.Geology.freshAir(world,i%w,Math.floor(i/w)-1));
   }
   function standable(world, buildings, x, y, options={}) {

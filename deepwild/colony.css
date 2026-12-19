@@ -1,4 +1,4 @@
-#hud:not(.planning) .planOnly,.planning #bar,.planning #task,.planning #pad,.planning #status{display:none!important}
+#hud:not(.planning) .planOnly{display:none!important}
 #colonyNav{position:absolute;right:var(--edge);top:calc(var(--border) + 134px);display:grid;grid-template-columns:1.3fr 1fr;gap:9px;width:245px}
 #colonyNav button{font-size:14px;font-weight:700;padding:6px;min-height:37px;gap:5px}
 #colonyNav .go{letter-spacing:.02em;box-shadow:0 2px #914d30,0 4px #1b181a}
@@ -71,7 +71,6 @@
  .planning #warn{top:219px}
  .pending>div{grid-template-columns:1fr 1fr 50px 50px;gap:4px}
  .pending span,.pending button{font-size:11px}
- #task{max-width:43vw}
 }
 @media(max-height:510px){
  #colonyNav{width:158px;top:91px;gap:5px}#colonyNav kbd{display:none}

@@ -38,9 +38,9 @@ ORDER_KEYS = PLANS.union(
 )
 # The simulation checks which of these modes the selected device accepts.
 GAS_MODES = frozenset(
-    "oxygen carbon methane hydrogen chlorine natural steam polluted rest auto".split()
+    "oxygen carbon methane hydrogen chlorine natural steam polluted nitrogen sulfide ammonia rest auto".split()
 )
-LIQUID_MODES = frozenset({"auto", "water", "sewage", "brine", "oil", "lava"})
+LIQUID_MODES = frozenset({"auto", "water", "sewage", "brine", "oil", "lava", "lox", "lhydrogen", "acid", "metal"})
 
 
 def _integer(value: Any, upper: int) -> bool:
@@ -120,7 +120,7 @@ def _valid_command(command: dict[str, Any]) -> bool:
         return (
             fields == {"x", "y", "value"}
             and type(value) is int
-            and value in {-10, 8, 22, 30}
+            and value in {-265, -200, -10, 8, 22, 30}
         )
     if kind in {"gasmode", "liquidmode"}:
         return (
@@ -144,7 +144,7 @@ def _valid_command(command: dict[str, Any]) -> bool:
     if fields - {"x", "y", "key", "value"}:
         return False
     if kind == "power":
-        return key == "reset" or (key in {"off", "coal"} and "value" in fields)
+        return key in {"reset", "fuel"} or (key in {"off", "coal"} and "value" in fields)
     if kind in {"pump", "gaspump"}:
         return key == "fuel" or (key == "closed" and "value" in fields)
     return False

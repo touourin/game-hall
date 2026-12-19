@@ -4,6 +4,12 @@ const Decisions=(()=>{
   return w.landing&&Number.isInteger(x)&&Number.isInteger(y)&&
    x>=1&&y>=2&&x<w.w-1&&y<w.h-1&&s.seen[y*w.w+x]
  }
+ function refuel(o){
+  if(!Number.isFinite(o.fuel)||Power.electrical(o))return '请先切换到燃煤模式';
+  if(o.fuel>=120)return '燃料充足';
+  if(!s.inv.coal)return '还需 1 份煤炭';
+  s.inv.coal--;o.fuel+=120;return ''
+ }
  function apply(a){
   const c=s.colony,k=a.key;
   const who=Number.isInteger(a.id)?c.crew[a.id]:null;
@@ -36,7 +42,9 @@ const Decisions=(()=>{
     if(!visibleCell(x,y))break;
     if(k==='reset')return Power.reset(w,s.buildings,x,y)?'':'请先降低负载或升级整条电路，再合闸';
     const o=at(x,y);
-    if(!Power.device(o)||typeof a.value!=='boolean')break;
+    if(!Power.device(o))break;
+    if(k==='fuel'&&Power.demand(o))return refuel(o);
+    if(typeof a.value!=='boolean')break;
     if(k==='off'&&!['pump','gaspump','battery'].includes(o.kind))o.off=a.value;
     else if(k==='coal'&&o.fuel!=null&&Power.demand(o)){o.coalMode=a.value;o.electric=true}
     else break;
@@ -68,11 +76,7 @@ const Decisions=(()=>{
    case 'gaspump':case 'pump':{
     const o=w.landing&&s.buildings.find(b=>b.kind===a.type&&b.x===a.x&&b.y===a.y);
     if(!o)return '此处没有对应的泵';
-    if(k==='fuel'){
-     if(o.fuel>=120)return '燃料充足';
-     if(!s.inv.coal)return '还需 1 份煤炭';
-     s.inv.coal--;o.fuel+=120;return ''
-    }
+    if(k==='fuel')return refuel(o);
     if(k!=='closed'||typeof a.value!=='boolean')break;
     o.closed=a.value;
     if(o.closed){o.active=false;o.state='paused'}else delete o.state;

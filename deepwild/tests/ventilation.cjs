@@ -28,6 +28,11 @@ function test(){
  assert(Decisions.apply({type:'gasmode',x:118,y:38,value:'unsafe'}));
  assert(Decisions.apply({type:'gasmode',x:118,y:38,value:'rest'}));
  assert(Decisions.apply({type:'gasmode',x:115,y:38,value:'oxygen'}));
+ for(const gas of ['nitrogen','sulfide','ammonia']){
+  mode(118,38,gas);mode(122,43,gas);
+  assert.equal(at(118,38).mode,gas);assert.equal(at(122,43).mode,gas);
+  assert(Ducts.valid(w,s.buildings))
+ }
  mode(118,38,'carbon');mode(122,43,'rest');
  order('unduct',122,40);run(10);
  assert.equal(at(122,40).kind,'ladder');assert.equal(at(115,38).state,'unlinked');

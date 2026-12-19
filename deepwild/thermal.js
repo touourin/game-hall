@@ -3,12 +3,20 @@
 const Thermal=window.Thermal=(()=>{
  'use strict';
  const {floor,min,max,round,abs}=Math;
- const targets=[-10,8,22,30],climates=[16,38,-26],landingAir=[21,31,12];
+ const climates=[16,38,-26],landingAir=[21,31,12];
  const cold=-15,hot=52,ice=11,wall=9,steam=6;
  // One drop supplies three turbine strokes of 1 kJ each.
- const latent=3200,lavaMass=40;
+ const latent=3200;
+ // Game thresholds use a three-degree deadband to avoid flicker between
+ // phases. One liquid eighth carries twelve units of the same gas.
+ const cryogens=[
+  {key:'lox',gas:0,point:-18300,target:-200},
+  {key:'lhydrogen',gas:3,point:-25300,target:-265}
+ ];
+ const targets=[-10,8,22,30,...cryogens.map(c=>c.target)];
+ const cryogen=target=>cryogens.find(c=>c.target===target);
  const buffers=new WeakMap();
- const color=t=>t<=0?'#5195ff':t<=15?'#5ee0ec':t<=27?'#88e4a4':t<=39?'#ffdb70':t<=hot?'#ff994c':'#ff5350';
+ const color=t=>t<=-253?'#be94ff':t<=-183?'#5487e9':t<=0?'#67caff':t<=15?'#5ee0ec':t<=27?'#88e4a4':t<=39?'#ffdb70':t<=hot?'#ff994c':'#ff5350';
  function ambient(w,i){
   const x=i%w.w,y=floor(i/w.w);
   const depth=max(0,y-(w.surface?.[x]??24));
@@ -35,7 +43,8 @@ const Thermal=window.Thermal=(()=>{
   w.temp=new Array(w.w*w.h);
   for(let i=0;i<w.temp.length;i++){
    let t=ambient(w,i);
-   if(Liquid.hot(w,i))t=820;
+   const initial=w.liquid?.[i]?Liquid.types[Liquid.kind(w,i)].initial:undefined;
+   if(initial!==undefined)t=initial;
    else if(w.tiles[i]===ice)t=min(-1,t);
    else if(w.gas?.[i]&&Gas.amount(w.gas[i],steam)>=25)t=126;
    w.temp[i]=round(t*100)
@@ -44,7 +53,7 @@ const Thermal=window.Thermal=(()=>{
  function valid(w,buildings=[]){
   const n=w.w*w.h;
   if(w.temp!==undefined&&(!Array.isArray(w.temp)||w.temp.length!==n||
-   !w.temp.every(t=>Number.isInteger(t)&&t>=-10000&&t<=140000)))return false;
+   !w.temp.every(t=>Number.isInteger(t)&&t>=-27315&&t<=140000)))return false;
   if(w.heatTick!==undefined&&(!Number.isSafeInteger(w.heatTick)||w.heatTick<0))return false;
   for(const [map,id] of [[w.insulation,wall],[w.ice,ice]]){
    if(map===undefined)continue;
@@ -64,7 +73,7 @@ const Thermal=window.Thermal=(()=>{
   const origin=b.y*w.w+b.x;
   if(w.tiles[origin]||w.water[origin]>=5)return [];
   const cells=[origin],W=w.w;
-  for(let d=0,head=0;d<4;d++){
+  for(let d=0,head=0,range=cryogen(b.target)?1:4;d<range;d++){
    const end=cells.length;
    for(;head<end;head++){
     const i=cells[head];
@@ -85,17 +94,17 @@ const Thermal=window.Thermal=(()=>{
  function capacity(w,i){
   const id=w.tiles[i];
   if(id)return id===ice?4:id===wall?8:12;
-  if(w.water[i])return 1+w.water[i]+(Liquid.hot(w,i)?(lavaMass-1)*Liquid.amount(w,i,'lava'):0);
+  if(w.water[i])return 1+Liquid.mass(w,i);
   return w.gas[i]&&Gas.amount(w.gas[i],steam)>=25?3:1
  }
  // Spend only the space the receiving radiator has reserved, in joules.
  function extract(w,b,budget){
-  const target=(b.target??22)*100;
+  const target=(b.target??22)*100,rateLimit=cryogen(b.target)?430:130;
   let taken=0;
   for(const i of zone(w,b)){
    if(w.temp[i]<=target||Liquid.hot(w,i))continue;
    const range=abs(i%w.w-b.x)+abs(floor(i/w.w)-b.y);
-   const rate=round(130/(1+.2*range+.25*w.water[i]));
+   const rate=round(rateLimit/(1+.2*range+.25*w.water[i]));
    const cap=capacity(w,i);
    const drop=min(rate,w.temp[i]-target,floor((budget-taken)/cap));
    w.temp[i]-=drop;taken+=drop*cap;
@@ -120,15 +129,22 @@ const Thermal=window.Thermal=(()=>{
  }
  function mixLiquid(w,to,source,n,k){
   if(source===w.temp[to])return;
-  const old=w.water[to]+Gas.volume(w.gas[to])/100+(lavaMass-1)*Liquid.amount(w,to,'lava');
-  mix(w,to,source,old,n*(k==='lava'?lavaMass:1))
+  const old=Liquid.mass(w,to)+Gas.volume(w.gas[to])/100;
+  mix(w,to,source,old,n*(Liquid.types[k]?.mass||1))
  }
  function carryLiquid(w,from,to,n,k){
   mixLiquid(w,to,w.temp[from],n,k)
  }
+ // Density exchange moves both parcels simultaneously. Neither parcel
+ // should pick up the destination temperature before it leaves its cell.
+ function exchangeLiquid(w,top,bottom,down,up){
+  const a=w.temp[top],b=w.temp[bottom];
+  mix(w,top,b,Liquid.mass(w,top)-down+Gas.volume(w.gas[top])/100,up);
+  mix(w,bottom,a,Liquid.mass(w,bottom)-up+Gas.volume(w.gas[bottom])/100,down)
+ }
  function carryGas(w,from,to,n){
   if(w.temp[from]===w.temp[to])return;
-  mix(w,to,w.temp[from],Gas.volume(w.gas[to])+w.water[to]*100,n)
+  mix(w,to,w.temp[from],Gas.volume(w.gas[to])+Liquid.mass(w,to)*100,n)
  }
  function scratch(w){
   let f=buffers.get(w);
@@ -220,17 +236,51 @@ const Thermal=window.Thermal=(()=>{
   w.water[i]++;
   w.temp[i]+=round(latent/(1+w.water[i]))
  }
+ // Release into the same cell or a directly connected gas space. A
+ // pressurized outlet keeps the liquid intact until there is room.
+ function vent(w,i){
+  const W=w.w;
+  for(const j of [i-W,i-1,i+1,i,i+W]){
+   if(j<0||j>=w.gas.length||abs(i%W-j%W)>1||w.tiles[j])continue;
+   if(w.water[j]-(j===i?1:0)>=6||Gas.volume(w.gas[j])>Gas.limit-12)continue;
+   return j
+  }
+ }
+ function phaseGas(w,i){
+  const {temp,gas,water}=w;
+  for(const c of cryogens){
+   if(temp[i]>=c.point+300&&Liquid.amount(w,i,c.key)){
+    const j=vent(w,i);
+    if(j===undefined)return;
+    Liquid.change(w,i,c.key,-1);
+    if(i!==j)carryGas(w,i,j,12);
+    gas[j]=Gas.add(gas[j],c.gas,12);
+    temp[i]-=round(240/capacity(w,i));
+    return
+   }
+  }
+  if(water[i]>=8)return;
+  for(const c of cryogens){
+   if(temp[i]>c.point||Gas.amount(gas[i],c.gas)<12)continue;
+   gas[i]=Gas.add(gas[i],c.gas,-12);
+   Liquid.change(w,i,c.key,1);
+   temp[i]+=round(240/capacity(w,i));
+   return
+  }
+ }
  function phases(w,buildings,actors){
   const {temp,tiles,water,gas}=w;
   let changed=false;
   for(let i=0;i<tiles.length;i++){
    if(tiles[i]===ice&&temp[i]>=150){thaw(w,i);changed=true;continue}
    if(tiles[i])continue;
-   if(water[i]&&temp[i]<=45000&&Liquid.amount(w,i,'lava')===water[i]&&
+   if(temp[i]<=-18300||Liquid.cryogenic(w,i))phaseGas(w,i);
+   const metal=water[i]&&Liquid.amount(w,i,'metal')===water[i];
+   if(water[i]&&temp[i]<=(metal?65000:45000)&&(metal||Liquid.amount(w,i,'lava')===water[i])&&
     Liquid.canHarden(w,i,buildings,actors)){
     if(gas[i])Gas.displace(w,i);
     if(!gas[i]){
-     Liquid.set(w,i,'lava',0);tiles[i]=6;changed=true;continue
+     Liquid.set(w,i,metal?'metal':'lava',0);tiles[i]=metal?4:6;changed=true;continue
     }
    }
    if(water[i]&&temp[i]<=0&&!w.liquid?.[i]&&Liquid.canHarden(w,i,buildings,actors)){
@@ -254,5 +304,5 @@ const Thermal=window.Thermal=(()=>{
   conduct(w);
   return w.heatTick%6===0&&phases(w,buildings,actors)
  }
- return {targets,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,carryGas}
+ return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas}
 })();

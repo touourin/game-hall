@@ -35,7 +35,7 @@ function flight(){
   assert(block(ceiling(),28));
   assert.match(Survey.readout(w,s,water.x,water.y),/水/);
   assert.match(Survey.readout(w,s,spring.x,spring.y),/氧/);
-  assert.match(Survey.readout(w,s,pocket.x,pocket.y),/缺氧|真空|氯气|高温|高压|压力/);
+  assert.match(Survey.readout(w,s,pocket.x,pocket.y),/缺氧|真空|氯气|硫化氢|氨气|高温|高压|压力/);
   assert.match(Survey.readout(w,s,112,31),/铜|煤/);
   assert.equal(s.seen[index(72,77)],0);
   assert(!visible.has(index(72,77)));
@@ -103,7 +103,7 @@ function flight(){
  assert(w.springReached&&w.seal);assert.equal(s.inv.flag,1);
  console.log('A surveyed but inaccessible oxygen chamber grants no early seal');
  // This seed rolls a layered CH4/CO2 lens below the first tunnel.
- newGame(4124,false,[0],0);reveal();
+ newGame(4531,false,[0],0);reveal();
  const atGas=y=>Gas.read(w,122+y*w.w);
  digSpring();run(17);
  order('bench',108,39);run(10);
@@ -134,13 +134,13 @@ function flight(){
  assert.equal(Expedition.travel(0),'');run(4);
  assert.equal(Expedition.surveyed(),3);assert.equal(s.inv.flag,3);
  console.log('All three survey rewards in a single co-op expedition and no duplicate seal on return');
- // Work up through the surveyed ceiling, then continue toward the surface.
+ // Avoid the sulfide lens at (109,28) on the ascent to the surface.
  for(let pass=0;pass<7;pass++){
-  Colony.assign('ladder',{x:110,y:39},{x:110,y:24});run(22)
+  Colony.assign('ladder',{x:114,y:39},{x:114,y:24});run(22)
  }
- assert.equal(at(110,24)?.kind,'ladder');
+ assert.equal(at(114,24)?.kind,'ladder');
  Colony.assign('gather',{x:103,y:39},{x:109,y:39});
- order('camp',112,23);order('camp',114,39);run(50);
+ order('camp',112,23);order('camp',110,39);run(50);
  assert(hasCamp()&&hasCamp(true));
  order('beacon',113,23);run(36);
  assert(s.won&&at(113,23)?.kind==='beacon');
