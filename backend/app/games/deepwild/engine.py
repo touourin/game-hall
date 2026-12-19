@@ -2,18 +2,20 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterable
 
 from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
 from backend.app.games.base import GameRuleError
 
+from .progress import AUTOSAVE_TICKS, PLANETS, Progress, checkpoint, lookup, unpack
+from .saves import DeepwildSaves
 from .simulation import close_worker, simulate
 
 
 logger = logging.getLogger(__name__)
-PLANETS = ("moss", "rust", "frost")
 MAX_PENDING_PER_SEAT = 12
 MAX_FAILURES = 3
 PLANS = frozenset(
@@ -121,6 +123,7 @@ def _valid_command(command: dict[str, Any]) -> bool:
 
 @dataclass
 class DeepwildState:
+    progress: Progress | None = None
     seed: int = 0
     hard: bool = False
     tick: int = 0
@@ -169,6 +172,81 @@ class DeepwildEngine:
     manages_seating = True
     realtime_tick_rate = realtime_snapshot_rate = 10
 
+    def __init__(self, saves: DeepwildSaves | None = None) -> None:
+        self.saves = saves
+
+    def prepare_lobby(
+        self, room: ArcadeRoom, options: dict[str, Any], existing: Iterable[ArcadeRoom],
+    ) -> None:
+        if "saveId" not in options:
+            return
+        data = lookup(self.saves, options["saveId"], room.host.account_id)
+        for other in existing:
+            if other.game_key != self.key or other.phase not in {"lobby", "playing"}:
+                continue
+            if other.state.progress and other.state.progress.id == data["id"]:
+                raise GameRuleError("据点已经开房，请刷新双人存档并进入房间")
+        room.state.progress = Progress.load(data)
+        room.listed = False
+        room.name = data["name"]
+        room.options.update(
+            saveId=data["id"], savedDay=data["day"], planet=data["planet"],
+            hard=data["hard"], listed=False,
+            allowGuests=any(uid.startswith("guest:") for uid in data["members"]),
+        )
+
+    def can_join_room(self, room: ArcadeRoom, account_id: str) -> bool:
+        if "saveId" not in room.options:
+            return True
+        entry = room.state.progress
+        return entry is not None and account_id in entry.members
+
+    def can_update_options(self, room: ArcadeRoom) -> bool:
+        return "saveId" not in room.options
+
+    def _restore(self, room: ArcadeRoom, data: dict[str, Any]) -> None:
+        members = data["members"]
+        if sorted(p.account_id for p in room.players) != sorted(members):
+            raise GameRuleError("需要原来的两位玩家才能继续据点")
+        world = unpack(data)
+        # Founder ownership is keyed by original seat, independent of which
+        # partner is hosting today's room. Never restore tokens or old sockets.
+        room.players.sort(key=lambda p: members.index(p.account_id))
+        for seat, player in enumerate(room.players):
+            player.seat = seat
+        room.state = DeepwildState(
+            progress=Progress.load(data), seed=world["seed"], hard=world["hard"],
+            tick=1, packet=data["packet"], picks=world["picks"], speed=world["speed"],
+            panel=world["panel"], won=bool(world["s"].get("won")),
+        )
+
+    def repair_restored_room(self, room: ArcadeRoom) -> None:
+        if not self.saves or room.phase != "playing":
+            return
+        state = room.state
+        if state.progress is None:
+            state.progress = Progress.new(room)
+            return
+        # A crash between the SQL commit and the next periodic Redis snapshot
+        # must not let an older room overwrite a newer durable checkpoint.
+        entry = state.progress
+        try:
+            record = self.saves.get(entry.id, room.host.account_id)
+            if record and record["version"] > entry.version:
+                self._restore(room, record)
+            elif not record and entry.version:
+                self._finish(room, "存档已失效，本次探险已结束")
+        except Exception:
+            # Keep a bad checkpoint isolated from the rest of the hall.
+            logger.exception("Cannot recover Deepwild room", extra={"room_code": room.code})
+            self._finish(room, "暂时无法恢复据点，请稍后从双人存档重试")
+
+    def checkpoint_room(self, room: ArcadeRoom, *, required: bool = False) -> None:
+        if self.saves and room.phase == "playing":
+            entry = room.state.progress
+            if entry and entry.summary:
+                checkpoint(self.saves, room, required=required)
+
     def initial_state(self) -> DeepwildState:
         return DeepwildState()
 
@@ -188,10 +266,18 @@ class DeepwildEngine:
         if len(room.players) != 2 or {p.seat for p in room.human_players} != {0, 1}:
             raise GameRuleError("双人探险需要两名玩家")
         options = self.room_options(room.options)
-        room.state = DeepwildState(
-            seed=3 * (1 + secrets.randbelow(333_333_332)) + PLANETS.index(options["planet"]),
-            hard=options["hard"],
-        )
+        if "saveId" in room.options:
+            data = lookup(self.saves, room.options["saveId"], room.host.account_id)
+            self._restore(room, data)
+            # A subsequent rematch is a new expedition with its own save.
+            room.options.pop("saveId")
+            room.options.pop("savedDay", None)
+        else:
+            room.state = DeepwildState(
+                seed=3 * (1 + secrets.randbelow(333_333_332)) + PLANETS.index(options["planet"]),
+                hard=options["hard"],
+                progress=Progress.new(room) if self.saves else None,
+            )
         room.stats_eligible = False
         room.phase = "playing"
 
@@ -205,6 +291,13 @@ class DeepwildEngine:
             or player not in room.players
         ):
             raise GameRuleError("当前不能操作这次探险")
+        if action == "save" and not payload:
+            if not self.saves:
+                raise GameRuleError("双人存档服务暂时不可用")
+            if room.state.actions:
+                raise GameRuleError("正在同步工单，请稍后再保存")
+            checkpoint(self.saves, room, required=True)
+            return
         if action != "command" or not _valid_command(payload):
             raise GameRuleError("探险指令格式不正确")
         state: DeepwildState = room.state
@@ -217,6 +310,10 @@ class DeepwildEngine:
             return False
         state: DeepwildState = room.state
         if not state.actions and (None in state.picks or not state.speed or state.panel):
+            entry = state.progress
+            if entry and entry.error and time.time() >= entry.retry_at:
+                self.checkpoint_room(room)
+                return not entry.error
             return False
 
         # Preserve the last committed packet and its inputs until the worker
@@ -251,6 +348,12 @@ class DeepwildEngine:
         state.failures = 0
         state.tick += 1
         del state.actions[:len(actions)]
+        entry = state.progress
+        if entry and self.saves and frame.get("summary"):
+            entry.summary = frame["summary"]
+            if (not entry.version or state.tick - entry.saved_tick >= AUTOSAVE_TICKS
+                    or state.dead or state.panel or (not state.speed and actions)):
+                checkpoint(self.saves, room)
         if state.dead and state.hard:
             self._finish(room, "绝境模式下队长阵亡，合作探险已结束")
         return True
@@ -258,6 +361,7 @@ class DeepwildEngine:
     def view(self, room: ArcadeRoom, viewer: ArcadePlayer) -> dict[str, Any]:
         state: DeepwildState = room.state
         return {
+            **({"save": state.progress.status()} if state.progress and state.progress.summary else {}),
             "roomCode": room.code,
             "tick": state.tick,
             "revision": room.revision,
@@ -279,10 +383,12 @@ class DeepwildEngine:
         room.finish("draw", [], reason)
 
     def manual_forfeit(self, room: ArcadeRoom, player: ArcadePlayer) -> bool:
+        self.checkpoint_room(room, required=True)
         self._finish(room, f"{player.name} 退出，合作探险已结束")
         return False
 
     def disconnect_timeout(self, room: ArcadeRoom, player: ArcadePlayer) -> bool:
+        self.checkpoint_room(room)
         self._finish(room, f"{player.name} 未能及时重连，合作探险已结束")
         return False
 

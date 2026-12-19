@@ -179,6 +179,9 @@ class ArcadeRoomManager:
             ),
             stats_eligible=not is_guest,
         )
+        prepare = getattr(engine, "prepare_lobby", None)
+        if callable(prepare):
+            prepare(room, options or {}, self.rooms.values())
         self.release_for_switch(account_id, switch_from)
         self.rooms[code] = room
         self._seats[account_id] = (room, player)
@@ -205,6 +208,9 @@ class ArcadeRoomManager:
         reason = join_restriction(room, engine.max_players, is_guest=is_guest)
         if reason:
             raise ArcadeRoomError(reason)
+        can_join = getattr(engine, "can_join_room", None)
+        if callable(can_join) and not can_join(room, account_id):
+            raise ArcadeRoomError("这个据点仅限原来的两位玩家加入")
         if any(
             not player.is_bot and player.account_id == account_id
             for player in room.players
@@ -728,6 +734,9 @@ class ArcadeRoomManager:
                 raise ArcadeRoomError("这个游戏没有实现点目申请")
             handler(room)
         elif request.kind == "end_table":
+            checkpoint = getattr(engine, "checkpoint_room", None)
+            if callable(checkpoint):
+                checkpoint(room, required=True)
             self._prepare_lobby(room)
             return True
         else:
@@ -771,6 +780,10 @@ class ArcadeRoomManager:
     ) -> None:
         current = now or datetime.now(timezone.utc)
         was_all_offline = room.all_humans_offline_since is not None
+        if room.phase == "playing" and any(not p.connected for p in room.human_players):
+            checkpoint = getattr(self.engines.get(room.game_key), "checkpoint_room", None)
+            if callable(checkpoint):
+                checkpoint(room)
         for player in room.players:
             if not player.connected:
                 player.ready = False

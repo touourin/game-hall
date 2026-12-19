@@ -40,6 +40,8 @@ from .email_delivery import (
 )
 from .games.avalon.records import avalon_role_skin_progress as role_skin_progress
 from .games.definition import GameRecordQueryError, GameRecords
+from .games.deepwild.saves import DeepwildSaves
+from .arcade.realtime import arcade_realtime
 from .friend_api import install_friends
 from .guests import GuestSessionError, guest_for_token, issue_guest_session
 from .infrastructure import redis_status
@@ -94,6 +96,7 @@ async def lifespan(_: FastAPI):
         )
         access_signing_secret()
         account_store().initialize()
+        arcade_realtime.engines["deepwild"].saves = DeepwildSaves(account_store().engine)
         await restore_room_state()
         warmup_task = asyncio.create_task(
             warm_game_engines(),
@@ -123,6 +126,9 @@ async def lifespan(_: FastAPI):
             with suppress(asyncio.CancelledError):
                 await cleanup_task
         await close_game_engines()
+        for room in arcade_realtime.rooms.rooms.values():
+            if room.game_key == "deepwild":
+                arcade_realtime.engines["deepwild"].checkpoint_room(room)
         await persist_room_state()
         await close_room_state_store()
         logger.info(
@@ -326,6 +332,34 @@ def require_identity_session(
             detail="登录状态已失效",
         )
     return identity
+
+
+@api.get("/api/deepwild/saves")
+async def deepwild_saves(
+    response: Response,
+    authorization: str | None = Header(default=None),
+    access: str | None = Depends(game_hall_access_header),
+):
+    identity = await run_in_threadpool(require_identity_session, authorization, access)
+    store = DeepwildSaves(account_store().engine)
+    saves = await run_in_threadpool(store.list_for, identity.id)
+    # A returning partner may find an already-open private lobby, even if
+    # the invitation was sent on another device. Never list a stranger's room.
+    available = {}
+    for room in arcade_realtime.rooms.rooms.values():
+        if room.game_key != "deepwild" or room.phase not in {"lobby", "playing"}:
+            continue
+        entry = room.state.progress
+        if not entry or identity.id not in entry.members:
+            continue
+        seated = any(p.account_id == identity.id for p in room.human_players)
+        if seated or (room.phase == "lobby" and room.has_online_humans):
+            available[entry.id] = room.code
+    for item in saves:
+        if item["id"] in available:
+            item["roomCode"] = available[item["id"]]
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"ok": True, "saves": saves}
 
 
 def _account_error_status(error: AccountError) -> int:

@@ -173,6 +173,8 @@ async function saveRules() {
       </form>
     </GameEntryHero>
 
+    <slot name="saves" />
+
     <section class="match-room-browser" aria-label="房间列表">
       <header>
         <button type="button" :aria-pressed="!showWatch" @click="showWatch = false">

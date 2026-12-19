@@ -102,6 +102,7 @@ def build_room_view(
         else viewer.id not in room.rematch_ready_ids
     )
     start_checker = getattr(engine, "can_start", None)
+    edit_checker = getattr(engine, "can_update_options", None)
     can_start = (
         room.phase == "lobby"
         and viewer.id == room.host_id
@@ -237,6 +238,7 @@ def build_room_view(
             "canEditRules": (
                 room.phase in {"lobby", "finished"}
                 and viewer.id == room.host_id
+                and (edit_checker is None or edit_checker(room))
             ),
             "canRequestUndo": (
                 room.phase == "playing"

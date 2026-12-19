@@ -4,7 +4,7 @@ import deepwildLight from '../../assets/game-hall/icons/deepwild-light.webp'
 import { socialTableCapabilities } from '../../game-platform/capabilities'
 import { defineBuiltinGame } from '../../game-platform/defineGame'
 
-const planets = [
+export const planets = [
   ['moss', '苔海星', '气候温润，矿藏和水源分布均衡'],
   ['rust', '赤锈星', '富铜少水，离开通风区后储氧消耗快 35%'],
   ['frost', '霜环星', '地下湖密布，严寒使饱食度消耗快 20%'],
@@ -24,6 +24,7 @@ export const deepwildGame = defineBuiltinGame({
   capabilities: socialTableCapabilities({ spectators: false, firstPlayer: false }),
   presentation: {
     component: defineAsyncComponent(() => import('./DeepwildGame.vue')),
+    savedGamesComponent: defineAsyncComponent(() => import('./DeepwildSaves.vue')),
     roomLayout: 'immersive',
     skinKind: null,
     localPlay: {
@@ -39,8 +40,8 @@ export const deepwildGame = defineBuiltinGame({
       glow: '#16796c',
     },
     roomShell: {
-      casualNotice: '双人合作只记录当前据点进度，不计个人胜负和排名。',
-      activeExitDescription: '暂时返回会保留座位。退出探险会结束两人的本局进度，建议先在游戏中导出单人存档。',
+      casualNotice: '双人合作不计胜负。着陆后自动保存据点，原搭档都能从「双人存档」继续。',
+      activeExitDescription: '退出探险会结束两人的本次联机。着陆后退出会保存据点，下次和原搭档从「双人存档」继续。游客需保留原来的有效身份。',
       abandonLabel: '退出探险',
       finishedLabel: '探险结束',
       rematchLabel: '再次出发',
@@ -81,7 +82,7 @@ export const deepwildGame = defineBuiltinGame({
     labels: options => [
       planets.find(([id]) => id === options.planet)?.[1] ?? planets[0][1],
       options.hard ? '绝境' : '险境',
-      '双人合作',
+      options.saveId ? `据点续玩 · 第 ${options.savedDay} 天 · 仅原搭档` : '双人合作',
       options.listed === false ? '私密房间' : '公开房间',
       options.allowGuests ? '允许游客' : '仅登录玩家',
     ],

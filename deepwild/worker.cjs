@@ -11,7 +11,9 @@ function simulate({id, tick, seed, hard, packet, actions}) {
   if (!cached || cached.tick !== tick) {
     if (tick && !packet) return {restore: true};
     const world = create(seed, hard);
-    if (packet) world.restore(JSON.parse(gunzipSync(Buffer.from(packet,'base64'))));
+    if (packet) world.restore(JSON.parse(gunzipSync(Buffer.from(packet,'base64'), {
+      maxOutputLength: 16 * 1024 * 1024,
+    })));
     cached = {world, tick};
   }
   // Do not reuse partially advanced state if a command or tick throws.
@@ -30,7 +32,7 @@ function simulate({id, tick, seed, hard, packet, actions}) {
   // previously visited planets. Unused VM contexts are just a local cache.
   if (worlds.size > 24) worlds.delete(worlds.keys().next().value);
   return {
-    packet: data, picks: state.picks, speed: state.speed ?? 1, errors,
+    packet: data, summary: world.summary(), picks: state.picks, speed: state.speed ?? 1, errors,
     panel: state.panel || '', dead: !!state.s?.dead, won: !!state.s?.won,
   };
 }

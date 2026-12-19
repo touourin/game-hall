@@ -1,5 +1,7 @@
 import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
+import { rememberAccessToken } from '../access'
+import { rememberAccountToken } from '../account'
 import { gameCatalogItem } from '../gameCatalog'
 import { useArcadeStore } from '../stores/arcade'
 import ArcadeHome from './ArcadeHome.vue'
@@ -26,6 +28,29 @@ function readyPinia() {
   return pinia
 }
 
+async function mountSaveEntry(roomCode?: string) {
+  rememberAccessToken('entry')
+  rememberAccountToken('guest')
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      ok: true,
+      saves: [{
+        id: 'outpost-1', name: '地下温室', partner: '小夏', roomCode, day: 3, planet: 'frost',
+        crew: 5, hard: true, updatedAt: '2026-12-18T13:00:00Z', guest: true,
+      }],
+    }),
+  }))
+  const pinia = readyPinia()
+  const arcade = useArcadeStore(pinia)
+  const createRoom = vi.spyOn(arcade, 'createRoom').mockResolvedValue(false)
+  const joinRoom = vi.spyOn(arcade, 'joinRoom').mockResolvedValue(false)
+  const wrapper = mount(ArcadeHome, { props: deepwild, global: { plugins: [pinia] } })
+  await vi.dynamicImportSettled()
+  await flushPromises()
+  return { wrapper, arcade, createRoom, joinRoom }
+}
+
 async function setChallengeRule(label: string) {
   const dialog = document.querySelector<HTMLElement>('.match-rule-modal')!
   const option = [...dialog.querySelectorAll<HTMLButtonElement>('.game-rule-settings button')]
@@ -43,6 +68,8 @@ describe('ArcadeHome', () => {
     document.body.innerHTML = ''
   })
   afterEach(() => {
+    vi.unstubAllGlobals()
+    sessionStorage.clear()
     document.body.innerHTML = ''
   })
 
@@ -67,6 +94,7 @@ describe('ArcadeHome', () => {
 
     expect(wrapper.get('.arcade-home').classes()).toContain('adaptive-layout-root')
     expect(wrapper.find('.match-local-action').exists()).toBe(false)
+    expect(wrapper.find('.deepwild-saves').exists()).toBe(false)
 
     await wrapper.get('[aria-label="打开设置"]').trigger('click')
 
@@ -136,6 +164,67 @@ describe('ArcadeHome', () => {
     wrapper.unmount()
   })
 
+  it('opens a saved world independently of room-code and new-game form drafts', async () => {
+    const { wrapper, createRoom, joinRoom } = await mountSaveEntry()
+    await wrapper.get('.match-join-action').trigger('click')
+    expect(wrapper.get('.room-code-input').element).toHaveProperty('value', '')
+    await wrapper.get('.deepwild-save button').trigger('click')
+    expect(createRoom).toHaveBeenCalledWith('deepwild', { saveId: 'outpost-1' })
+    expect(joinRoom).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="取消加入"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(createRoom).toHaveBeenCalledTimes(2)
+    expect(createRoom.mock.calls[1]?.[1]).not.toHaveProperty('saveId')
+    wrapper.unmount()
+  })
+
+  it('enters an existing private room even if it is missing from the public list', async () => {
+    const { wrapper, createRoom, joinRoom, arcade } = await mountSaveEntry('PRIV')
+    joinRoom.mockImplementation(async () => {
+      arcade.membership = {
+        mode: 'player', roomCode: 'PRIV', gameKey: 'deepwild', gameName: '深境纪元',
+        roomName: '地下温室', phase: 'lobby', playerId: 'p', gameId: 'lobby',
+        roundNumber: 0, isActive: false, isSolo: false,
+      }
+      return true
+    })
+    await wrapper.get('.deepwild-save button').trigger('click')
+    await flushPromises()
+    expect(joinRoom).toHaveBeenCalledWith('deepwild', 'PRIV', undefined)
+    expect(createRoom).not.toHaveBeenCalled()
+    expect(wrapper.emitted('roomEntered')).toEqual([[{ gameKey: 'deepwild', roomCode: 'PRIV' }]])
+    expect(wrapper.get('.current-room-card').text()).toContain('返回房间')
+    wrapper.unmount()
+  })
+
+  it('requires confirmation and binds a saved-world switch to the original seat', async () => {
+    const { wrapper, createRoom, arcade } = await mountSaveEntry()
+    arcade.membership = {
+      mode: 'player', roomCode: 'LIVE', gameKey: 'gomoku', gameName: '五子棋',
+      roomName: '棋局', phase: 'playing', playerId: 'p', gameId: 'round',
+      roundNumber: 1, isActive: true, isSolo: false,
+    }
+    const target = {
+      game_id: 'round', room_code: 'LIVE', player_id: 'p',
+      round_number: 1, membership_version: 3, abandon: true,
+    }
+    vi.spyOn(arcade, 'switchTarget', 'get').mockReturnValue(target)
+    await flushPromises()
+    await wrapper.get('.deepwild-save button').trigger('click')
+    const modal = () => document.querySelector<HTMLElement>('.room-switch-modal')!
+    expect(modal().textContent).toContain('地下温室')
+    expect(modal().textContent).toContain('LIVE')
+    expect(createRoom).not.toHaveBeenCalled()
+    modal().querySelector<HTMLButtonElement>('.cancel')!.click()
+    await flushPromises()
+    expect(createRoom).not.toHaveBeenCalled()
+    await wrapper.get('.deepwild-save button').trigger('click')
+    modal().querySelector<HTMLButtonElement>('.confirm')!.click()
+    await flushPromises()
+    expect(createRoom).toHaveBeenCalledWith('deepwild', { saveId: 'outpost-1' }, '', target)
+    wrapper.unmount()
+  })
+
   it('keeps room invitations on the cooperative flow even with a stale create action', async () => {
     const pinia = readyPinia()
     const arcade = useArcadeStore(pinia)
@@ -146,6 +235,7 @@ describe('ArcadeHome', () => {
     })
     await flushPromises()
     expect(wrapper.find('.match-local-action').exists()).toBe(false)
+    expect(wrapper.find('.deepwild-saves').exists()).toBe(false)
     expect(document.querySelector('.match-rule-modal')).toBeNull()
     expect(wrapper.get<HTMLInputElement>('.room-code-input').element.value).toBe('A1B2')
     await wrapper.get('.match-hero form').trigger('submit')

@@ -39,20 +39,29 @@ function engine(seed,hard){
  // Checkpoints are produced only by this server. Resume a simulation after
  // a worker restart or eviction without starting a fresh planet or roster.
  function restore(d){
+  if(d.seed!==seed||d.hard!==hard)throw new Error('Checkpoint does not match expedition');
   picks=d.picks;
   if(!d.s)return;
-  s=d.s;w=s.w;speed=d.speed;
-  begin();Colony.receive({...d,first:true});reveal();
+  // begin() is the solo entry path. It resets ongoing strikes and rebuilds
+  // power networks. A co-op checkpoint already has exact device/worker state.
+  s=d.s;w=s.w;speed=d.speed;page='run';
+  Colony.resume(d);
+  visible=new Set(d.visible);
   panel=d.panel;killCause=d.killCause;numbers=d.numbers;
-  remainder=d.remainder||0
+  remainder=d.remainder||0;
+  if(d.notices)({notification,until,toast,toastTime}=d.notices)
+ }
+ function summary(){
+  return s?{day:day(),planet:w.planet,crew:s.colony.crew.length}:null
  }
  function snapshot(full=false){
   if(!s)return {seed,hard,picks};
   const active=Colony.active.map(r=>({...r,path:full?r.path:r.path.slice(0,1),order:s.colony.orders.indexOf(r.job)}));
   return {seed,hard,picks,s,speed,active,panel,killCause,numbers,remainder,visible:Array.from(visible),
+   ...(full?{scheduler:Colony.scheduler(),notices:{notification,until,toast,toastTime}}:{}),
    message:toastTime>0?toast:until>s.elapsed?notification:'',obstacle:Colony.obstacle,revision:Colony.revision}
  }
- return {act,advance,snapshot,restore}
+ return {act,advance,snapshot,restore,summary}
 }
 module.exports.create=(roomSeed,hardMode)=>{
  const noop=()=>{},scope={roomSeed,hardMode,Sound:{play:noop,scene:noop},visible:new Set(),redrawMap:false,

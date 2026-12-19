@@ -14,6 +14,7 @@ import MultiplayerMatchLauncher from '../components/MultiplayerMatchLauncher.vue
 import { defaultGameRules } from '../gameRules'
 import { isSoloGameKey } from '../gameCatalog'
 import { gameRegistration } from '../game-platform/registry'
+import type { SavedGameTarget } from '../game-platform/types'
 import { roomExitPolicy } from '../game-platform/presentation/roomExit'
 import CurrentRoomCard from '../components/CurrentRoomCard.vue'
 import ConfirmModal from '../components/ui/ConfirmModal.vue'
@@ -44,6 +45,7 @@ const rules = ref<Record<string, unknown>>(defaultGameRules(gameKey.value))
 const isSolo = computed(() => isSoloGameKey(props.game.key))
 const registration = computed(() => gameRegistration(gameKey.value))
 const localPlay = computed(() => props.invitedRoom ? undefined : registration.value?.presentation.localPlay)
+const savesComponent = computed(() => props.invitedRoom ? undefined : registration.value?.presentation.savedGamesComponent)
 const playingLocally = ref(false)
 let localTrigger: HTMLElement | null = null
 
@@ -104,8 +106,9 @@ const roomHint = computed(() => {
   return `你在房间 ${arcade.activeRoomCode} 还有座位，确认换房后才会退出。`
 })
 type WatchTarget = { roomCode: string; playerId: string }
+type EntryTarget = WatchTarget | SavedGameTarget
 const switchConfirmation = ref<{
-  watchTarget?: WatchTarget
+  entry?: EntryTarget
   target: ArcadeRoomSwitch
   title: string
   description: string
@@ -113,22 +116,30 @@ const switchConfirmation = ref<{
 } | null>(null)
 
 watch(
-  [mode, roomCode, () => arcade.connected, () => arcade.switchTarget?.membership_version],
+  [mode, roomCode, gameKey, () => props.account.id, () => props.invitedRoom,
+    () => arcade.connected, () => arcade.switchTarget?.membership_version],
   () => { switchConfirmation.value = null },
 )
 
-function requestEntry(watchTarget?: WatchTarget) {
-  if (!arcade.canEnter || (!watchTarget && !canSubmit.value)) return
-  const sameRoom = watchTarget
-    ? arcade.isSpectating && arcade.activeRoomCode === watchTarget.roomCode
-    : joiningOwnRoom.value
-  if (sameRoom || !arcade.activeRoomCode) return submit(undefined, watchTarget)
+function canRequest(entry?: EntryTarget) {
+  if (!entry) return canSubmit.value
+  if ('saveId' in entry && (!savesComponent.value || !entry.saveId)) return false
+  return arcade.canEnter
+}
+
+function requestEntry(entry?: EntryTarget) {
+  if (!canRequest(entry)) return
+  const sameRoom = !entry ? joiningOwnRoom.value
+    : 'saveId' in entry ? !!entry.roomCode && entry.roomCode === playerRoomCode.value
+    : arcade.isSpectating && arcade.activeRoomCode === entry.roomCode
+  if (sameRoom || !arcade.activeRoomCode) return submit(undefined, entry)
   const member = arcade.membership
   const target = arcade.switchTarget
   if (!member || !target) return
-  if (!target.abandon) return submit(target, watchTarget)
+  if (!target.abandon) return submit(target, entry)
   const { confirmation } = roomExitPolicy(member)
-  const destination = watchTarget ? `观战${props.game.name}房间 ${watchTarget.roomCode}`
+  const destination = entry && 'saveId' in entry ? `继续存档「${entry.name}」`
+    : entry ? `观战${props.game.name}房间 ${entry.roomCode}`
     : isSolo.value ? `开始新的${props.game.name}挑战`
     : mode.value === 'create' ? `创建新的${props.game.name}房间`
     : `加入${props.game.name}房间 ${roomCode.value.trim().toUpperCase()}`
@@ -136,7 +147,7 @@ function requestEntry(watchTarget?: WatchTarget) {
     : member.isSolo ? '换房会放弃本次挑战，未完成的进度不会保留。'
     : `换房后，你将在原对局中${confirmation.confirmLabel}，无法再返回本局。`
   switchConfirmation.value = {
-    target, watchTarget,
+    target, entry,
     title: `确认${destination}？`,
     description: `你还在${member.gameName}房间 ${member.roomCode}。${consequence}`,
     confirmLabel: confirmation?.confirmLabel ?? '退出并换房',
@@ -145,16 +156,27 @@ function requestEntry(watchTarget?: WatchTarget) {
 
 function confirmSwitch() {
   const saved = switchConfirmation.value
-  if (!saved || !arcade.canEnter || (!saved.watchTarget && !canSubmit.value)
+  if (!saved || !canRequest(saved.entry)
     || saved.target.membership_version !== arcade.switchTarget?.membership_version) return
   switchConfirmation.value = null
-  return submit(saved.target, saved.watchTarget)
+  return submit(saved.target, saved.entry)
 }
 
-async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) {
+async function submit(switchFrom?: ArcadeRoomSwitch, entry?: EntryTarget) {
   const key = props.game.key as ArcadeGameKey
-  if (watchTarget) {
-    if (!await arcade.watchRoom(key, watchTarget.roomCode, watchTarget.playerId, switchFrom)) return
+  if (entry && 'saveId' in entry) {
+    // Keep the selected save out of the player's next new-game rules and room name.
+    if (entry.roomCode) {
+      if (!await arcade.joinRoom(key, entry.roomCode, switchFrom)) return
+    } else {
+      const options = { saveId: entry.saveId }
+      const created = switchFrom
+        ? await arcade.createRoom(key, options, '', switchFrom)
+        : await arcade.createRoom(key, options)
+      if (!created) return
+    }
+  } else if (entry) {
+    if (!await arcade.watchRoom(key, entry.roomCode, entry.playerId, switchFrom)) return
   } else if (isSolo.value || mode.value === 'create') {
     const normalizedRoomName = roomName.value.trim()
     const created = switchFrom || normalizedRoomName
@@ -227,7 +249,16 @@ async function submit(switchFrom?: ArcadeRoomSwitch, watchTarget?: WatchTarget) 
       :unavailable="unavailable"
       @start-local="startLocal"
       @submit="requestEntry()"
-    />
+    >
+      <template v-if="savesComponent" #saves>
+        <component
+          :is="savesComponent"
+          :key="account.id"
+          :guest="account.isGuest"
+          @resume="requestEntry"
+        />
+      </template>
+    </MultiplayerMatchLauncher>
 
     <SoloChallengeLauncher
       v-if="isSolo"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
-import { ArrowLeft, Orbit, UsersRound } from '@lucide/vue'
+import { ArrowLeft, CloudCheck, Orbit, Save, UsersRound } from '@lucide/vue'
 import scene from 'virtual:deepwild-scene'
 import { useArcadeStore } from '../../stores/arcade'
 import { currentTheme } from '../../theme'
@@ -32,6 +32,32 @@ const frame = computed(() => {
     && next.revision > snapshot.revision) return next
   return snapshot.game
 })
+
+const checkpoint = computed(() => frame.value?.save as
+  { updatedAt: string; error: string; guest: boolean } | undefined)
+const savedTime = computed(() => checkpoint.value?.updatedAt
+  ? new Date(checkpoint.value.updatedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '')
+const saving = ref(false)
+const notice = ref('')
+const saveFailed = ref(false)
+let noticeTimer: ReturnType<typeof setTimeout>
+
+async function saveOutpost() {
+  if (saving.value || !checkpoint.value || !arcade.connected || !props.snapshot
+    || props.snapshot.gameId !== arcade.snapshot?.gameId
+    || props.snapshot.roomCode !== arcade.snapshot?.roomCode) return
+  clearTimeout(noticeTimer)
+  saving.value = true
+  notice.value = ''
+  try {
+    saveFailed.value = !await arcade.rapidAction('save')
+    notice.value = saveFailed.value ? arcade.error || '保存失败，请重试' : '据点已保存，双方均可从「双人存档」继续'
+    noticeTimer = setTimeout(() => { notice.value = '' }, 3400)
+  } finally {
+    saving.value = false
+    iframe.value?.focus()
+  }
+}
 
 function post(data: Record<string, unknown>) {
   iframe.value?.contentWindow?.postMessage({ source: 'game-hall', ...data }, location.origin)
@@ -94,6 +120,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
+  clearTimeout(noticeTimer)
   window.removeEventListener('message', receive)
   saveLocal()
 })
@@ -107,11 +134,27 @@ onBeforeUnmount(() => {
           <ArrowLeft :size="17" /> {{ snapshot ? '返回房间' : '返回大厅' }}
         </button>
         <strong><Orbit :size="18" /> 深境纪元 <span v-if="snapshot">· {{ snapshot.roomCode }}</span></strong>
-        <div class="flight-status" :class="{ away: snapshot && (!partner?.connected || !arcade.connected) }">
-          <UsersRound v-if="snapshot" :size="15" /><span>{{ connection }}</span>
+        <div class="flight-controls">
+          <div class="flight-status" :class="{ away: snapshot && (!partner?.connected || !arcade.connected) }">
+            <UsersRound v-if="snapshot" :size="15" /><span>{{ connection }}</span>
+          </div>
+          <button
+            v-if="checkpoint" type="button" class="save-outpost"
+            aria-label="保存据点"
+            :disabled="!arcade.connected || saving"
+            :title="checkpoint.guest ? '游客需使用原来的有效游客身份续玩' : '保存给你和原来的搭档'"
+            @click="saveOutpost"
+          >
+            <CloudCheck v-if="savedTime && !checkpoint.error" :size="16" />
+            <Save v-else :size="16" />
+            {{ saving ? '保存中…' : '保存据点' }}
+            <small v-if="savedTime && !checkpoint.error">上次 {{ savedTime }}</small>
+          </button>
         </div>
       </header>
       <div class="flight-view">
+        <div v-if="notice || checkpoint?.error" class="save-notice" role="status"
+          :class="{ problem: notice ? saveFailed : true }">{{ notice || checkpoint?.error }}</div>
         <iframe :key="retry" ref="iframe" :src="url" title="深境纪元 · 群星远征" allow="autoplay" />
         <div v-if="failed || !ready" class="flight-loading" role="status">
           <template v-if="failed">
@@ -147,6 +190,20 @@ onBeforeUnmount(() => {
 .flight-status { justify-self: end; min-width: 0; color: var(--text-soft); }
 .flight-status span { overflow: hidden; text-overflow: ellipsis; }
 .flight-status.away { color: var(--accent); }
+.flight-controls { display: flex; align-items: center; gap: 10px; justify-content: flex-end; min-width: 0; }
+.flight-controls .save-outpost { color: var(--accent); flex: none; }
+.save-outpost small { font-variant-numeric: tabular-nums; color: var(--text-soft); }
+.save-notice {
+  position: absolute; right: 12px; top: 8px; z-index: 1; padding: 9px 14px; max-width: calc(100% - 24px);
+  background: var(--surface-primary); border: 1px solid var(--line); color: var(--green);
+  border-radius: 10px; font-size: 13px; pointer-events: none;
+}
+.save-notice.problem { color: var(--danger); }
+@media (max-width: 990px) { .save-outpost small { display: none; } }
+@media (max-width: 760px) {
+  .expedition-viewport header { grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+  .expedition-viewport strong { display: none; }
+}
 .flight-view { position: relative; flex: 1; min-height: 0; }
 .flight-view iframe { display: block; width: 100%; height: 100%; border: 0; }
 .flight-loading {
@@ -154,8 +211,8 @@ onBeforeUnmount(() => {
   background: var(--surface-primary); color: var(--text-soft);
 }
 .flight-loading button { justify-self: center; background: var(--control-surface); }
-@media (max-width: 570px) {
-  .expedition-viewport header { grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
-  .expedition-viewport strong { display: none; }
+@media (max-width: 450px) {
+  .flight-controls { gap: 3px; }
+  .flight-controls button { padding: 0 3px; }
 }
 </style>

@@ -64,6 +64,14 @@ export interface BuiltinGamePresentation {
   roomShell?: BuiltinGameRoomShellPresentation
   solo?: BuiltinGameSoloPresentation
   localPlay?: BuiltinGameLocalPlay
+  savedGamesComponent?: Component
+}
+
+/** A shared save can have a waiting room already, or need a new one. */
+export interface SavedGameTarget {
+  saveId: string
+  name: string
+  roomCode?: string
 }
 
 /** An optional local session alongside the ordinary multiplayer room flow. */

@@ -20,7 +20,7 @@ from sqlalchemy import (
     create_engine,
     event,
 )
-from sqlalchemy.dialects.mysql import MEDIUMBLOB
+from sqlalchemy.dialects.mysql import DATETIME, MEDIUMBLOB
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
@@ -200,6 +200,32 @@ games = Table(
     Column("enabled", Boolean(), nullable=False, default=True),
     Column("created_at", DateTime(), nullable=False),
 )
+
+# A cooperative world outlives its room. Either seat may be a temporary
+# guest identity, so the two ordered member IDs cannot reference users.
+deepwild_saves = Table(
+    "deepwild_saves",
+    metadata,
+    Column("id", String(32), primary_key=True),
+    Column("version", Integer, nullable=False),
+    Column("member_a", String(32), nullable=False),
+    Column("member_b", String(32), nullable=False),
+    Column("name_a", String(12), nullable=False),
+    Column("name_b", String(12), nullable=False),
+    Column("name", String(64), nullable=False),
+    Column("day", Integer, nullable=False),
+    Column("planet", String(16), nullable=False),
+    Column("crew", Integer, nullable=False),
+    Column("hard", Boolean, nullable=False),
+    Column("updated_at", DateTime().with_variant(DATETIME(fsp=6), "mysql"), nullable=False),
+    Column("expires_at", DateTime()),
+    Column("packet", LargeBinary().with_variant(MEDIUMBLOB(), "mysql")),
+    mysql_charset="utf8mb4",
+    mysql_collate="utf8mb4_bin",
+)
+Index("ix_deepwild_a_updated", deepwild_saves.c.member_a, deepwild_saves.c.updated_at)
+Index("ix_deepwild_b_updated", deepwild_saves.c.member_b, deepwild_saves.c.updated_at)
+Index("ix_deepwild_expires", deepwild_saves.c.expires_at)
 
 matches = Table(
     "matches",

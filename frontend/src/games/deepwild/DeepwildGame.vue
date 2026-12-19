@@ -14,7 +14,7 @@ watch(() => props.snapshot.gameId, () => { expanded.value = true })
   <section v-if="snapshot.phase === 'playing'" class="surface expedition">
     <div>
       <strong>双人探险 · {{ snapshot.roomCode }}</strong>
-      <p>这里可以聊天和管理房间。返回房间后探险仍在继续，离开前可在游戏中暂停。</p>
+      <p>返回房间后时间继续。退出探险会保存已着陆的据点，下次从「双人存档」继续。</p>
     </div>
     <UiButton variant="primary" @click="expanded = true">
       <Compass :size="20" /> 进入探险

@@ -98,7 +98,7 @@ const Coop=(()=>{
   if(hall?.duo&&session){
    const d=info.state,other=1-session.seat;
    return '<div id="networkStatus"></div><div id="netInfo">大厅房间　<strong>'+session.code+'</strong>　'+(session.seat?'二号':'一号')+'席 · '+(info.online[other]?'同伴在线':'同伴暂离')+'</div>'+
-    (d.s?'<p>双人共享据点、时间和工单。暂停会同时暂停两人的世界。打开房间后可以聊天、暂离或退出探险。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
+    (d.s?'<p>每 15 秒自动保存，也可以点顶部的「保存据点」。退出探险后，原搭档都能在大厅的「双人存档」中继续。</p>'+row(button('back','继续经营')+button('export','导出为单人存档')):
     '<p>'+Expedition.worlds[d.seed%3].name+' · '+(d.picks[session.seat]===null?'选择一位居民，两人选好后一起降落。':'已选好，等待同伴选择。')+'</p>'+PeopleUI.starters(d.seed,d.picks,session.seat))+
     button('net-leave','返回大厅房间','option wide')
   }

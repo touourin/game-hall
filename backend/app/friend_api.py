@@ -93,6 +93,9 @@ def invite_target(sender, recipient):
         raise FriendError("房间已满、已开始或邀请人不在线")
     if any(p.account_id == recipient for p in room.players):
         raise FriendError("已经在同一个房间")
+    can_join = getattr(engine, "can_join_room", None)
+    if callable(can_join) and not can_join(room, recipient):
+        raise FriendError("请邀请这个据点原来的搭档")
     return {
         "roomCode": room.code,
         "gameKey": room.game_key,

@@ -1,4 +1,4 @@
-// Settlement orders are durable. Routes, claims and work animations are recomputed on load.
+// Solo saves rebuild routes on load. Co-op checkpoints retain work in flight.
 const Colony=(()=>{
  const facilities=['bed','door','locker','kitchen','mill','battery','lamp','desk'];
  const {nameOf,skills:roles,jobs}=Residents;
@@ -504,6 +504,13 @@ const Colony=(()=>{
   if(revision!==data.revision||data.first){revision=data.revision;dirty=true;scan()}
   else if(w.landing)Habitat.flood(w)
  }
- return {init,changed,receive,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,diagnostics,validate,occupied,drawPower,capacity,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
+ // Preserve bid turns and scan cadence when a new worker resumes the world.
+ // Older packets did not carry these timers and start with a fresh scan.
+ function scheduler(){return {turn,scanTimer,leaderTimer,obstacleTimer,ores}}
+ function resume(data){
+  receive({...data,first:true});
+  if(data.scheduler)({turn,scanTimer,leaderTimer,obstacleTimer,ores}=data.scheduler)
+ }
+ return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,diagnostics,validate,occupied,drawPower,capacity,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
   get active(){return active},get planning(){return planning},set planning(on){planning=on}}
 })();
