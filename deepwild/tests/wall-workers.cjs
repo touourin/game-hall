@@ -113,7 +113,7 @@ test('solo walls wait for stone and an accessible worksite',()=>{
  const noop=()=>{},env={assert,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},
    startUI:noop,localStorage:{setItem:noop}};
  env.window=env;
- const modules=['gas','ducts','plumbing','power','world','paths','rooms','game','expedition',
+ const modules=['liquid','gas','ducts','plumbing','power','world','paths','rooms','game','expedition',
   'residents','ore','colony','vision','survey','decisions'];
  const code=modules.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
  vm.runInNewContext(code+'\n;('+solo.toString()+')()',env);

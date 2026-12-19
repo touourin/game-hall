@@ -7,7 +7,7 @@ const Orbit=(()=>{
   openPanel('planets')
  }
  function chart(travel){
-  let title=travel?'已勘探 '+Expedition.surveyed()+'/3　·　连通氧泉并完成当地目标，可获得一枚古印。全队和物资随行，留下的设施、矿道和工单会保留，返航免费。':'选择首次降落的星球。着陆舱会在地下供氧，地质扫描会标出附近的水、矿和有氧区。';
+  let title=travel?'已勘探 '+Expedition.surveyed()+'/3　·　连通氧泉并完成当地目标，可获得一枚古印。全队和物资随行，留下的设施、矿道和工单会保留，返航免费。':'选择首次降落的星球。着陆舱在地下供氧，地质扫描会标出附近的液池、矿脉和气室。';
   return '<p>'+title+'</p><div class="planets">'+Expedition.worlds.map((q,i)=>{
    let why=travel?Expedition.lock(i):'',visited=travel&&s.outposts[i];
    let tag=travel?(why|| (visited?'返回据点':'航行 · 4 铜 2 煤')):'选择此星球';
@@ -76,21 +76,25 @@ const Orbit=(()=>{
   panels=['health','timeBox','minimap','colonyNav','crewList','planStock','planBar','speed','context','legend','meter','notice','warn']
    .map(id=>$(id).getBoundingClientRect()).filter(r=>r.width&&r.height)
  }
- // Limit the key to gases present in the surveyed area currently in view.
+ // Limit the key to fluids present in the surveyed area currently in view.
  function legend(){
   const x0=Math.max(0,floor(cam.x/16)),x1=Math.min(w.w,Math.ceil((cam.x+cw)/16));
   const y0=Math.max(0,floor(cam.y/16)),y1=Math.min(w.h,Math.ceil((cam.y+ch)/16));
-  const visible=new Set(),roof=Gas.skyline(w);
+  const visible=new Set(),liquids=new Set(),roof=Gas.skyline(w);
   let high=false;
-  for(let x=x0;x<x1;x++)for(let y=Math.max(roof[x],y0);y<y1;y++){
+  for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
    const i=y*w.w+x;
-   if(!s.seen[i]||w.tiles[i]||w.water[i]>=6)continue;
+   if(!s.seen[i]||w.tiles[i])continue;
+   if(w.water[i])for(const k of Liquid.keys)if(Liquid.amount(w,i,k))liquids.add(k);
+   if(y<roof[x]||w.water[i]>=6)continue;
    visible.add(Gas.kind(w,i));if(Gas.volume(w.gas[i])>100)high=true
   }
+  const pools=Liquid.keys.filter(k=>liquids.has(k));
   const keys=Object.keys(Gas.types).filter(key=>visible.has(key));
-  const root=$('gasLegend'),signature=keys.join()+high;
+  const root=$('gasLegend'),signature=pools.join()+'|'+keys.join()+high;
   if(root.dataset.seen===signature)return;
   root.dataset.seen=signature;
+  $('liquidLegend').innerHTML=pools.map(k=>'<span style="--zone:'+Liquid.types[k].map+'">'+Liquid.types[k].name+'</span>').join('');
   root.innerHTML=keys.map(key=>'<span style="--zone:'+Gas.types[key].map+'">'+gasName(key,true)+'</span>').join('')+
     (high?'<span class="overpressure">高压</span>':'')
  }
@@ -166,16 +170,23 @@ const Orbit=(()=>{
    const state=w.springReached?'已连通':Gas.breathable(w,y*w.w+x)?'有氧':'缺氧';
    tag(x+.5,y-2.75,compact?'氧泉':'氧泉 · '+state,'#94ffe1')
   }
-  if(!compact){
-   const pool=[104,105,103].find(x=>known(x,40)&&w.water[40*w.w+x]>0&&!w.water[39*w.w+x]);
-   if(pool)tag(pool+.5,38.8,'浅水','#a5ddff',cell*.85)
+  function pool(x,y,inlet=false){
+   const i=y*w.w+x;
+   if(!known(x,y)||!w.water[i])return;
+   const key=Liquid.kind(w,i),type=Liquid.types[key];
+   const name=Liquid.amount(w,i,key)<w.water[i]?'混合液':type.name;
+   if(inlet)tag(x+.5,y-1.2,name,type.color,cell*.85);
+   else tag(x+.5,y+.5,name,type.color)
   }
-  const lake=w.reservoir||{x:97,y:41};
-  if(known(lake.x,lake.y)&&w.water[lake.y*w.w+lake.x]>=4)tag(lake.x+.5,lake.y+.5,compact?'水':'地下水','#a7e1ff');
+  if(!compact){
+   const x=[104,105,103].find(x=>known(x,40)&&w.water[40*w.w+x]>0&&!w.water[39*w.w+x]);
+   if(x)pool(x,40,true)
+  }
+  for(const {x,y} of w.pools||[w.reservoir||{x:97,y:41}])pool(x,y);
   // Legacy saves have fixed landmarks. Contents are always measured live.
   for(const {x,y} of w.pockets||[{x:118,y:29},{x:97,y:36},{x:123,y:44}]){
    if(!known(x,y))continue;
-   if(w.water[y*w.w+x]>=5)tag(x+.5,y+.5,'积水','#a5ddff');
+   if(w.water[y*w.w+x]>=5)pool(x,y);
    else atmosphere(x,y)
   }
   function deposit(x,top,bottom,id){

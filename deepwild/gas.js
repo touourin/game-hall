@@ -237,6 +237,8 @@
    const out=volume(g[i])<ambient?i:air;
    g[out]=add(g[out],k===3?6:1,1);
    if(k===5)b.reserve=1
+  }else if(w.liquid&&Liquid.burnFuel(w,i,cells.find(j=>amount(g[j],0)>=6))){
+   b.fuelKind='oil';b.reserve=3
   }else{
    const source=cells.find(j=>amount(g[j],6)>=4);
    if(source===undefined)return;
@@ -278,16 +280,15 @@
    g[i]=add(add(add(v,4,-Math.ceil(clean/2)),7,-clean),0,clean)
   }
   if(v[6]>=12&&w.gasTick%6===0){
-   const water=w.water;
-   if((water[i]||water[i+W]||water[i-W]||i%W&&water[i-1]||(i+1)%W&&water[i+1])&&drain(w,i))
+   const cool=j=>w.liquid?Liquid.coolant(w,j):w.water[j];
+   if((cool(i)||cool(i+W)||cool(i-W)||i%W&&cool(i-1)||(i+1)%W&&cool(i+1))&&drain(w,i))
     g[i]=add(g[i],6,-12)
   }
  }
  // Flames ignite only fuel mixed with oxygen in the same connected space.
  // A fireball consumes local fuel, makes hot exhaust and raises pressure.
- function ignite(w,b){
-  if(!b.active||b.kind!=='fire'&&b.kind!=='torch')return;
-  const start=b.y*w.w+b.x,g=w.gas;
+ function igniteAt(w,start){
+  const g=w.gas;
   if(!open(w,start))return;
   for(const i of intake(w,start,1,-1)){
    const v=g[i];
@@ -321,6 +322,22 @@
   }
   return edge
  }
+ // Rising liquids push the existing mixture into the nearest air space.
+ // A completely full or sealed pocket retains the excess until pressure falls.
+ function displace(w,i){
+  const g=w.gas,W=w.w;
+  let v=vector(g[i]),remaining=volume(v);
+  for(const j of [i-W,i-1,i+1,i+W]){
+   if(!remaining)break;
+   if(j<0||j>=g.length||Math.abs(j%W-i%W)>1||!open(w,j))continue;
+   const n=min(remaining,limit-volume(g[j]));
+   if(!n)continue;
+   const dest=vector(g[j]);
+   transfer(v,dest,n,remaining);
+   g[j]=encode(dest);remaining-=n
+  }
+  g[i]=encode(v)
+ }
  function step(w,buildings=[],actors=[],grid=null){
   const g=w.gas,W=w.w,N=g.length;
   w.gasTick=((w.gasTick||0)+1)%12;
@@ -328,7 +345,11 @@
   const back=w.gasTick&1,sky=skyline(w);
   for(let n=0;n<N;n++){
    const i=back?N-1-n:n;
-   if(w.tiles[i]||w.water[i]>=6)continue;
+   if(w.tiles[i])continue;
+   if(w.water[i]>=6){
+    if(g[i])displace(w,i);
+    continue
+   }
    const x=i%W;
    if(i<sky[x]*W){
     g[i]=ambient;
@@ -343,9 +364,10 @@
   if(!(w.gasTick%6))for(const a of actors)exhale(w,floor(a.y)*W+floor(a.x),1);
   for(const b of buildings){
    if(!grid?.network||b.kind!=='gasgen')machinery(w,b,grid);
-   if(b.kind==='fire'||b.kind==='torch')ignite(w,b)
+   if(b.active&&(b.kind==='fire'||b.kind==='torch'))igniteAt(w,b.y*W+b.x)
   }
+  return !!(w.liquid&&w.gasTick%6===0&&Liquid.react(w,buildings,actors))
  }
  window.Gas={species,types,pack,amount,combine,add,read,volume,valid,limit,kind,describe,label,
-  init,step,skyline,machinery,breathable,exhale,hazard,exposure,intake};
+  init,step,skyline,igniteAt,machinery,breathable,exhale,hazard,exposure,intake};
 })();

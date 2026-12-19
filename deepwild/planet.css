@@ -40,10 +40,11 @@
 #speed [data-op=v-far],#speed [data-op=v-near]{font:600 17px Arial;width:29px}
 #speed [data-op=v-far]{margin-left:3px;border-left:1px solid #ceaf7655;border-radius:0}
 #legend{position:absolute;left:var(--edge);bottom:47px;display:grid;grid-template-columns:repeat(3,max-content);align-items:center;gap:6px 10px;padding:9px 12px;font-size:12px;font-weight:600}
-#gasLegend{display:contents}
+#gasLegend,#liquidLegend{display:contents}
 #legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #legend span:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--zone);box-shadow:inset 0 0 0 1px #f4ffff5c}
 #legend>span:nth-child(-n+2):before{background:var(--ore);box-shadow:inset 0 0 0 1px #f4ffff80,inset 2px 2px 0 #ffffff45,inset -2px -2px 0 #170e2660;transform:rotate(36deg);border-radius:3px}
+#liquidLegend span:before{border-radius:60% 4% 60% 55%;transform:rotate(-45deg);box-shadow:inset 0 0 0 1px #f4ffff80,inset 2px 2px 0 #ffffff38}
 #legend .overpressure:before{background:repeating-linear-gradient(135deg,#ffdb91 0 2px,transparent 2px 4px);border-radius:2px}
 #hud:has(#meter:not([hidden])) #legend{display:none}
 @media(max-width:1430px){
@@ -108,6 +109,7 @@
 #depthLine i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
 #depthBar{display:block;height:100%;background:#47bdff;transition:width .12s;border-radius:inherit}
 #depthValue{text-align:right;font-style:normal}
+#liquidMix{font-size:11px;line-height:1.5;margin-top:4px;color:#f3e5c6}
 #pipeInfo{border-top:1px solid #a3d4df44;padding-top:6px;margin-top:7px;font-size:12px;color:#a4e4ff}
 #pumpControls{display:flex;gap:5px;margin-top:7px}
 #pumpControls button{background:#275159;border:1px solid #739595;border-radius:5px;padding:5px 7px;font-size:12px;min-width:30%}
@@ -136,8 +138,9 @@
  #hud:has(#meter:not([hidden])) #notice:not([hidden])~#planStock{display:none}
 }
 @media(max-width:670px) and (min-height:511px) and (max-height:735px){
- #hud:has(#meter:not([hidden]) #gasControls:not([hidden])) #ductTools{display:none}
- #meter:has(#gasControls:not([hidden])){max-height:max(139px,calc(100vh - 395px))}
+ #hud:has(#meter:not([hidden]) #gasControls:not([hidden])) #ductTools,
+ #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #waterTools{display:none}
+ #meter:has(:is(#gasControls,#liquidControls):not([hidden])){max-height:max(139px,calc(100vh - 395px))}
 }
 
 #airworks{grid-column:span 1;color:#9bf7d5}
@@ -148,12 +151,13 @@
 #ductTools b{font:25px/24px Arial;color:#f7a78d}
 #ductTools .current b{color:#673627}
 #ductState{grid-column:span 5;font-size:11px;text-align:center;color:#a6ffe3;padding:5px 0 2px;border-top:1px solid #99e1e331}
-#gasControls{margin-top:6px}
-#gasRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
-#gasChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
+#gasControls,#liquidControls{margin-top:6px}
+#gasRule,#liquidRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
+#gasChoices,#liquidChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
+#liquidChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
 #gasChoices :is([data-op=v-gas-auto],[data-op=v-gas-rest]){grid-column:span 2}
-#gasControls button{border-radius:5px;background:#183f48;color:var(--gas);min-height:28px;padding:2px;font-size:11px;border:1px solid #98c4ad5c}
-#gasControls button.current{color:#171c24}
+:is(#gasControls,#liquidControls) button{border-radius:5px;background:#183f48;color:var(--tint);min-height:28px;padding:2px;font-size:11px;border:1px solid #98c4ad5c}
+:is(#gasControls,#liquidControls) button.current{color:#171c24}
 @media(max-width:1350px),(max-height:650px){
  #colonyNav #ductTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
  #ductTools canvas{width:20px;height:20px}
@@ -163,12 +167,12 @@
 }
 @media(max-width:950px),(max-height:510px){
  #colonyNav:has(#ductTools:not([hidden])) #mission,#colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
- #gasChoices{gap:2px}
- #gasControls button,#gasRule{font-size:10px}
- #meter:has(#gasControls:not([hidden])) #depthLine{display:none}
+ #gasChoices,#liquidChoices{gap:2px}
+ :is(#gasControls,#liquidControls) button,#gasRule,#liquidRule{font-size:10px}
+ #meter:has(#gasControls:not([hidden])) #depthLine.empty{display:none}
 }
 @media(max-height:510px){
- #meter:has(#gasControls:not([hidden])) #meterMix{display:none}
+ #meter:has(:is(#gasControls,#liquidControls):not([hidden])) #meterMix{display:none}
  #colonyNav:has(#ductTools:not([hidden])) #starter,#colonyNav:has(#waterTools:not([hidden])) #starter{display:none}
 }
 @media(max-width:950px),(max-height:510px) {
@@ -176,7 +180,7 @@
  #colonyNav #ductTools button{font-size:9px!important}
 }
 #hud.surveying #colonyNav:has(#starter[hidden]) #airworks{grid-column:span 2}
-#meter:has(#gasControls:not([hidden])) #pipeInfo{font-size:11px}
+#meter:has(:is(#gasControls,#liquidControls):not([hidden])) #pipeInfo{font-size:11px}
 
 /* Electrical tools and the pinned circuit inspector. */
 #electricity{color:#ffdd86}
@@ -193,7 +197,7 @@
 #colonyNav #powerTools #powerState{grid-column:span 4;font-size:11px;min-height:0!important;text-align:center;color:#ffad8b;padding:5px 0 1px;border-top:1px solid #ffcf7a45}
 #colonyNav #powerTools #powerState:disabled{color:#ffde8a;opacity:1;background:none;cursor:default}
 #meter:has(#powerMeter:not([hidden])){border-color:#e9b967;width:225px}
-#meter.electro #meterMix,#meter.electro #depthLine,#meter.electro #meterState{display:none}
+#meter.electro #meterMix,#meter.electro #depthLine,#meter.electro #meterState,#meter.electro #liquidMix{display:none}
 #powerMeter{margin:6px 0 0;padding-top:7px;border-top:1px solid #f8c57a50;font-size:12px;color:#d2e6de;font-variant-numeric:tabular-nums}
 #powerMeter .circuitHeading,#powerMeter .powerData{display:flex;justify-content:space-between;gap:4px;align-items:center}
 #powerMeter .powerData{margin:7px 0 4px}
@@ -235,3 +239,20 @@
  #meter:has(#powerMeter:not([hidden])){max-height:calc(100vh - 146px)}
 }
 #powerMeter.isolated :is(.powerTrack,.powerData){display:none}
+
+/* Keep the liquid selector and pump switch together on compact screens.
+   Full circuit details remain available in the electricity overlay. */
+@media(max-height:510px),(max-width:670px){
+ #meter:has(#liquidControls:not([hidden])):not(.electro) :is(.powerTrack,.powerData,#powerInfo,#depthLine.empty){display:none}
+ #meter:has(#liquidControls:not([hidden])) #liquidChoices button{min-height:25px}
+}
+@media(max-height:510px){
+ #meter:has(#liquidControls:not([hidden])) #liquidRule{font-size:10px;line-height:1.25}
+ #meter:has(#liquidControls:not([hidden])):not(.electro) #meterState{display:none}
+ #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #crewList{display:none}
+}
+@media(max-width:670px) and (min-height:511px){
+ #hud:has(#waterTools:not([hidden])) #warn{left:var(--edge);transform:none;max-width:calc(100vw - 187px);padding:4px 6px;top:232px}
+ #hud:has(#waterTools:not([hidden])) #crewList{max-height:96px}
+ #hud:has(#meter:not([hidden]) #liquidControls:not([hidden])) #notice:not([hidden])~#context{display:none}
+}

@@ -1,12 +1,34 @@
 // Pipes occupy their own layer. A key is a cell index, its value is the
 // direction to the next cell during the last successful transfer, or zero.
+// pipeFlow carries the display colour only. A pipe stores no hidden liquid.
 const Plumbing=(()=>{
  'use strict';
- const bundle=8;
+ const bundle=8,names={auto:'自动'};
+ for(const key of Liquid.keys)names[key]=Liquid.types[key].name;
+ const mode=o=>o.mode||'auto';
+ const allowed=value=>typeof value==='string'&&Object.hasOwn(names,value);
  const port=o=>o?.kind==='pump'||o?.kind==='outlet';
  const has=(w,x,y)=>w.pipes?.[y*w.w+x]!==undefined;
- function valid(w){
+ const counter=n=>n===undefined||Number.isSafeInteger(n)&&n>=0;
+ function validPort(w,o){
+  const {x,y}=o;
+  if(!Number.isInteger(x)||x<=0||x>=w.w-1||!Number.isInteger(y)||y<2||y>=w.h-1)return false;
+  if(w.tiles[y*w.w+x]||has(w,x,y))return false;
+  if(o.kind==='pump'&&(!Number.isFinite(o.fuel)||o.fuel<0))return false;
+  if(o.mode!==undefined&&!allowed(o.mode))return false;
+  if(o.liquid!==undefined&&!Liquid.keys.includes(o.liquid))return false;
+  if(o.closed!==undefined&&typeof o.closed!=='boolean')return false;
+  return counter(o.sent)&&Liquid.keys.every(k=>counter(o['turn'+k]))
+ }
+ function valid(w,buildings=[]){
   if(w.pipeStock!=null&&(!Number.isSafeInteger(w.pipeStock)||w.pipeStock<0))return false;
+  if(!Array.isArray(buildings)||buildings.some(o=>port(o)&&!validPort(w,o)))return false;
+  if(w.pipeFlow!==undefined){
+   if(!w.pipeFlow||typeof w.pipeFlow!=='object'||Array.isArray(w.pipeFlow))return false;
+   for(const [key,value] of Object.entries(w.pipeFlow)){
+    if(!w.pipes?.[key]||!Object.hasOwn(w.pipes,key)||!Liquid.keys.includes(value))return false
+   }
+  }
   if(w.pipes===undefined)return true;
   if(!w.pipes||typeof w.pipes!=='object'||Array.isArray(w.pipes))return false;
   return Object.entries(w.pipes).every(([key,dir])=>{
@@ -60,13 +82,44 @@ const Plumbing=(()=>{
   }
   return wet
  }
- const states={paused:'手动停泵',unlinked:'待接出水口',full:'出口已满',empty:'附近无水',power:'需要煤或电',flow:'正在输水',waiting:'等待水泵'};
+ const states={paused:'手动停泵',unlinked:'待接出水口',full:'出口已满',empty:'附近无液体',power:'需要煤或电',
+  nomatch:'未找到指定液体',unmatched:'无匹配出水口',waiting:'等待输送'};
  function status(o){
   if(o.state==='power'&&o.electric&&!o.coalMode)return '等待供电';
+  if(o.state==='flow')return '输送中 · '+names[o.liquid||'water'];
   return states[o.state]||(o.kind==='outlet'?'等待水泵':'待接出水口')
  }
- // Only a complete route can move water. Reserve the receiving volume
- // before taking any water or energy. No intermediate tank is needed.
+ // A dedicated outlet reserves its liquid even while full. Other liquids
+ // can still travel down automatic branches of the same pipe.
+ function selectTransfer(w,b,start,ends,outputs){
+  const branches=new Map();
+  for(const i of ends){
+   const key=mode(outputs.get(i));
+   if(!branches.has(key))branches.set(key,[]);
+   if(w.water[i]<8)branches.get(key).push(i)
+  }
+  // Rotate through a mixed intake after each successful stroke. Pumps
+  // drawing from a single substance can skip all other keys.
+  const requested=mode(b),keys=requested==='auto'?Liquid.keys:[requested];
+  const offset=(keys.indexOf(b.liquid)+1)%keys.length;
+  let state='empty';
+  for(const source of sources(w,start)){
+   if(outputs.has(source))continue;
+   if(state==='empty')state='nomatch';
+   for(let k=0;k<keys.length;k++){
+    const key=keys[(k+offset)%keys.length];
+    if(!Liquid.amount(w,source,key))continue;
+    const list=branches.get(key)??branches.get('auto');
+    if(!list){if(state!=='full')state='unmatched';continue}
+    if(!list.length){state='full';continue}
+    const turn='turn'+key,index=(b[turn]??b.sent??0)%list.length;
+    return {source,key,target:list[index],turn,next:(index+1)%list.length}
+   }
+  }
+  return {state}
+ }
+ // The power preview runs this same search without transferring liquid or
+ // advancing the pump. Debit energy only when the selected transfer succeeds.
  function step(w,buildings,grid){
   const W=w.w,pipes=w.pipes||{},pumps=[],outputs=new Map();
   for(const b of buildings){
@@ -78,6 +131,8 @@ const Plumbing=(()=>{
     b.state=w.water[b.y*W+b.x]>=8?'full':'waiting'
    }
   }
+  if(!pumps.length&&!w.pipes&&!w.pipeFlow)return;
+  w.pipeFlow={};
   for(const key in pipes)pipes[key]=0;
   for(const b of pumps){
    const start=b.y*W+b.x;
@@ -95,23 +150,26 @@ const Plumbing=(()=>{
     }
    }
    if(!ends.length){b.state='unlinked';continue}
-   const free=ends.filter(i=>w.water[i]<8);
-   if(!free.length){b.state='full';continue}
-   const source=sources(w,start).find(i=>!outputs.has(i));
-   if(source===undefined){b.state='empty';continue}
+   if(ends.every(i=>w.water[i]>=8)){b.state='full';continue}
+   const {source,key,target,turn,next,state}=selectTransfer(w,b,start,ends,outputs);
+   if(state){b.state=state;continue}
    if(grid.check){grid.check.add(start);continue}
    const wired=grid.paid&&b.electric&&!b.coalMode;
    if(wired&&!grid.paid.has(b)){b.state='power';continue}
    const duration=wired?0:1/6,coal=Math.min(duration,Math.max(0,b.fuel||0)),power=duration-coal;
    if(grid.power+1e-9<power){b.state='power';continue}
+   if(!Liquid.transfer(w,source,target,1,key)){b.state='empty';continue}
    grid.power=Math.max(0,grid.power-power);b.fuel=Math.max(0,(b.fuel||0)-coal);
    if(b.fuel<1e-8)b.fuel=0;
-   const target=free[(b.sent||0)%free.length],out=outputs.get(target);
-   w.water[source]--;w.water[target]++;
+   const out=outputs.get(target);
+   b[turn]=next;
+   b.liquid=out.liquid=key;
    b.sent=(b.sent||0)+1;out.sent=(out.sent||0)+1;
    b.active=out.active=true;b.state=out.state='flow';
-   for(let j=target;prev.get(j)!==start;j=prev.get(j))pipes[prev.get(j)]=j-prev.get(j)
+   for(let j=target;prev.get(j)!==start;j=prev.get(j)){
+    const i=prev.get(j);pipes[i]=j-i;w.pipeFlow[i]=key
+   }
   }
  }
- return {bundle,port,has,path,step,valid,status}
+ return {bundle,port,has,path,step,valid,status,names,mode,allowed}
 })();

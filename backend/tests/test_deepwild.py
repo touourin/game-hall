@@ -169,6 +169,23 @@ def test_private_room_gas_commands_allow_species_and_outlet_modes_only():
         assert room.state.actions[-1] == [seat, {**command, "value": mode}]
 
 
+def test_liquid_modes_belong_to_pumps_and_outlets_in_both_seats():
+    _, manager, room, _ = expedition(listed=False, planet="rust")
+    command = {"type": "liquidmode", "x": 107, "y": 39, "value": "oil", "planet": 1}
+    for change in (
+        {"value": "steam"}, {"value": "rest"}, {"value": "fresh"}, {"value": []},
+        {"value": True}, {"value": None}, {"x": False}, {"y": 114}, {"planet": -1},
+        {"type": "gasmode"}, {"sent": 1}, {"liquid": "lava"}, {"seat": 0},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**command, **change})
+    assert not room.state.actions
+    for index, mode in enumerate(("water", "sewage", "brine", "oil", "lava", "auto")):
+        seat = index % 2
+        submit(manager, room, seat, "liquidmode", x=107, y=39, value=mode, planet=1)
+        assert room.state.actions[-1] == [seat, {**command, "value": mode}]
+
+
 def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
     _, manager, room, _ = expedition()
     command = {"type": "talent", "id": 0, "key": "stride", "value": True}

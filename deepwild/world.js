@@ -330,8 +330,7 @@
     if (commit) {
       for (let k=1; k<end && water[start]; ++k) {
         const i=queue[k], amount=Math.min(water[start],8-water[i]);
-        water[i]+=amount;
-        water[start]-=amount;
+        window.Liquid.transfer(world,start,i,amount);
       }
     }
     return true;
@@ -348,8 +347,7 @@
       for (let dir=-1; dir<=1; dir+=2) {
         for (let j=i+dir; j>=left && j<left+w && !tiles[j] && !water[j]; j+=dir) {
           if (!tiles[j+w] && water[j+w]<8) {
-            water[i]=0;
-            water[i+dir]=1;
+            window.Liquid.flow(world,i,i+dir,1);
             return;
           }
         }
@@ -373,9 +371,9 @@
           mark[b]=1;
           queue[count++]=b;
         }
-        water[i]-=fall;
-        water[b]+=fall;
+        window.Liquid.flow(world,i,b,fall);
       }
+      if (world.liquid && b<n && water[b]===8) window.Liquid.settle(world,i,b);
       if (water[i] && (b>=n || tiles[b] || (water[b]===8 && mark[b]))) {
         mark[i]=1;
         queue[count++]=i;
@@ -411,8 +409,7 @@
       }
       if (low-high>=2) {
         const amount=Math.min(water[from],8-water[to],(low-high)>>1);
-        water[from]-=amount;
-        water[to]+=amount;
+        window.Liquid.flow(world,from,to,amount);
       } else if (low-high===1 && water[from]===1) runoff(world,queue,end);
     }
   }

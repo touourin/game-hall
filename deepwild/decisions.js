@@ -43,6 +43,15 @@ const Decisions=(()=>{
     if(!o||typeof a.value!=='string'||!Ducts.allowed(o.kind,a.value))return '请检查气路设备和气体类型';
     o.mode=a.value;return ''
    }
+   case 'liquidmode':{
+    const {x,y,value}=a;
+    if(!w.landing||!Number.isInteger(x)||!Number.isInteger(y)||x<1||y<2||x>=w.w-1||y>=w.h-1||!s.seen[y*w.w+x])break;
+    const o=at(x,y);
+    if(!Plumbing.port(o)||!Plumbing.allowed(value))return '请检查水泵、出水口和液体类型';
+    if(Plumbing.mode(o)===value)return '';
+    o.mode=value;o.active=false;o.state=o.closed?'paused':'waiting';
+    Power.init(w,s.buildings);return ''
+   }
    case 'gaspump':case 'pump':{
     const o=w.landing&&s.buildings.find(b=>b.kind===a.type&&b.x===a.x&&b.y===a.y);
     if(!o)return '此处没有对应的泵';

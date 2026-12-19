@@ -32,36 +32,58 @@ const Expedition=(()=>{
  }
  // Grow lenses only where a natural rock shell fits around the whole cavity.
  // Keep foundations for the bedroom and the first two mining approaches intact.
- function lenses(z,roll){
-  const W=z.w,count=roll(3,5),points=[];
+ function lenses(z,roll,wet=false){
+  const W=z.w,count=wet?roll(1,2):roll(3,5),points=[];
   const available=(x,y)=>{
    if(x<93||x>131||y<=z.surface[x]+1||y>47)return false;
    if(y>=40&&y<=45&&x>=107&&x<=118)return false;
    if(y===40&&x>=101||y===31&&x>=110&&x<=114)return false;
+   // Keep the ascent, copper seam and first dormitory walls dry.
+   if(wet&&(y>=36&&y<=41||x>=107&&x<=(y<=35?114:119)))return false;
    const i=y*W+x;
    return z.tiles[i]&&z.tiles[i-1]&&z.tiles[i+1]&&z.tiles[i-W]&&z.tiles[i+W]
   };
-  for(let attempt=0;attempt<240&&points.length<count;attempt++){
-   const x=roll(95,129),y=roll(28,45);
-   if(((x-112)/22)**2+((y-38)/12)**2>1)continue;
-   const rx=roll(2,5),ry=roll(1,3),cut=[];
+  const radius=wet?0.88:1;
+  const surveyed=(x,y)=>((x-112)/22)**2+((y-38)/12)**2<=radius;
+  function carve(x,y,rx,ry){
+   const cut=[];
    for(let dx=-rx;dx<=rx;dx++){
     const span=Math.round(ry*Math.sqrt(1-(dx/(rx+.25))**2));
     const top=y-span+(span>1?roll(0,1):0);
     for(let v=top;v<=y+span;v++)cut.push([x+dx,v])
    }
-   if(!cut.every(([u,v])=>available(u,v)))continue;
-   for(const [u,v] of cut)z.tiles[v*W+u]=0;
+   if(!cut.every(([u,v])=>available(u,v)))return;
+   for(const [u,v] of cut){
+    z.tiles[v*W+u]=0;
+    if(wet)z.water[v*W+u]=8
+   }
    points.push({x,y:y+ry})
+  }
+  for(let attempt=0;attempt<240&&points.length<count;attempt++){
+   const x=roll(95,129),y=roll(28,45);
+   if(surveyed(x,y))carve(x,y,roll(2,wet?4:5),roll(1,wet?2:3))
+  }
+  if(wet){
+   // If the gas lenses took all the wide sites, use a short horizontal
+   // seam in the remaining rock. Never cut into a neighbouring chamber.
+   while(points.length<count){
+    const seams=[];
+    for(let x=95;x<=129;x++)for(let y=28;y<=45;y++){
+     if(surveyed(x,y)&&available(x-1,y)&&available(x,y)&&available(x+1,y))seams.push([x,y])
+    }
+    if(!seams.length)break;
+    carve(...seams[roll(0,seams.length-1)],1,0)
+   }
+   return
   }
   const crystal=points.find(p=>p.y>=42)||points[0];
   if(crystal)z.props.push({...crystal,kind:'crystal',alien:true})
  }
- // Discover the actual connected air spaces. A sealed chamber gets one
- // composition, including when two karst lobes join via a winding tunnel.
- function caves(w){
+ // Classify real connected volumes, not the shapes used to carve them.
+ // Lobes connected by a winding passage must share one initial composition.
+ function regions(w,accept){
   const W=w.w,n=w.tiles.length,visited=new Uint8Array(n);
-  const roomAt=i=>!visited[i]&&!w.tiles[i]&&w.water[i]<6;
+  const roomAt=i=>!visited[i]&&accept(i);
   const rooms=[];
   for(let i=0;i<n;i++){
    if(!roomAt(i))continue;
@@ -79,6 +101,41 @@ const Expedition=(()=>{
    rooms.push({cells,top,bottom,sky})
   }
   return rooms
+ }
+ function seedLiquids(w,seed){
+  const roll=dice(seed,0x3ee57663),W=w.w;
+  lenses(w,dice(seed,0x48274f1b),true);
+  const pick=palette=>palette[roll(0,palette.length-1)];
+  const take=bag=>bag.splice(roll(0,bag.length-1),1)[0];
+  const main=pick(['water','brine','sewage']);
+  const near=['brine','sewage','oil'].filter(k=>k!==main);
+  if(w.planet===1||roll(1,8)===1)near.push('lava');
+  const shallow=['brine','sewage','water','oil'];
+  const deep=[];
+  // The rust planet has more molten deposits. Frost's deep aquifers are
+  // mostly brine and the temperate planet has more fresh water.
+  const lower=[
+   ['water','water','brine','oil','lava','lava'],
+   ['brine','oil','lava','lava','lava','lava'],
+   ['water','brine','brine','brine','oil','lava']
+  ][w.planet];
+  const landing=40*W+104,reservoir=w.reservoir.y*W+w.reservoir.x;
+  w.pools=[];
+  for(const {cells,sky} of regions(w,i=>w.water[i]>0)){
+   if(cells.includes(landing))continue;
+   const p=cells.includes(reservoir)?w.reservoir:center(cells,W);
+   let kind;
+   if(p===w.reservoir)kind=main;
+   else if(sky)kind=pick(['water','water','brine']);
+   else if(p.x>=93&&p.x<=131&&p.y<=47)kind=take(near);
+   else if(p.y<74)kind=shallow.length?take(shallow):pick(['water','brine','sewage','oil']);
+   else{
+    if(!deep.length)deep.push(...lower);
+    kind=take(deep)
+   }
+   for(const i of cells)Liquid.set(w,i,kind,w.water[i]);
+   w.pools.push(p)
+  }
  }
  function center(cells,W){
   let cx=0,cy=0;
@@ -106,7 +163,7 @@ const Expedition=(()=>{
   };
   const pure=(index,n)=>Gas.add(0,index,n);
   w.pockets=[];
-  for(const {cells,top,bottom,sky} of caves(w)){
+  for(const {cells,top,bottom,sky} of regions(w,i=>!w.tiles[i]&&w.water[i]<6)){
    if(sky||cells.includes(landing)){
     for(const i of cells)w.gas[i]=sky&&!air[i]?0:100;
     continue
@@ -167,7 +224,8 @@ const Expedition=(()=>{
   // Mix all seed bits before picking one, even for consecutive world seeds.
   let hash=Math.imul(z.seed^(z.seed>>>16),0x85ebca6b);
   hash=Math.imul(hash^(hash>>>13),0xc2b2ae35);
-  z.springSide=(hash^(hash>>>16))&1?-1:1;
+  const mixedSeed=hash^(hash>>>16);
+  z.springSide=mixedSeed&1?-1:1;
   const sideX=x=>z.springSide===-1?W-1-x:x;
   // Keep a two-cell throat behind the copper seam.
   const springX=roll(126,130),east=roll(springX+1,131),rise=roll(3,7);
@@ -198,6 +256,7 @@ const Expedition=(()=>{
   for(let x=110;x<=114;x++)tile(x,31,id===2?3:4);
   tile(sideX(122),39,4);
   lenses(z,roll);
+  if(typeof Liquid!=='undefined')seedLiquids(z,mixedSeed);
   for(let [x,y,kind] of [[106,39,'tree'],[109,39,'mushroom'],[117,39,'berry'],[119,39,'tree'],[sideX(124),39,'tree'],[sideX(east),39,'mushroom']])
    z.props.push({x,y,kind,alien:true});
   for(let o of z.props)if(o.kind==='relic')o.guard=true;

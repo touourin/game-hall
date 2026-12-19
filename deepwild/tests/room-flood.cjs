@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const env={};
 env.window=env;
 vm.createContext(env);
-for(const file of ['world.js','rooms.js']){
+for(const file of ['liquid.js','world.js','rooms.js']){
   vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),env,{filename:file});
 }
 const {Habitat,Geology}=env;

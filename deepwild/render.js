@@ -87,7 +87,7 @@ function pipework(gas=false){
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  for(let key in lines){
   const i=+key,x=px(i%W+.5),y=py(floor(i/W)+.5),flow=lines[key];
-  const tint=gas?Ducts.color(w.ductFlow?.[i]||0):'#1dadd9';
+  const tint=gas?Ducts.color(w.ductFlow?.[i]||0):Liquid.types[w.pipeFlow?.[i]]?.color||'#1dadd9';
   if(x<-20||y<-20||x>cw+20||y>ch+20||!s.seen[i])continue;
   ctx.save();ctx.translate(x,y);
   const line=new Path2D(),arms=[];
@@ -120,41 +120,103 @@ function pipework(gas=false){
  }
  ctx.restore()
 }
-function stream(c,x,y,n,t){
- const u=x+8,swirl=.48*Math.sin(t*4+(y+cam.y)*.28);
- const drop=(t*3.4+noise(round(x+cam.x),round(y+cam.y)))%1;
- const width=2+Math.min(6,n*1.3);
- c.save();c.translate(u,y);
+// Keep oil slicks, brine and sediment in their physical order, even when
+// several liquids share a single partly filled cell.
+const liquidLayers=Liquid.keys.slice().sort((a,b)=>Liquid.types[a].density-Liquid.types[b].density);
+const steamIndex=Gas.species.indexOf('steam');
+const washes={
+ water:['#52d4ffeb','#238ce1e6','#1a64c4dc','#114d9eda','#183b83db'],
+ sewage:['#b0c650ec','#839934e6','#526624eb','#3e5026e0','#303820ed'],
+ brine:['#76f8faed','#23c5d0eb','#1297a4e7','#10758ce8','#0d576eea'],
+ oil:['#9163bde9','#573574f6','#33214df4','#261834f5','#160f22f2'],
+ lava:['#ffdd57ff','#ff811bff','#ff4c1cfe','#cb2b18fd','#951324fa']
+};
+function stream(c,i,x,y,n,t){
+ const type=Liquid.types[Liquid.kind(w,i)],swirl=.48*Math.sin(t*4+(y+cam.y)*.28);
+ const drop=(t*3.4+noise(i,11))%1,width=2+Math.min(6,n*1.3);
+ c.save();c.translate(x+8,y);
  c.beginPath();c.moveTo(0,-1);c.quadraticCurveTo(swirl*2,9,0,17);
- c.strokeStyle='#329adbd9';c.lineWidth=width+1;c.stroke();
- c.strokeStyle='#adfaffbf';c.lineWidth=width*.54;c.stroke();
- ellipse(c,swirl-width*.32,drop*14+1,width*.18,1.8,'#e6ffffcc');
+ c.strokeStyle=type.map+'da';c.lineWidth=width+1;c.stroke();
+ c.strokeStyle=type.color+'bc';c.lineWidth=width*.54;c.stroke();
+ ellipse(c,swirl-width*.32,drop*14+1,width*.18,1.8,type.color);
  c.restore()
 }
-function water(c,x,y,n,t,top,depth,falling){
- if(falling)return stream(c,x,y,n,t);
- const v=y+16-n*2;
- const survey=w.landing&&Colony.planning;
- if(survey&&ColonyUI.plumbing){c.save();c.globalAlpha=.76}
- const fill=survey?gradient(c,v-depth*16,72,['#52d4ffeb','#238ce1e6','#1a64c4dc','#114d9eda','#183b83db']):gradient(c,v,n*2,['#2799b189','#105b8ea1']);
- rect(c,fill,x,v,16.23,n*2+.24);
- if(survey&&ColonyUI.plumbing)c.restore();
- if(survey&&n>=6){
-  const phase=noise(round(x+cam.x),round(y+cam.y));
-  const rise=(phase+t*.16)%1;
-  if(phase<.56)ellipse(c,x+phase*24+1.5*Math.sin(t+phase*16),y+15-rise*11,.45,.53,'#bceaff92');
-  if(top)ellipse(c,x+7+Math.sin(t*1.7+phase*7)*2,v+1.6,2.7,.27,'#cdefff92')
+function liquidSurface(c,i,key,x,v,t){
+ const type=Liquid.types[key],seed=noise(i,26);
+ const wave=(key==='oil'?.48:1.2)*Math.cos((x+cam.x)*.29-t*4);
+ const edge=new Path2D();
+ edge.moveTo(x,v);edge.quadraticCurveTo(x+4,v-wave,x+8,v);edge.quadraticCurveTo(x+12,v+wave,x+16.14,v);
+ brush(c,edge,null,type.map+'dc',1.8);brush(c,edge,null,type.color,.62);
+ ellipse(c,x+7+wave*3,v+.32,2.67,.39,key==='oil'?'#f9afed':'#faf7dd');
+ if(key==='oil'){
+  // Thin-film glints run along the very top of an oil slick.
+  ellipse(c,x+9+wave,v+1.3,5,.29,'#66e3e5c4',wave*.28);
+  ellipse(c,x+4+wave,v+.93,2,.26,'#ff96cbc4')
  }
- if(top){
-  const wave=1.25*Math.cos((x+cam.x)*.29-t*4);
-  let l=new Path2D();l.moveTo(x,v);l.quadraticCurveTo(x+4,v-wave,x+8,v);l.quadraticCurveTo(x+12,v+wave,x+16.14,v);
-  brush(c,l,null,'#43c6cbb2',1.72);
-  brush(c,l,null,'#b8f9ed',.51);
-  ellipse(c,x+7+wave*3,v+.32,2.67,.39,'#faf7dd')
+ if(!w.landing||!s.seen[i])return;
+ if(key==='lava')glow(c,x+8,v,35+wave,'255,92,16',.48);
+ const above=i-w.w;
+ if(above<0||w.tiles[above]||w.water[above]>=6||!s.seen[above])return;
+ const rise=(seed+t*.61)%1,rx=x+2+seed*10+1.5*Math.sin(t*3+seed*5),ry=v-1-rise*12;
+ if(key==='lava'){
+  ellipse(c,rx,ry,.7*(1-rise),1.34*(1-rise),'#ffe37c',wave*.25)
  }
- if(n>3){
-  const phase=(t*.57+noise(round(x+cam.x),round(y+cam.y)))%1;
-  ellipse(c,x+5+Math.sin(t+x)*2,y+16-n*1.9*phase,.47,.59,'#71ebf443',.12,'#99edf37e',.17)
+ // Mist is driven by the gas actually touching this surface.
+ const steam=Gas.amount(w.gas[above],steamIndex);
+ if(steam){
+  c.save();c.globalAlpha=Math.min(.55,steam/36)*Math.sin(rise*Math.PI);
+  glow(c,rx,ry,5+rise*5,'242,252,255',1);c.restore()
+ }
+}
+// Blend the tint across an uneven ceiling so a one-cell recess does not
+// produce a dark vertical stripe down the whole pool.
+function washDepth(i,depth){
+ let sum=2*depth,count=2;
+ for(const j of [i-1,i+1]){
+  if(!w.water[j]||Math.abs(j%w.w-i%w.w)>1)continue;
+  let d=0;
+  while(d<5&&w.water[j-(d+1)*w.w])d++;
+  sum+=d;count++
+ }
+ return sum/count
+}
+function liquidCell(c,i,x,y,t,depth,falling){
+ const level=w.water[i];
+ if(falling)return stream(c,i,x,y,level,t);
+ const seed=noise(i,27),surface=y+16-level*2,offset=16*washDepth(i,Math.min(depth,5));
+ let filled=0;
+ for(const key of w.liquid?.[i]?liquidLayers:['water']){
+  const n=Liquid.amount(w,i,key);
+  if(!n)continue;
+  const v=surface+filled*2,h=n*2,top=!depth&&!filled;
+  c.save();
+  if(!w.landing)c.globalAlpha=.65;
+  else if(ColonyUI.plumbing)c.globalAlpha=.73;
+  rect(c,gradient(c,v-(filled?0:offset),72,washes[key]),x,v,16.23,h+.24);
+  c.restore();
+  if(top)liquidSurface(c,i,key,x,v,t);
+  else if(filled)rect(c,Liquid.types[key].color+'73',x,v,16,.47);
+  if(n>=3){
+   const phase=(seed+t*(key==='lava'?.29:.17))%1;
+   const u=x+3+seed*10+1.3*Math.sin(t+i),a=v+1+(h-2)*(1-phase);
+   if(key==='lava'){
+    // Uneven cooling crust with molten edges and slow-rising bubbles.
+    if(noise(i,5)<.48)ellipse(c,u,v+h*.55,2.3+seed*3,1.25,'#7e2018a6',.6-seed,'#ffd04398',.48);
+    ellipse(c,u,a,.5+seed,.37+seed*.5,'#ffdc4a99',0,'#fffba9b5',.35)
+   }else if(key==='brine'){
+    ellipse(c,u,a,.65,.65,'#dcffffa8');
+    if(seed<.26){
+     rect(c,'#fffffc9d',u-.21,a-1.68,.42,3.36);rect(c,'#fffffc9d',u-1.25,a-.22,2.5,.44)
+    }
+   }else if(key==='sewage'){
+    ellipse(c,u,a,1.3,.7,'#cce34b87',seed-.4,'#3b4119b0',.44);
+    if(seed<.4)ellipse(c,x+4,v+2,.76,.65,'#effb9458',0,'#edffafcc',.39)
+   }else if(key==='oil'){
+    if(seed<.45)ellipse(c,u,v+h*.4,2.8,.48,'#ac8dc960',.28*Math.sin(t+i))
+   }else ellipse(c,u,a,.51,.64,'#a7f2ff79',.12,'#97fbfdab',.2)
+  }
+  filled+=n;
+  if(filled===level)break
  }
 }
 function flit(t,x,y,width,height,count){
@@ -240,7 +302,8 @@ function render(t,dt){
    }
    if(w.water[i]){
     let falling=w.landing&&!w.tiles[i+w.w]&&w.water[i+w.w]<8&&w.water[i]<7;
-    waterCells.push([u,v,w.water[i],!depth,depth,falling]);
+    waterCells.push([i,u,v,depth,falling]);
+    if(!depth&&s.seen[i]&&Liquid.hot(w,i))light.push([u+8,v+8,48,'255,100,25']);
     depth=falling?0:depth+1
    }else depth=0
   }
@@ -294,7 +357,7 @@ function render(t,dt){
   ctx.save();ctx.translate(ax,ay-12);ctx.scale(p.f,1);ctx.rotate(.6-p.sword*4);
   brush(ctx,'M4 -21C27 -20 34 2 16 19C28 -4 20 -15 4 -21','#ffe6abbe','#fff6db9b',.4);ctx.restore()
  }
- for(let [u,v,n,top,depth,falling] of waterCells)water(ctx,u,v,n,t,top,depth,falling);
+ for(let [i,u,v,depth,falling] of waterCells)liquidCell(ctx,i,u,v,t,depth,falling);
  if(ColonyUI.plumbing)pipework();
  if(ColonyUI.ducting)pipework(true);
  if(ColonyUI.electrical())drawWires(ctx,x0,x1,y0,y1);
@@ -368,6 +431,7 @@ function cursorHint(t){
   else if(['tree','boulder','crystal'].includes(o.kind))text+=' · 按住采集';
   else text+=' · 采集'
  }else if(id&&s.seen[y*w.w+x])text=tiles[id]+' · 按住挖掘';
+ else if(w.landing&&w.water[y*w.w+x]&&s.seen[y*w.w+x])text=Survey.readout(w,s,x,y);
  if(!text||chosen==='sword'&&!keys.KeyX||!s.seen[y*w.w+x]&&!build)return;
  if(!canReach(x,y)){col='#ff9778';if(!reason)text+=gap({x,y})>4.5?' · 太远':' · 有遮挡'}
  const box=new Path2D();box.roundRect(px(x)+.35,py(y)+.35,15.3,15.3,2.2);
@@ -386,18 +450,22 @@ function drawMap(el,full=false){
  y0=full?0:Math.max(0,Math.floor(p.y-15)),y1=full?w.h:Math.min(w.h,Math.ceil(p.y+14));
  if(redrawMap||!cartography||cartography.full!==full){
   const cut=predicate=>Landscape.outline(x0,y0,x1,y1,(x,y)=>s.seen[y*w.w+x]&&predicate(x,y));
-  const gases=new Map(),pressure=new Path2D(),roof=w.landing?Gas.skyline(w):w.surface;
-  if(w.landing)for(let x=x0;x<x1;x++)for(let y=Math.max(y0,roof[x]);y<y1;y++){
+  const gases=new Map(),liquids=new Map(),pressure=new Path2D(),roof=w.landing?Gas.skyline(w):w.surface;
+  function tint(paths,key,x,y){
+   if(!paths.has(key))paths.set(key,new Path2D());
+   paths.get(key).rect(x*16,y*16,16,16)
+  }
+  for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++){
    const i=y*w.w+x;
-   if(!s.seen[i]||w.tiles[i]||w.water[i]>=6)continue;
-   const kind=Gas.kind(w,i);
-   if(!gases.has(kind))gases.set(kind,new Path2D());
-   gases.get(kind).rect(x*16,y*16,16,16);
+   if(!s.seen[i]||w.tiles[i])continue;
+   if(w.water[i])tint(liquids,Liquid.kind(w,i),x,y);
+   if(!w.landing||y<roof[x]||w.water[i]>=6)continue;
+   tint(gases,Gas.kind(w,i),x,y);
    if(Gas.volume(w.gas[i])>100){
     pressure.moveTo(x*16,y*16+16);pressure.lineTo(x*16+16,y*16)
    }
   }
-  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<roof[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),water:cut((x,y)=>w.water[y*w.w+x]>0),
+  cartography={full,territory:cut(()=>true),sky:cut((x,y)=>y<roof[x]),earth:cut((x,y)=>w.tiles[y*w.w+x]),liquids,
    gases,pressure,air:mapMode&&!w.landing?cut((x,y)=>y>=w.surface[x]&&Geology.freshAir(w,x,y)):null};
   redrawMap=false
  }
@@ -415,7 +483,7 @@ function drawMap(el,full=false){
  brush(c,q.sky,'#93b6ac');
  if(q.air)brush(c,q.air,mapMode?'#65ffd3':'#36b49c');
  brush(c,q.earth,mapMode&&w.landing?'#4b4652':'#956c4d','#503933',2.4);
- brush(c,q.water,'#429afa','#68e3ff',1.2);
+ for(const [key,path] of q.liquids)brush(c,path,Liquid.types[key].map);
  let ridge=new Path2D(),started=false;
  for(let x=x0;x<x1;x++){
   let y=w.surface[x];

@@ -78,7 +78,7 @@
   }
 
   const signals={
-    water:{kind:'water',text:'地下水声',color:'#78dfff'},
+    water:{kind:'water',text:'地下液流',color:'#78dfff'},
     ore:{kind:'ore',text:'金属反应',color:'#ffbb71'},
     mineral:{kind:'ore',text:'矿脉反应',color:'#ffcc92'},
     hollow:{kind:'hollow',text:'空腔回声',color:'#dfbbff'},
@@ -114,7 +114,10 @@
         const j=v*w.w+u;
         if(s.seen[j])continue;
         const id=w.tiles[j];
-        if(!id&&w.water[j]>=4){water++;continue}
+        if(!id&&w.water[j]>=4){
+          if(w.liquid&&Liquid.amount(w,j,'lava'))hot++;else water++;
+          continue
+        }
         if(v<(w.surface?.[u]??0))continue; // Open sky isn't an underground echo.
         if(!id){
           empty++;
@@ -148,8 +151,9 @@
         ((id===5||id===6||id===8)&&!s.gear?.axe)?'需铜芯镐':'可开挖';
       return name+' · '+temp+' · '+hint;
     }
-    const water=w.water[i], gas=water>=6?'淹没':w.gas?Gas.describe(w,i):fresh(w,x,y)?'氧气充足':'缺氧';
-    return gas+(water?' · 水位 '+Math.round(water*12.5)+'%':'')+' · 地温 '+temp;
+    const level=w.water[i], gas=level>=6?'淹没':w.gas?Gas.describe(w,i):fresh(w,x,y)?'氧气充足':'缺氧';
+    const liquid=level?' · '+Liquid.label(w,i)+' · 液位 '+Math.round(level*12.5)+'%':'';
+    return gas+liquid+(level&&Liquid.amount(w,i,'lava')?' · 岩浆烫伤危险':' · 地温 '+temp);
   }
   window.Survey={reveal,signal,readout};
 })();

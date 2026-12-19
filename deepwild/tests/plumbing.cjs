@@ -6,10 +6,14 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const worldScript = name => fs.readFileSync(__dirname + '/../' + name + '.js', 'utf8');
-const sandbox = {window:{}};
+const sandbox = {};
+sandbox.window = sandbox;
+vm.runInNewContext(worldScript('liquid'), sandbox, {filename:'liquid.js'});
 const P = vm.runInNewContext(worldScript('plumbing') + '\n;Plumbing', sandbox, {filename:'plumbing.js'});
+for(const name of ['gas','ducts'])vm.runInNewContext(worldScript(name),sandbox,{filename:name+'.js'});
+const Power = vm.runInNewContext(worldScript('power') + '\n;Power', sandbox, {filename:'power.js'});
 vm.runInNewContext(worldScript('world'), sandbox, {filename:'world.js'});
-const {Geology} = sandbox.window;
+const {Geology,Liquid} = sandbox.window;
 const W = 18, H = 14, at = (x,y) => y*W+x, tick = 1/6;
 const source = at(3,11), target = at(13,3);
 const total = w => w.water.reduce((a,b) => a+b, 0);
@@ -181,6 +185,109 @@ test('two pumps competing for the last free unit only charge one pump',()=>{
   near(s.buildings[0].fuel,2-tick);
 });
 
+test('each liquid can be pumped selectively without changing the other four',()=>{
+  for(const key of Liquid.keys){
+    const s=fixture(),{w,buildings:[pump,out]}=s;
+    pump.mode=out.mode=key;
+    Liquid.set(w,source,'water',0);
+    // Deliberately include all five liquids in a single intake tile.
+    for(const k of Liquid.keys){
+      const i=at(2,11);
+      Liquid.set(w,i,k,1);
+      assert.equal(Liquid.transfer(w,i,source,1,k),1);
+    }
+    step(s);
+    for(const k of Liquid.keys){
+      assert.equal(Liquid.amount(w,source,k),Number(k!==key));
+      assert.equal(Liquid.amount(w,target,k),Number(k===key));
+    }
+    assert.equal(pump.liquid,key);assert.equal(out.liquid,key);
+    assert(Object.keys(w.pipes).every(i=>w.pipeFlow[i]===key));
+    assert(P.valid(w,s.buildings)&&Liquid.valid(w));
+    idle(s,'nomatch');
+    assert.equal(Object.keys(w.pipeFlow).length,0);
+  }
+});
+
+test('dedicated outlets reserve their liquid even while full, others keep flowing',()=>{
+  const s=fixture(),{w,buildings:[pump,out]}=s,other=at(3,3);
+  s.buildings.push({kind:'outlet',x:3,y:3,mode:'auto'});
+  for(let y=4;y<10;y++)w.pipes[at(3,y)]=0;
+  out.mode='oil';
+  Liquid.set(w,source,'oil',4);
+  Liquid.set(w,at(1,10),'brine',3);
+  Liquid.set(w,target,'oil',7);
+  step(s);
+  assert.equal(Liquid.amount(w,target,'oil'),8);
+  for(let n=1;n<=3;n++){
+    step(s);
+    assert.equal(Liquid.amount(w,other,'brine'),n);
+    assert.equal(Liquid.amount(w,other,'oil'),0);
+    assert.equal(Liquid.amount(w,source,'oil'),3);
+  }
+  idle(s,'full');
+  assert.equal(pump.sent,4);
+  out.mode='water';step(s);
+  assert.equal(Liquid.amount(w,other,'oil'),1);
+  assert.equal(Liquid.amount(w,other,'brine'),3);
+  assert.equal(Liquid.amount(w,target,'oil'),8);
+});
+
+test('a mismatched outlet is idle and a matching one works after reload',()=>{
+  const s=fixture(),{w,buildings:[pump,out]}=s;
+  Liquid.set(w,source,'sewage',7);
+  out.mode='brine';
+  idle(s,'unmatched');
+  pump.mode=out.mode='sewage';
+  step(s);
+  const restored=copy(s);
+  assert(P.valid(restored.w,restored.buildings));
+  for(let i=0;i<6;i++){
+    step(s);step(restored);
+    assert.deepEqual(copy(restored),copy(s));
+  }
+  assert.equal(Liquid.amount(w,target,'sewage'),7);
+  assert.equal(Liquid.amount(w,target,'water'),0);
+  assert.equal(w.liquid[source],undefined);
+});
+
+test('the breaker sees only a deliverable liquid and its preview never pumps',()=>{
+  const {w,buildings}=fixture(),[pump,out]=buildings;
+  const battery={kind:'battery',x:3,y:9,charge:2};
+  buildings.push(battery);
+  w.wires={[at(3,9)]:1,[at(3,10)]:1};
+  Liquid.set(w,source,'oil',4);
+  out.mode='sewage';
+  Power.step(w,buildings);
+  assert.equal(Power.inspect(w,buildings,3,10).load,0);
+  assert.equal(battery.charge,2);
+  out.mode='oil';
+  Power.init(w,buildings);
+  assert.equal(Power.inspect(w,buildings,3,10).load,2);
+  assert.equal(w.water[target],0);
+  assert.equal(Liquid.amount(w,source,'oil'),4);
+  assert.equal(battery.charge,2);
+  Power.step(w,buildings);
+  near(battery.charge,2-2*tick);
+  assert.equal(Liquid.amount(w,target,'oil'),1);
+  assert.equal(pump.fuel,2);
+  assert.equal(pump.sent,1);
+});
+
+test('save validation accepts legacy pumps and checks modes, delivery, counters and paths',()=>{
+  const s=fixture(),{w,buildings}=s;
+  assert(P.valid(w,buildings));
+  step(s);
+  assert(P.valid(w,buildings));
+  for(const field of [{mode:'steam'},{mode:['water']},{mode:null},{liquid:'auto'},
+    {turnoil:-1},{sent:1.3},{closed:0},{fuel:-1},{x:0}]){
+    assert(!P.valid(w,[{...buildings[0],...field},buildings[1]]));
+  }
+  for(const pipeFlow of [null,[],{[at(4,10)]:'steam'},{[target]:'oil'}]){
+    assert(!P.valid({...w,pipeFlow},buildings));
+  }
+});
+
 test('old saves work and invalid directions, stock, bounds or solid cells are rejected',()=>{
   const {w}=fixture();
   assert(P.valid(w));
@@ -237,4 +344,38 @@ test('planet physics followed by pipe flow conserves water across active frames'
     assert.equal(s.w.pipes[at(13,2)],W);
     assert.equal(s.buildings[0].sent,n);
   }
+});
+
+test('both seats can configure a live pipeline and resume its exact flow after restart',()=>{
+  const {create}=require('../coop-engine.cjs'),seed=285,world=create(seed,false);
+  for(let look=0;look<4;look++)assert.equal(world.act(look%2,{type:'pick',look}),'');
+  for(const seat of [0,1])assert.equal(world.act(seat,{type:'launch'}),'');
+  const {s}=world.snapshot(),{w}=s;
+  const cell=(x,y)=>y*w.w+x,src=cell(108,39),dst=cell(116,39);
+  // Two closed basins connected by an overhead pipe.
+  for(const i of [src,dst])w.tiles[i-1]=w.tiles[i+1]=2;
+  Liquid.set(w,src,'brine',8);
+  w.pipes={};
+  for(let x=108;x<=116;x++)w.pipes[cell(x,38)]=0;
+  s.buildings.push({kind:'pump',x:108,y:39,fuel:12},{kind:'outlet',x:116,y:39});
+  const command=(x,value)=>({type:'liquidmode',x,y:39,value,planet:w.planet});
+  assert.equal(world.act(0,command(108,'brine')),'');
+  assert.equal(world.act(1,command(116,'brine')),'');
+  assert(world.act(1,command(116,'steam')));
+  assert(world.act(0,command(109,'oil')));
+  assert(world.act(0,{...command(108,'water'),planet:2}));
+  world.advance(.2);
+  assert.equal(Liquid.amount(w,dst,'brine'),1);
+  const resumed=create(seed,false);
+  resumed.restore(copy(world.snapshot(true)));
+  for(let i=0;i<6;i++){
+    world.advance(.1);resumed.advance(.1);
+  }
+  const data=sim=>{
+    const {s}=sim.snapshot(true),{w}=s;
+    assert(P.valid(w,s.buildings)&&Liquid.valid(w));
+    return copy([s.buildings,w.water,w.liquid,w.pipes,w.pipeFlow]);
+  };
+  assert(Liquid.amount(w,dst,'brine')>1);
+  assert.deepEqual(data(resumed),data(world));
 });

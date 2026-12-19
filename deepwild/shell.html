@@ -82,13 +82,14 @@
  </div>
  <div id="legend" class="frame planOnly geo">
   <span style="--ore:#ff9951">铜矿</span><span style="--ore:#333649">煤层</span>
-  <span style="--zone:#3298ff">水域</span>
+  <div id="liquidLegend"></div>
   <div id="gasLegend"></div>
  </div>
  <aside class="frame planOnly geo" id="meter" hidden>
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
   <div id="meterState"></div>
-  <div id="depthLine" hidden>水位<i><b id="depthBar"></b></i><em id="depthValue"></em></div>
+  <div id="depthLine" hidden><span id="depthName">液位</span><i><b id="depthBar"></b></i><em id="depthValue"></em></div>
+  <div id="liquidMix" hidden></div>
   <div id="meterMix"></div>
   <div id="pipeInfo" hidden></div>
   <section id="powerMeter" hidden>
@@ -109,6 +110,10 @@
   <div id="gasControls" hidden>
    <small id="gasRule"></small>
    <div id="gasChoices"></div>
+  </div>
+  <div id="liquidControls" hidden>
+   <small id="liquidRule"></small>
+   <div id="liquidChoices"></div>
   </div>
   <div id="pumpControls" hidden>
    <button data-op="v-pump-switch" id="pumpSwitch"></button>

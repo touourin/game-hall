@@ -26,14 +26,14 @@ const plans={
  bench:[{wood:5,stone:5,copper:2},'在工坊旁制作铜镐、气瓶等装备，解锁机械建筑。'],
  vent:[{stone:4,copper:3,coal:1},'向通路补充氧气，自带 120 秒燃料。接线后用电 2 kW。',1],
  scrubber:[{stone:3,copper:2,coal:1},'净化 3 格内的污染氧，吸收氯气和二氧化碳。需 2 kW 电力或燃煤。',1],
- gasgen:[{stone:4,copper:3},'自动取用 4 格内的氢气、甲烷或天然气与氧气发电，也可单用蒸汽并排出冷凝水。6 kW，储电 20 kJ，满电停机。',1],
+ gasgen:[{stone:4,copper:3},'用氢气、甲烷、天然气或相邻的石油与氧气发电。也可用蒸汽发电并排出淡水。6 kW，储电 20 kJ，满电停机。',1],
  gaspump:[{stone:2,copper:2,coal:1},'抽取通路 3 格内的气体。接线后优先用电 2 kW，空闲不耗电。',1],
  duct:[{stone:1},'拖动铺设密封气管，1 石做 8 节。可穿石墙，与水管分层。',1],
  gasfilter:[{stone:2,copper:1},'串在气泵与排气口之间，按 Q 选择要分出的气体，默认氧气。',1],
  gasout:[{stone:1},'向本格排气，气量满 100 时停输。按 Q 设置指定气体或余气。',1],
- pump:[{wood:2,copper:3,coal:1},'贴地放在水边或水下，抽取通路 5 格内的水。接线后优先用电 2 kW。',1],
+ pump:[{wood:2,copper:3,coal:1},'抽取通路 5 格内的液体，按 Q 指定种类。接线后优先用电 2 kW。',1],
  pipe:[{stone:1},'每份石料做 8 节。拖动连线，可从设施和梯子背后走管。',1],
- outlet:[{copper:1},'放在蓄水池上方，接到水泵后出水。出口淹满时自动停泵。',1],
+ outlet:[{copper:1},'接入水管，按 Q 设置专用排口分流。排口已满时自动停输。',1],
  turret:[{wood:5,copper:4,gem:1},'自动射击视线内的敌人。自带 120 秒燃料，接电消耗 2 kW。',1],
  beacon:[{copper:8,gem:5,gold:3,flag:3},'建在任意据点附近。需要地表、地下各一座木屋和三枚古印。',1]
 };
@@ -157,7 +157,7 @@ function placeReason(k,x,y,worker=false){
  }
  if(k==='wall'&&w.landing){
   if(Plumbing.has(w,x,y))return '先拆除输水管';
-  if(w.water[y*w.w+x]&&!Geology.displace(w,x,y))return '水无处排出，先抽水'
+  if(w.water[y*w.w+x]&&!Geology.displace(w,x,y))return '液体无处排出，先用泵抽走'
  }
  if(at(x,y+1)?.kind==='door')return '木门需要两格净高';
  if(k==='wall'&&Colony.occupied(x,y))return '居民正在通行';
@@ -167,7 +167,7 @@ function placeReason(k,x,y,worker=false){
  if(k==='wall'&&p.x+.34>x&&p.x-.34<x+1&&p.y>y&&p.y-1.66<y+1)return '不能堵住自己';
  if(k!=='wall'&&k!=='ladder'&&k!=='torch'&&k!=='outlet'&&!Ducts.kinds.includes(k)){
   if(!block(x,y+1))return '需要坚实地面';
-  if(wet(x,y)&&k!=='pump')return '先排干积水';
+  if(wet(x,y)&&k!=='pump')return '先排干液体';
   if(Colony.facilities.includes(k)&&k!=='bed'&&(block(x,y-1)||at(x,y-1)))return '这里需要两格净高';
   if(k==='camp'&&(block(x,y-1)||block(x,y-2)||at(x,y-1)||at(x,y-2)))return '木屋需要三格净高';
   if(k==='camp'&&s.buildings.some(a=>a.kind==='camp'&&dist(x,y,a.x,a.y)<5))return '木屋之间至少间隔五格'
@@ -243,7 +243,9 @@ function unduct(x,y){
 }
 function unpipe(x,y){
  if(!Plumbing.has(w,x,y))return false;
- delete w.pipes[y*w.w+x];w.pipeStock=(w.pipeStock||0)+1;
+ delete w.pipes[y*w.w+x];
+ if(w.pipeFlow)delete w.pipeFlow[y*w.w+x];
+ w.pipeStock=(w.pipeStock||0)+1;
  sound('dig');return true
 }
 function remove(o){
@@ -335,7 +337,13 @@ function mine(x,y,worker=false){
  if(w.landing&&[i-w.w,i-1,i+1,i+w.w].some(u=>!w.tiles[u]&&w.water[u]<6&&Gas.volume(w.gas[u])>125)){
   sound('alert');tell('高压气室破口 · 远离气流，封墙或抽气减压',4)
  }
- if([i-w.w,i-1,i+1].some(u=>w.water[u]>=5)){sound('splash');tell(w.landing?'岩壁破口进水 · 筑墙封堵或按 P 架设水泵':'岩壁渗水！可用石墙封堵缺口',4)}
+ const leak=[i-w.w,i-1,i+1].find(u=>w.water[u]>=5);
+ if(leak!==undefined){
+  const liquid=Liquid.kind(w,leak);
+  sound(liquid==='lava'?'alert':'splash');
+  tell(!w.landing?'岩壁渗水！可用石墙封堵缺口':liquid==='lava'?'岩浆涌入 · 立即撤离，遇水会喷出蒸汽':
+    Liquid.types[liquid].name+'涌入 · 筑墙封堵或按 P 架设水泵',4)
+ }
  syncAir();sound('dig')
 }
 function interactable(x,y){
@@ -548,7 +556,7 @@ function blastDamage(playerCell){
   const x=blast.i%w.w,y=floor(blast.i/w.w);
   if(s.seen[blast.i]){
    float(x+.5,y,'燃爆！','#ff9065');drops(x+.5,y+.5,'#ffbb52',16);
-   sound('alert');tell('气体燃爆 · 切断明火，抽走可燃气体',3)
+   sound('alert');tell('燃爆 · 隔离火源，抽走燃料',3)
   }
   for(const a of s.colony.crew)if(affected.includes((a.y-1)*w.w+a.x)){
    a.energy=Math.max(0,a.energy-blast.power*.7);
@@ -560,11 +568,13 @@ function blastDamage(playerCell){
 function systems(dt){
  let p=s.p,fx=floor(p.x),fy=floor(p.y-1.28);
  const underwater=wet(fx,fy),air=!underwater&&Geology.freshAir(w,fx,fy);
- const risk=w.landing&&!underwater?Gas.hazard(w,fy*w.w+fx):'';
+ const feet=floor(p.y-.05)*w.w+fx;
+ const risk=w.landing?Liquid.lavaContact(w,feet)?'lava':!underwater?Gas.hazard(w,fy*w.w+fx):'':'';
  if(w.landing)Gas.exposure(p,risk,dt,air);
  p.air=Math.min(airMax(),Math.max(0,p.air+(air?15:underwater?-7:-2.45)*(s.hard&&!air?1.32:1)*(w.planet===1&&!air?1.35:1)*dt));
  p.food=Math.max(0,p.food-dt*(w.planet===2?1.2:1)*(p.sick?1.45:1)*(.434+(p.dx?.074:0)+(p.anim>0?.13:0))*(s.skills.cook?.77:1)*(s.hard?1.3:1));
- if(risk==='chlorine')hurt(4*dt,'氯气中毒');
+ if(risk==='lava')hurt((s.gear.coat?12:30)*dt,'岩浆灼伤');
+ else if(risk==='chlorine')hurt(4*dt,'氯气中毒');
  else if(risk==='steam')hurt((s.gear.coat?1:5)*dt,'蒸汽烫伤');
  else if(risk==='pressure')hurt(2*dt,'高压冲击');
  else if(!p.air)hurt(8*dt,underwater?'溺水':'缺氧');
@@ -601,7 +611,7 @@ function systems(dt){
    const wasTripped=Object.keys(w.trips||{}).length;
    s.colony.power=Power.step(w,s.buildings);
    if(!wasTripped&&Object.keys(w.trips).length){tell('电路过载跳闸 · K 查线路，Q 关设备后合闸',5);sound('alert')}
-   Gas.step(w,s.buildings,actors,{network:true});
+   if(Gas.step(w,s.buildings,actors,{network:true}))syncAir();
    Habitat.flood(w);
    if(w.blasts?.length)blastDamage(fy*w.w+fx);
    if(panel)return
@@ -669,7 +679,7 @@ function routesFrom(o){
  const len=w.w*w.h,route=new Int32Array(len),queue=new Int32Array(len);
  let end=0;
  function enqueue(i,d){
-  if(i<w.w||i>=len||route[i]||w.tiles[i]||w.tiles[i-w.w]||w.water[i]>=5||w.water[i-w.w]>=5)return;
+  if(i<w.w||i>=len||route[i]||w.tiles[i]||w.tiles[i-w.w]||w.water[i]>=5||w.water[i-w.w]>=5||Liquid.lavaContact(w,i))return;
   route[i]=d;queue[end++]=i
  }
  enqueue(o.y*w.w+o.x,1);

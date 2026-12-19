@@ -2,6 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window={};
+require('../liquid.js');
 require('../world.js');
 const {step,displace}=window.Geology;
 

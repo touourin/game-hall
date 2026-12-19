@@ -263,9 +263,13 @@ const Colony=(()=>{
  function claimed(j){
   return active.some(r=>r.job&&(r.job===j||r.job.x===j.x&&r.job.y===j.y&&r.job.kind===j.kind))
  }
+ function safeCell(i){
+  const x=i%w.w,y=floor(i/w.w)-1;
+  return !Liquid.lavaContact(w,i)&&Geology.freshAir(w,x,y)&&!wet(x,y)
+ }
  function queue(a,r){
   const c=s.colony,list=c.orders,low=a.energy<18,hungry=a.food<38&&(c.meals||s.inv.food);
-  const safe=Geology.freshAir(w,a.x,a.y-1)&&!wet(a.x,a.y-1);
+  const safe=safeCell(a.y*w.w+a.x);
   let f=fieldCache=CrewPaths.field(w,s.buildings,a.x,a.y,{safe,swim:!safe&&!!w.landing,reuse:fieldCache}),best=null,cost=Infinity,loser;
   function consider(j,base){
    let task=Residents.task(j.kind),p=a.priorities[task];
@@ -282,10 +286,10 @@ const Colony=(()=>{
   if(!safe){
    // Get back to air by the shortest walk, even if that means dropping the current order.
    let n=Infinity;
-   for(let i=0;i<f.steps.length;i++)if(f.steps[i]&&f.steps[i]<n&&Geology.freshAir(w,i%w.w,floor(i/w.w)-1)&&!wet(i%w.w,floor(i/w.w)-1)){
+   for(let i=0;i<f.steps.length;i++)if(f.steps[i]&&f.steps[i]<n&&safeCell(i)){
     n=f.steps[i];best={kind:'escape',x:i%w.w,y:floor(i/w.w)}
    }
-   if(!best){r.alarm=wet(a.x,a.y-1)?'被淹求援':'缺氧求援';r.wait=.6;return}
+   if(!best){r.alarm=Liquid.lavaContact(w,a.y*w.w+a.x)?'岩浆求援':wet(a.x,a.y-1)?'被淹求援':'缺氧求援';r.wait=.6;return}
   }else if(list.some(o=>o.plan==='wall'&&o.x===a.x&&(o.y===a.y||o.y===a.y-1))){
    // An idle worker must be able to vacate a future wall cell.
    for(let d=1;d<=5&&!best;d++)for(let dx=-d;dx<=d;dx++)for(let sign of [-1,1]){
@@ -390,11 +394,11 @@ const Colony=(()=>{
   r.dy=0;return false
  }
  function advance(a,r,dt){
-  let fresh=Geology.freshAir(w,a.x,a.y-1)&&!wet(a.x,a.y-1);
-  const risk=w.landing?Gas.hazard(w,(a.y-1)*w.w+a.x):'';
+  const feet=a.y*w.w+a.x,fresh=safeCell(feet);
+  const risk=w.landing?Liquid.lavaContact(w,feet)?'lava':Gas.hazard(w,feet-w.w):'';
   if(w.landing)Gas.exposure(a,risk,dt,fresh,r.job?.kind==='sleep'&&!r.path.length);
   const danger=risk&&risk!=='polluted';
-  if(danger)a.energy=Math.max(0,a.energy-dt*3);
+  if(danger)a.energy=Math.max(0,a.energy-dt*(risk==='lava'?18:3));
   const airUse=(Residents.equipped(a,'breath')?3.9:6)*(danger?1.5:1);
   a.air=clamp(a.air+dt*(fresh?15:-airUse),0,100);
   let j=r.job,kind=j?.kind;

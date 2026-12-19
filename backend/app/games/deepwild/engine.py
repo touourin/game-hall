@@ -39,6 +39,7 @@ ORDER_KEYS = PLANS.union(
 GAS_MODES = frozenset(
     "oxygen carbon methane hydrogen chlorine natural steam polluted rest auto".split()
 )
+LIQUID_MODES = frozenset({"auto", "water", "sewage", "brine", "oil", "lava"})
 
 
 def _integer(value: Any, upper: int) -> bool:
@@ -114,11 +115,11 @@ def _valid_command(command: dict[str, Any]) -> bool:
         )
     if not _integer(command.get("x"), 224) or not _integer(command.get("y"), 114):
         return False
-    if kind == "gasmode":
+    if kind in {"gasmode", "liquidmode"}:
         return (
             fields == {"x", "y", "value"}
             and isinstance(value, str)
-            and value in GAS_MODES
+            and value in (GAS_MODES if kind == "gasmode" else LIQUID_MODES)
         )
     if "value" in fields and not isinstance(value, bool):
         return False

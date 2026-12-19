@@ -1,6 +1,6 @@
 // One isolated simulation per room. Browsers send orders, never inventories or world state.
 const fs=require('node:fs'),vm=require('node:vm');
-const sources=['gas','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
+const sources=['liquid','gas','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
 const code=sources.map(k=>fs.readFileSync(__dirname+'/'+k+'.js','utf8')).join('\n;\n');
 const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x27||k===\x27victory\x27)panel=k}function closePanel(){panel=\x27\x27}'+'\n;('+engine.toString()+')(roomSeed,hardMode)');
 function engine(seed,hard){

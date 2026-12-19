@@ -103,7 +103,8 @@ function updateHud(){
  if(w.landing&&!saveProblem){
   const risk=Gas.hazard(w,floor(p.y-1.28)*w.w+floor(p.x));
   const warnings={chlorine:'氯气中毒 · 向高处撤离，接通净化器',steam:'蒸汽烫伤 · 远离热源，穿上隔热衣',pressure:'气压危险 · 撤离并抽气减压'};
-  if(warnings[risk])danger=warnings[risk];
+  if(Liquid.lavaContact(w,floor(p.y-.05)*w.w+floor(p.x)))danger='岩浆灼伤 · 立即离开熔池';
+  else if(warnings[risk])danger=warnings[risk];
   if(!danger&&risk==='polluted')danger='正在吸入污染氧 · 尽快净化空气';
   if(!danger&&p.sick)danger='呼吸道不适 · 饱食消耗增加，回净氧区休养';
  }
@@ -115,7 +116,8 @@ function updateHud(){
    danger=flood.name+'进水 · '+tip
   }
   if(!danger&&s.colony.crew.some(a=>a.sick))danger='居民生病 · 净化污染氧，睡眠可加快恢复';
-  if(s.colony.crew.some(a=>wet(a.x,a.y-1)))danger='居民被淹 · 尽快封堵并抽水'
+  if(s.colony.crew.some(a=>Liquid.lavaContact(w,a.y*w.w+a.x)))danger='岩浆威胁居民 · 留出撤离通路，立即封堵';
+  else if(s.colony.crew.some(a=>wet(a.x,a.y-1)))danger='居民被淹 · 尽快封堵并抽液'
  }
  if(danger&&alertTimer<=0){sound('alert');alertTimer=14}
  $('warn').hidden=!danger;$('warn').textContent=danger;
@@ -159,7 +161,10 @@ function book(){
  '<h3>据点运输</h3><p>木屋边按 E 管理据点。建过工坊后能将木屋改造成驿站。两站之间须有至少两格净高的干燥通道，竖井也可通行。每 55 格行程消耗一份煤，不足 55 格按一份计。若矿道淹没，修墙或排水来恢复通行。</p>'+
  '<h3>气压与流动</h3><p>每格常压为 100。挖通真空室会带走氧气。高压气体会涌向低压区，超过 125 会造成伤害。氢气和甲烷上浮，二氧化碳和氯气下沉。石墙、岩石和深水隔气，木门通气。</p>'+
  '<h3>呼吸与净化</h3><p>氧气和污染氧合计至少 28 才能呼吸。二氧化碳达到 38、可燃气体合计达到 45、氯气达到 6 或蒸汽达到 25 时也无法呼吸。吸入污染氧会生病，居民工作变慢，队长更快饥饿。回到洁净空气中可恢复。氯气能消毒污染氧，残留过多会中毒。净化器能处理污染氧、氯气和二氧化碳。田圃吸收二氧化碳并释放氧气。</p>'+
- '<h3>明火与蒸汽</h3><p>氢气、天然气或甲烷混入氧气后，靠近长明灯或篝火可能燃爆。密闭区优先使用电力驱动的生长灯。蒸汽接触水会凝结，隔热衣可减轻烫伤。多燃料机可用蒸汽直接发电并排水，或消耗氧气燃烧可燃气体。按 L 分流，按 Q 设置过滤器，按 P 抽水。</p>'+
+ '<h3>地下液池</h3><p>每格能装 8 份液体，石油浮在水面，盐水更重。涨到 6 份时会挤压周围气体，密室要预留排气口。按 Q 查看液体成分。按 P 铺管，再按 Q 分别设置水泵的抽取种类和排口的专用种类。专用排口堵塞时，该液体暂停输送。</p>'+
+ '<h3>提纯与冷却</h3><p>污水接触氧气会产生污染氧，氯气能净化污水。盐水遇高温蒸汽会蒸发，可收集蒸汽冷凝出淡水。岩浆遇到水、污水或盐水会放出蒸汽，在空格冷却成玄武岩。用铜芯镐开采，注意高压和灼伤。</p>'+
+ '<h3>石油与供电</h3><p>石油遇上明火或岩浆，有氧时会燃爆并释放二氧化碳和蒸汽。可用水泵把石油送到多燃料机相邻的格子，补氧发电。把排气口留在低处，及时抽走废气。</p>'+
+ '<h3>明火与蒸汽</h3><p>氢气、天然气或甲烷混入氧气后，靠近长明灯或篝火可能燃爆。密闭区优先使用电力驱动的生长灯。蒸汽接触淡水或污水会凝结，隔热衣可减轻烫伤。多燃料机可用蒸汽直接发电并排水，或消耗氧气燃烧可燃气体。按 L 分流，按 Q 设置过滤器，按 P 抽水。</p>'+
  '<h3>黑夜与战斗</h3><p>按住 J 或鼠标右键挥剑，也可以选剑后长按。敌人身上出现红光时后退躲开。险境模式倒下后在已绑定的木屋重生，丢失约半数物资，沿地图上的金色标记找回背包。绝境模式死亡后该局存档终结。</p>'+
  '<h3>远征 · 点亮天穹信标</h3><p>在同一颗星球的地表和深度 12 格以下各建至少一座木屋。集齐三枚古印。单人也可以在工坊做寻迹仪，沿标记找到石碑，击败守卫后按 E 取得古印。超过 63 格深的地热带需要隔热衣。最后在据点旁建造信标，之后可继续经营。</p>'+
  '<h3>地图与操控</h3><p>按 M 或点小地图查看已探明的区域，点击地图放置路标。滚轮缩放，Esc 暂停。触屏可长按地块，左下移动与下爬，右下采集、挥剑和跳跃。单人打开菜单会暂停，联机请使用画面上方的暂停按钮。</p>'
@@ -167,7 +172,8 @@ function book(){
 function atlas(){
  return '<p>点击任意位置设置路标。暗色区域尚未探索。'+(s.gear.compass?' 紫色标记指向未取走的古印。':'')+'</p><canvas id="big" width="896" height="456"></canvas>'+
  (w.landing?'<p>'+Object.values(Gas.types).map(g=>'<b style="color:'+g.color+'">■ '+g.name+'</b>').join('　')+
-  '　<b style="color:#71b9ff">■ 水域</b>　<b style="color:#ffae67">● 铜矿</b>　● 煤层　<b style="color:#89ffde">◆ 氧泉</b>　<b style="color:#ffdb91">▨ 高压</b></p>':'')+
+  '<br>'+Object.values(Liquid.types).map(t=>'<b style="color:'+t.color+'">◆ '+t.name+'</b>').join('　')+
+  '<br><b style="color:#ffae67">● 铜矿</b>　● 煤层　<b style="color:#89ffde">◆ 氧泉</b>　<b style="color:#ffdb91">▨ 高压</b></p>':'')+
  '<p><b style="color:#fffde3">■ 自己</b>　<b style="color:#ffb33d">⚑ 据点</b>　<b class="good">■ 供氧机</b>　<b style="color:#ffdf80">■ 背包</b>　<b class="bad">■ 敌人</b>　<b style="color:#fc8ab2">⚑ 路标</b></p>'+
  row(button('air',w.landing?(mapMode?'恢复地层配色':'高亮气体分布'):(mapMode?'隐藏通风范围':'查看通风范围'))+button('unpin','清除路标'))+
  '<p>世界种子 '+s.seed+'　最深 '+s.deep+' 格　已击败 '+s.kills+' 只敌人</p>'
@@ -267,6 +273,7 @@ function validatePlanet(data,buildings){
  if(!data||data.w!==224||data.h!==114||!Expedition.valid(data.planet)||!cell(data.landing)||
     !markers(data.springs)||!data.springs.length||!Array.isArray(buildings))throw Error();
  if(data.pockets!==undefined&&!markers(data.pockets))throw Error();
+ if(data.pools!==undefined&&!markers(data.pools))throw Error();
  if(data.reservoir!==undefined&&!cell(data.reservoir))throw Error();
  if(data.springSide!==undefined&&![1,-1].includes(data.springSide))throw Error();
  if(data.springReached!==undefined&&typeof data.springReached!=='boolean')throw Error();
@@ -276,11 +283,11 @@ function validatePlanet(data,buildings){
    !data.blasts.every(e=>e&&Number.isInteger(e.i)&&e.i>=0&&e.i<length&&Number.isInteger(e.life)&&e.life>=1&&e.life<=5&&
     Number.isInteger(e.power)&&e.power>0&&e.power<=60)))throw Error();
  for(const b of buildings)if(b.kind==='gasgen'){
-  if(b.reserve!==undefined&&![0,1].includes(b.reserve))throw Error();
+  if(b.reserve!==undefined&&(!Number.isInteger(b.reserve)||b.reserve<0||b.reserve>(b.fuelKind==='oil'?3:1)))throw Error();
   if(b.condensate!==undefined&&![0,4,8].includes(b.condensate))throw Error();
-  if(b.fuelKind!==undefined&&!['methane','natural','hydrogen','steam'].includes(b.fuelKind))throw Error()
+  if(b.fuelKind!==undefined&&!['methane','natural','hydrogen','steam','oil'].includes(b.fuelKind))throw Error()
  }
- if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data))throw Error();
+ if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data,buildings)||!Liquid.valid(data))throw Error();
  if(!Array.isArray(data.water)||data.water.length!==length||data.water.some((v,i)=>!Number.isInteger(v)||v<0||v>8||v&&data.tiles[i]))throw Error()
 }
 function cleanSave(z){
