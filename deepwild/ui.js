@@ -9,10 +9,36 @@ function icons(root=document){
 }
 let formHard=false,returnPanel='',storedSeed=0;
 function clearInput(){ColonyUI.cancel();demolish=false;keys={};pointer.down=false;pointer.aim=false}
+let musicLevel=62,lastLevel=62;
+function audioControls(){
+ return '<div class="audio-mix" role="group" aria-label="声音设置">'+
+  '<button data-op="music" aria-pressed="'+(musicLevel>0)+'">♫ 音乐'+(musicLevel?'开':'关')+'</button>'+
+  '<input type="range" aria-label="音乐音量" min="0" max="100" value="'+musicLevel+'">'+
+  '<output>'+musicLevel+'%</output>'+
+  '<button class="sound" data-op="sound" aria-pressed="'+!muted+'">音效'+(muted?'关':'开')+'</button></div>'
+}
+function setMusic(level){
+ if(level>0)lastLevel=level;
+ musicLevel=level;
+ Sound.enable(!muted,level);
+ const box=document.querySelector('.audio-mix');
+ if(box){
+  box.querySelector('input').value=level;
+  box.querySelector('output').textContent=level+'%';
+  const toggle=box.querySelector('[data-op=music]');
+  toggle.textContent='♫ 音乐'+(level?'开':'关');
+  toggle.setAttribute('aria-pressed',String(!!level))
+ }
+ try{localStorage.setItem('deepwild.music',level);localStorage.setItem('deepwild.lastLevel',lastLevel)}catch{}
+}
 function setAudio(on){
- muted=!on;Sound.enable(on);
+ muted=!on;Sound.enable(on,musicLevel);
+ document.querySelectorAll('.sound').forEach(b=>b.setAttribute('aria-pressed',String(on)));
  document.querySelectorAll('.sound').forEach(b=>b.innerHTML='<svg viewBox="0 0 22 22" width="18" height="18" fill="currentColor"><path d="M1 8h4l6-5v16l-6-5H1z"/><path fill="none" stroke="currentColor" stroke-width="2" d="'+(on?'M14 7q4 4 0 8M17 4q7 7 0 14':'M14 8l6 6m0-6-6 6')+'"/></svg>'+(on?'音效开':'音效关'));
- try{localStorage.setItem('deepwild.sound',on?'on':'off')}catch{}
+ try{
+  localStorage.setItem('deepwild.sound',on?'on':'off');
+  localStorage.setItem('deepwild.music',musicLevel)
+ }catch{}
 }
 function powerTrial(){
  const example=cleanSave(powerScenario());
@@ -39,7 +65,6 @@ function showTitle(){
   if(['?demo=power','?demo=gas','?demo=water'].includes(location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
  }
  ColonyUI.cleanup();page='title';panel='';clearInput();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;
- Sound.enable(false);
  let z=readSave();
  $('welcome').innerHTML=button(z?'continue':'start',icon(z?'camp':'pick',29)+(z?'继续旅程':'单人探险'),'go')+
   (z?'<small>第 '+(1+floor(z.elapsed/DAY))+' 天　·　'+(z.hard?'绝境':'险境')+'　·　'+(z.w.landing?Expedition.worlds[z.w.planet].name:z.buildings.filter(a=>a.kind==='camp').length+' 处据点')+'</small>':'')+
@@ -153,7 +178,7 @@ function campPanel(o){
 function pauseMenu(){
  return '<p>第 '+day()+' 天 · '+(s.hard?'绝境':'险境')+'　存活 '+floor(s.elapsed/60)+' 分 '+floor(s.elapsed%60)+' 秒</p><p>世界种子 '+s.seed+'　最深 '+s.deep+' 格　倒下 '+s.deaths+' 次</p>'+
  button('back','继续游戏','go wide')+
- row(button('guide','生存手册')+button('sound',muted?'音效关':'音效开','option sound')+button('air',mapMode?'关闭通风图':'打开通风图'))+
+ row(button('guide','生存手册')+button('air',mapMode?'关闭通风图':'打开通风图'))+
  row(button('out','缩小')+button('in','放大')+button('rescue','应急归还'))+
  row(button('export','导出存档')+button('title',waterPractice||gasPractice||powerPractice?'退出演练':'保存并回到标题'))+
  (waterPractice||gasPractice||powerPractice?'<p>演练不会覆盖本机进度。可导出现场，稍后从新世界菜单导入。</p>':
@@ -194,6 +219,7 @@ function openPanel(k){
   case 'victory':title='天穹信标已点亮';pic='beacon';body='<p>三枚古印重新相连。地底的微光穿过云层，照亮了归途。</p><p>第 '+day()+' 天 · '+s.buildings.filter(o=>o.kind==='camp').length+' 处据点 · 击败 '+s.kills+' 只敌人</p>'+button('back','继续经营家园','go wide');break;
   default:title='生存手册';body=book()
  }
+ if(['pause','net','planets','founder'].includes(k))body+=audioControls();
  $('heading').innerHTML=icon(pic,28)+title;$('content').innerHTML=body;$('window').classList.toggle('compact',!['build','bag','map','guide','crew','orders','net','planets','chart','founder'].includes(k));
  $('overlay').hidden=false;$('close').hidden=k==='death';$('content').scrollTop=scroll;icons($('window'));
  if(['crew','founder','net'].includes(k))ColonyUI.portraits($('window'));
@@ -277,6 +303,7 @@ function zoomBy(f,anchor=null){
  if(Colony.planning){cam.x=keepX-cw*x;cam.y=keepY-ch*y}
 }
 function act(op){
+ if(op==='music')return setMusic(musicLevel?0:lastLevel);
  if(op!=='sound')sound('ui');
  if(op.startsWith('net-'))return Coop.act(op);
  if(op.startsWith('pick-'))return Orbit.pick(+op.slice(5));
@@ -354,6 +381,9 @@ for(let b of document.querySelectorAll('[data-hold]')){
  b.onpointercancel=b.onpointerup=b.onlostpointercapture=()=>{keys[b.dataset.hold]=false};
  b.oncontextmenu=e=>e.preventDefault()
 }
+document.addEventListener('input',e=>{
+ if(e.target.matches('.audio-mix input'))setMusic(e.target.valueAsNumber)
+});
 document.addEventListener('click',e=>{
  let b=e.target.closest('[data-op]');
  if(b&&!b.disabled){act(b.dataset.op);return}
@@ -398,7 +428,18 @@ window.addEventListener('blur',blurPause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)blurPause()});
 window.addEventListener('pagehide',()=>{if(page==='run')save()});
 window.addEventListener('resize',()=>zoomBy(1));
-let lastFrame=performance.now(),remainder=0;
+function scoreScene(){
+ if(page!=='run')return Sound.scene(0,0,false,Orbit.selected,false);
+ const p=s.p;
+ const x=Colony.planning?(cam.x+cw/2)/16:p.x;
+ const y=Colony.planning?(cam.y+ch/2)/16:p.y;
+ const depth=Math.max(0,y-w.surface[clamp(floor(x),0,w.w-1)]);
+ const danger=p.air<28||p.hp<22||p.food<24||p.y>87&&!s.gear.coat||
+  s.colony.crew.some(a=>a.air<35||wet(a.x,a.y-1));
+ const quiet=panel==='pause'||panel==='net'||panel==='death'||panel==='victory';
+ Sound.scene(depth,nightAt(),danger,w.planet,quiet)
+}
+let lastFrame=performance.now(),remainder=0,nextAudio=0;
 function loop(now){
  let dt=Math.min(.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
  if(!panel||Coop.live)realT+=dt*(page==='run'?ColonyUI.speed:1);
@@ -410,7 +451,15 @@ function loop(now){
   render(realT,dt);
   uiClock-=dt;if(uiClock<=0){updateHud();uiClock=.12}
  }
+ if(now>=nextAudio){scoreScene();nextAudio=now+90}
  requestAnimationFrame(loop)
 }
-try{muted=localStorage.getItem('deepwild.sound')==='off'}catch{}
+try{
+ muted=localStorage.getItem('deepwild.sound')==='off';
+ const saved=localStorage.getItem('deepwild.music');
+ const level=Number(saved),previous=Number(localStorage.getItem('deepwild.lastLevel'));
+ if(previous>0&&previous<=100)lastLevel=previous;
+ if(saved!==null&&level>=0&&level<=100)musicLevel=level;
+ else if(muted)musicLevel=0
+}catch{}
 showTitle();if(window.DeepwildHall)window.DeepwildHall.start();else if(location.search==='?demo=power')powerTrial();else if(location.search==='?demo=gas')gasTrial();else if(location.search==='?demo=water')waterTrial();setAudio(!muted);requestAnimationFrame(loop);

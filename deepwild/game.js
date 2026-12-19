@@ -571,7 +571,6 @@ function systems(dt){
    Gas.step(w,s.buildings,actors,{network:true})
   }
   reveal();Expedition.check();spawn();
-  Sound.scene(dep(),nightAt(),p.air<22||p.hp<24);
   if(!w.landing&&phase()>=.46&&s.nightCount<day()){
    s.nightCount=day();tell('天快黑了 · 暮狼将出没，按住 J 挥剑',4);sound('alert')
   }

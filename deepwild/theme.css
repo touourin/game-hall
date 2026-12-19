@@ -198,3 +198,15 @@ h3{font-size:16px;letter-spacing:.02em;color:var(--gold)}h3:not(:first-child){ma
 @media(max-aspect-ratio:4/5) and (max-height:680px){
  #welcome small{display:none}
 }
+
+.audio-mix{display:flex;align-items:center;gap:10px;border-top:1px solid #ae9c7852;margin-top:16px;padding-top:12px}
+.audio-mix button{white-space:nowrap;color:var(--muted);min-height:38px;font-weight:600}
+.audio-mix button[aria-pressed=true]{color:var(--gold)}
+#content .audio-mix input{flex:1;min-width:42px;width:auto;height:32px;accent-color:var(--teal);cursor:pointer;touch-action:none;margin:0;padding:0;border:0;background:none}
+.audio-mix output{width:4ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.audio-mix .sound{margin-left:4px;gap:4px}
+@media(max-width:470px){
+ #window:has(.audio-mix){max-height:calc(100dvh - 24px)}
+ .audio-mix{font-size:12px;gap:6px;margin-top:11px;padding-top:8px}
+ .audio-mix .sound svg{display:none}
+}

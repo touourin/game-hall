@@ -1,7 +1,8 @@
-// All sounds share one noise buffer. The game clock drives the ambience.
+// One device clock for both independent buses. Never drive music from a
+// simulation tick: co-op receives snapshots, and the player can change speed.
 (() => {
   let ctx, noise, master, wind, hollow, enabled = false, away = false;
-  let nextNature, nextPhrase, lastScene;
+  let nextNature, lastScene, guard, score, volume = 0;
   const sources = new Set(), last = new Map();
   const random = (a, b) => a + Math.random() * (b - a);
   const clamp = n => Math.max(0, Math.min(1, n));
@@ -27,52 +28,58 @@
     source(src, f, start, stop);
     return vol.gain;
   }
-  function silence() {
+  function stopEffects() {
     if (!master) return;
     master.disconnect();
     master = wind = hollow = null;
     for (const s of sources) s.stop();
     sources.clear();
     last.clear();
-    ctx.suspend().catch(() => {});
   }
   function sync() {
     const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!enabled || away || document.hidden || !Audio) return silence();
+    if (!enabled) stopEffects();
+    if (!volume && score) { score.stop(); score = null; }
+    if ((!enabled && !volume) || away || document.hidden || !Audio) {
+      if (ctx) ctx.suspend().catch(() => {});
+      return;
+    }
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if (!ctx) {
       try { ctx = new Audio({latencyHint: 'interactive'}); } catch { return; }
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = random(-1, 1);
+      guard = ctx.createDynamicsCompressor();
+      guard.threshold.value = -17;
+      guard.ratio.value = 5;
+      guard.knee.value = 9;
+      guard.connect(ctx.destination);
     }
-    if (master && ctx.state === 'running') return;
-    ctx.resume().catch(() => {});
-    if (master) return;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (volume && !score) score = DeepwildScore.create(ctx, guard);
+    if (score) score.volume(volume);
+    if (!enabled || master) return;
     master = ctx.createGain();
     master.gain.value = .55;
-    const guard = ctx.createDynamicsCompressor();
-    guard.threshold.value = -17;
-    guard.ratio.value = 5;
-    guard.knee.value = 9;
-    master.connect(guard).connect(ctx.destination);
+    master.connect(guard);
     const now = ctx.currentTime;
     wind = air('bandpass', 610, .84, now);
     hollow = air('bandpass', 143, 2.6, now);
     lastScene = -1;
     nextNature = now + random(1.6, 3.6);
-    nextPhrase = now + random(6, 11);
   }
-  function enable(value) {
+  function enable(value, musicLevel) {
     enabled = !!value;
+    volume = clamp(musicLevel / 100);
     sync();
   }
   document.addEventListener('visibilitychange', sync);
-  window.addEventListener('pagehide', () => { away = true; silence(); });
+  window.addEventListener('pagehide', () => { away = true; sync(); });
   window.addEventListener('pageshow', () => { away = false; sync(); });
   for (const name of ['pointerdown', 'keydown', 'touchend']) {
     window.addEventListener(name, () => {
-      if (enabled && (!master || ctx.state !== 'running')) sync();
+      if ((enabled || volume) && ctx?.state !== 'running') sync();
     }, {passive:true});
   }
 
@@ -102,10 +109,15 @@
     });
   }
 
-  function scene(depth, night, danger) {
-    if (!master || ctx.state !== 'running') return;
+  function scene(depth, night, danger, planet, quiet) {
+    if (!ctx || ctx.state !== 'running' || document.hidden || away) return;
     const now = ctx.currentTime;
-    if (now - lastScene < .15) return;
+    if (score) {
+      score.scene(depth, night, danger, planet, quiet);
+      score.schedule(now);
+    }
+    if (!master) return;
+    if (now - lastScene < .12) return;
     lastScene = now;
     const cave = clamp(depth / 14), dark = clamp(night);
     const breeze = .074 + .027 * Math.sin(.47 * now) + .018 * Math.sin(.915 * now);
@@ -125,12 +137,6 @@
         tone(f, f * 1.46, .16, .017, 0, 'sine', .05);
         tone(f * 1.35, f * .91, .23, .014, .18, 'sine', .06);
       }
-    }
-    if (danger) nextPhrase = Math.max(nextPhrase, now + 6);
-    if (now > nextPhrase) {
-      nextPhrase = now + random(24, 43);
-      const phrase = cave > .5 ? [50,57,64,65,57] : dark > .5 ? [57,64,65,72,69] : [62,69,74,76,69];
-      chime(phrase, random(.45,.71), .032, 2.8);
     }
   }
 
