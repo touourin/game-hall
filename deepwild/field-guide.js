@@ -9,6 +9,7 @@ const FieldGuide=(()=>{
  }
  const pages={
   resident:{label:'居民',count:Residents.roster.length},
+  facility:{label:'设施',count:Object.keys(plans).length,selected:'pump'},
   gas:{label:'气体',entries:fluids('gas',Gas.species,Gas.types),selected:'oxygen'},
   liquid:{label:'液体',entries:fluids('liquid',Liquid.keys,Liquid.types),selected:'water'},
   rock:{label:'岩石',entries:StrataGuide,selected:'4'}
@@ -41,7 +42,12 @@ const FieldGuide=(()=>{
   const tabs=Object.entries(pages).map(([key,p])=>`<button data-op="book-tab-${key}" aria-pressed="${current===key}">
    ${p.label}<b>${p.count??p.entries.length}</b></button>`).join('');
   return `<nav class="fg-tabs" aria-label="图鉴分类">${tabs}</nav>`+
-   (current==='resident'?ResidentBook.body():specimens(pages[current]))
+   pageBody()
+ }
+ function pageBody(){
+  if(current==='resident')return ResidentBook.body();
+  if(current==='facility')return FacilityGuide.body(pages.facility.selected);
+  return specimens(pages[current])
  }
  function specimens({entries,selected}){
   const rock=current==='rock',item=lookup.get(current+':'+selected);
@@ -81,7 +87,8 @@ const FieldGuide=(()=>{
  function paint(canvas,key,t){
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,200,200);
-  if(current==='rock')StrataArt.draw(ctx,key,t);
+  if(current==='facility')FacilitySpecimen.draw(ctx,key,t);
+  else if(current==='rock')StrataArt.draw(ctx,key,t);
   else FluidArt.draw(ctx,current,key,t)
  }
  function draw(now){
@@ -89,7 +96,7 @@ const FieldGuide=(()=>{
   if(now&&now<nextFrame)return;
   nextFrame=now+1000/24;
   const {entries,selected}=pages[current];
-  if(!now)$('content').querySelectorAll('.fg-card canvas').forEach((canvas,i)=>paint(canvas,entries[i].key,0));
+  if(!now&&entries)$('content').querySelectorAll('.fg-card canvas').forEach((canvas,i)=>paint(canvas,entries[i].key,0));
   paint($('fgSpecimen'),selected,now/1000)
  }
  return {open,body,choose,draw}

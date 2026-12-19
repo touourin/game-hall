@@ -358,18 +358,14 @@ const ColonyUI=(()=>{
   save();openPanel(panel)
  }
  function blueprints(){
-  let list=[
-   ['土木与居住',['wall','ladder','door','torch','bed','camp']],
-   ...(w.landing?[['温度控制 · Y',['insulated','cooler','heatpipe','radiator','collector','turbine']]]:[]),
-   ['生产与生活',['farm','kitchen','locker','bench','fire','desk']],
-   ...(w.landing?[['气体输送 · L',['gaspump','duct','gasfilter','gasout']],['水利工程 · P',['pump','pipe','outlet']]]:[]),
-   ...(w.landing?[['电力工程 · K',['wire','heavywire','mill','gasgen','battery','lamp']],['生命保障与防卫',['vent','scrubber','turret','beacon']]]:[['能源与机械',['mill','battery','lamp','vent','pump','turret','beacon']]])
-  ];
+  const list=w.landing?BlueprintGroups.planet:BlueprintGroups.valley;
   return inventory()+'<p>选择后点击目标底格。可先下单再备料，岩层内会先开挖。给宽家具左右留点空位。</p>'+
    row(button('bag','背包与成长 C')+button('v-tool-remove','标记拆除')+(w.landing?button('v-watermenu','水利 P')+button('v-ducts','气路 L')+button('v-electric','电力 K'):'')+button('orders','查看工单'))+
-   list.map(([title,ks])=>'<h3>'+title+'</h3>'+grid(ks.map(k=>{
+   list.map(({title,hotkey,keys})=>'<h3>'+title+(hotkey?' · '+hotkey:'')+'</h3>'+grid(keys.map(k=>{
     let [cost,desc,tech]=plans[k];
-    return choice(k,names[k],planText(k,desc),'v-tool-'+k,tech&&!s.foundry?'先建工坊 · 可预排':k==='ladder'&&s.stock?'余 '+s.stock+' 节':costLabel(cost),false,k===tool)
+    const plan=choice(k,names[k],planText(k,desc),'v-tool-'+k,tech&&!s.foundry?'先建工坊 · 可预排':k==='ladder'&&s.stock?'余 '+s.stock+' 节':costLabel(cost),false,k===tool);
+    if(!w.landing)return plan;
+    return '<div class="bp-choice">'+plan+'<button data-op="book-entry-facility:'+k+'" aria-label="查看'+names[k]+'图鉴" title="查看'+names[k]+'图鉴">'+icon('book',21)+'</button></div>'
    }).join(''))).join('')
  }
  function guide(){

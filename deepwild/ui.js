@@ -7,7 +7,7 @@ function icons(root=document){
   a.width=a.height=96;const c=a.getContext('2d');c.scale(6,6);(Colony.facilities.includes(a.dataset.icon)?FacilityArt:InkIcons).icon(c,a.dataset.icon,8,8)
  }
 }
-let formHard=false,returnPanel='',bookOrigin='',storedSeed=0;
+let formHard=false,returnPanel='',bookOrigin='',bookScroll=0,storedSeed=0;
 function clearInput(){ColonyUI.cancel();keys={};pointer.down=false;pointer.aim=false}
 let musicLevel=62,lastLevel=62;
 function audioControls(){
@@ -193,7 +193,10 @@ function pauseMenu(){
 }
 function openPanel(k){
  if(k==='pause'&&Coop.live)k='net';
- if(k==='book'&&panel!=='book')bookOrigin=panel;
+ if(k==='book'&&panel!=='book'){
+  bookOrigin=panel;
+  bookScroll=$('content').scrollTop
+ }
  if(k==='guide')returnPanel=panel==='pause'?'pause':'';
  if(k==='pause'&&page==='run')save();
  let scroll=panel===k?$('content').scrollTop:0;
@@ -229,7 +232,9 @@ function openPanel(k){
   default:title='生存手册';body=book()
  }
  if(['pause','net','planets','founder'].includes(k))body+=audioControls();
- $('bookLink').hidden=!['crew','founder','planets'].includes(k)&&!(k==='net'&&page==='title'&&Coop.live);
+ const facilities=k==='build'&&w.landing;
+ $('bookLink').hidden=!facilities&&!['crew','founder','planets'].includes(k)&&!(k==='net'&&page==='title'&&Coop.live);
+ $('bookLink').textContent=facilities?'设施图鉴':'星球图鉴';
  $('heading').innerHTML=icon(pic,28)+title;$('content').innerHTML=body;$('window').classList.toggle('compact',!['build','bag','map','guide','crew','orders','net','planets','chart','founder','book'].includes(k));
  $('overlay').hidden=false;$('close').hidden=k==='death';$('content').scrollTop=scroll;icons($('window'));
  if(['crew','founder','net','book'].includes(k))ColonyUI.portraits($('window'));
@@ -247,7 +252,10 @@ function closePanel(){
 function back(){
  if(panel==='book'){
   if(Coop.live&&page==='title')return openPanel('net');
-  return bookOrigin?openPanel(bookOrigin):closePanel()
+  if(!bookOrigin)return closePanel();
+  openPanel(bookOrigin);
+  if(bookOrigin==='build')$('content').scrollTop=bookScroll;
+  return
  }
  if(Coop.live&&page==='title'){Coop.leave();return}
  if(panel==='founder')return openPanel('planets');
@@ -346,7 +354,7 @@ function act(op){
  if(op==='music')return setMusic(musicLevel?0:lastLevel);
  if(op!=='sound')sound('ui');
  if(op==='atlas')return FieldGuide.open();
- if(op==='book')return FieldGuide.open(panel==='planets'?'gas':'resident');
+ if(op==='book')return FieldGuide.open(panel==='build'?'facility':panel==='planets'?'gas':'resident');
  if(op.startsWith('book-'))return FieldGuide.choose(op);
  if(op.startsWith('net-'))return Coop.act(op);
  if(op.startsWith('pick-'))return Orbit.recruit({type:'pick',look:+op.slice(5)});
@@ -441,7 +449,7 @@ window.addEventListener('keydown',e=>{
   if(panel==='book')return back();
   // A duo frame has no visible menu until its first room snapshot arrives.
   const visible=panel?!$('bookLink').hidden:page==='run'||!$('title').hidden;
-  if(visible)FieldGuide.open();
+  if(visible)FieldGuide.open(panel==='build'?'facility':undefined);
   return
  }
  if(page!=='run')return;

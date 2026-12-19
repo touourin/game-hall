@@ -5,17 +5,19 @@ const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 
 const files=['liquid','gas','thermal','heat','ducts','plumbing','power','game',
- 'residents','people-ui','resident-book','fluid-guide','strata-guide','field-guide'];
+ 'residents','people-ui','resident-book','fluid-guide','strata-guide',
+ 'blueprints','facility-notes','facility-guide','field-guide'];
 const source=files.map(file=>readFileSync(__dirname+'/../'+file+'.js','utf8')).join('\n;\n');
 
 function guide(){
  const noop=()=>{};
  const env={
   Expedition:{protectedCell:()=>false},Geology:{refreshAir:noop},Colony:{changed:noop},Sound:{play:noop},
-  document:{getElementById:()=>({querySelector:noop})},openPanel:k=>assert.equal(k,'book')
+  document:{getElementById:()=>({querySelector:noop})},openPanel:k=>assert.equal(k,'book'),icon:key=>'<i>'+key+'</i>'
  };
  env.window=env;
- return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,tiles,names,Residents,world:()=>s,work:'+work.toString()+'})',env)
+ return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,tiles,names,Residents,'+
+  'FacilityNotes,BlueprintGroups,plans,bundles,Power,world:()=>s,work:'+work.toString()+'})',env)
 }
 
 test('all pages and related links work before choosing a planet or creating a save',()=>{
@@ -45,6 +47,41 @@ test('all pages and related links work before choosing a planet or creating a sa
     const selected=book.body().match(/data-op="book-entry-([^"]+)"\s+aria-pressed="true"/);
     assert.equal(selected?.[1],link)
    }
+  }
+ }
+ assert.equal(world(),null)
+});
+
+test('each planet blueprint has one readable page with its actual recipe and connections',()=>{
+ const {FieldGuide:book,FacilityNotes,BlueprintGroups,plans,bundles,Power,names,world}=guide();
+ const expected=Object.keys(plans).sort();
+ assert.deepEqual(Object.keys(FacilityNotes).sort(),expected);
+ assert.deepEqual(Array.from(BlueprintGroups.planet).flatMap(g=>g.keys).sort(),expected);
+ book.open('facility');
+ const cards=Array.from(book.body().matchAll(/data-op="book-entry-facility:([^"]+)"/g),m=>m[1]);
+ assert.deepEqual(cards.sort(),expected);
+ for(const key of cards){
+  book.choose('book-entry-facility:'+key);
+  const html=book.body().split('<article')[1];
+  assert.doesNotMatch(html,/undefined|NaN|disabled/);
+  assert.ok(html.includes('<strong>'+names[key]+'</strong>'));
+  const [materials,,workshop]=plans[key];
+  assert.equal(html.includes('需工坊'),!!workshop,key);
+  for(const [material,amount] of Object.entries(materials)){
+   assert.ok(html.includes(names[material]+' <b>×'+amount+'</b>'),key+' '+material)
+  }
+  if(bundles[key])assert.ok(html.includes('每份制 '+bundles[key].size+' 节'),key);
+  const {use,setup,tip,route}=FacilityNotes[key];
+  for(const text of [use,setup,tip])assert.ok(text&&html.includes(text),key);
+  for(const node of route)assert.ok(Object.hasOwn(plans,node),node);
+  const demand=Power.demand({kind:key});
+  if(demand){
+   assert.ok(html.includes('用电 '+demand),key);
+   assert.ok(html.includes('电路连接示例'),key)
+  }
+  for(const [,id] of html.matchAll(/data-op="book-link-facility:([^"]+)"/g)){
+   book.choose('book-link-facility:'+id);
+   assert.ok(book.body().includes('<strong>'+names[id]+'</strong>'))
   }
  }
  assert.equal(world(),null)

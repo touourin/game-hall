@@ -1,6 +1,6 @@
 #window:has(.fg-tabs){width:min(1040px,96vw)}
 #content:has(.fg-tabs){padding-block:14px 20px}
-.fg-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:15px;
+.fg-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:15px;
  background:#0c2128;padding:5px;border-radius:10px}
 .fg-tabs button{color:#d0dfdc;font-size:16px;font-weight:600;letter-spacing:.08em;min-height:39px;
  border:1px solid transparent;border-radius:7px;gap:10px}
