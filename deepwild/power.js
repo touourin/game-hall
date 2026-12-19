@@ -3,7 +3,7 @@
 const Power=(()=>{
  'use strict';
  const watts={lamp:1,cooler:3,vent:2,scrubber:2,turret:2,pump:2,gaspump:2};
- const storage={mill:20,gasgen:20,battery:100};
+ const storage={mill:20,gasgen:20,turbine:20,battery:100};
  const bundle={wire:12,heavywire:4};
  const cable=k=>k==='wire'||k==='heavywire';
  const device=b=>!!b&&(Object.hasOwn(watts,b.kind)||Object.hasOwn(storage,b.kind));
@@ -48,7 +48,7 @@ const Power=(()=>{
  function networks(w,buildings){
   const wires=w.wires??={},trips=w.trips??={},ids=w.powerNet={},circuits=w.circuits={},nets=new Map();
   for(const b of buildings)if(demand(b)&&wires[index(w,b)])b.electric=true;
-  const ready=readyPumps(w,buildings);
+  const ready=readyPumps(w,buildings),heat=Heat.prepare(w,buildings);
   function group(i){
    const m=circuits[i]=stats(),g={m,cells:[],stores:[],loads:[],sources:[]};
    ids[i]=i;nets.set(i,g);return g
@@ -78,7 +78,7 @@ const Power=(()=>{
    }else if(wires[i]&&electrical(b)&&!b.off&&!b.closed&&(!pump(b)||ready.has(i))){
     // The thermostat disconnects the compressor at its setpoint. A waiting
     // unit neither consumes stored charge nor contributes to overload.
-    if(b.kind==='cooler'&&!Thermal.demand(w,b))continue;
+    if(b.kind==='cooler'&&!heat.has(b))continue;
     g.loads.push(b);m.load+=demand(b)
    }
   }
@@ -91,7 +91,7 @@ const Power=(()=>{
    }
    m.live=!m.tripped&&m.stored>0
   }
-  return nets
+  return {nets,heat}
  }
  function init(w,buildings,legacy=0){
   // Migrate the old shared energy balance only once.
@@ -103,7 +103,7 @@ const Power=(()=>{
  }
  function reset(w,buildings,x,y){
   if(!has(w,x,y))return false;
-  const g=networks(w,buildings).get(w.powerNet[y*w.w+x]);
+  const g=networks(w,buildings).nets.get(w.powerNet[y*w.w+x]);
   if(!g.m.tripped||g.m.load>g.m.limit)return false;
   for(const i of g.cells)delete w.trips[i];
   g.m.tripped=false;g.m.live=g.m.stored>0;
@@ -115,17 +115,18 @@ const Power=(()=>{
  }
  // Each simulation step is 1/6 s. The display uses kW and stored kJ.
  function step(w,buildings){
-  const nets=networks(w,buildings),paid=new Set();
+  const {nets,heat}=networks(w,buildings),paid=new Set();
   for(const b of buildings){
    if(b.kind==='gasgen'||demand(b)&&electrical(b))b.active=false;
-   if(b.kind==='battery')b.active=false
+   if(b.kind==='battery'||b.kind==='turbine')b.active=false;
+   if(b.kind==='turbine')b.steamState='idle'
   }
   for(const {m,sources,loads,stores} of nets.values()){
    if(m.tripped)continue;
    let available=m.stored;
    for(const b of sources){
     if(available>=m.capacity+m.load/6-1e-8)break;
-    if(b.kind==='gasgen')Gas.machinery(w,b,{power:0,limit:1});
+    if(b.kind==='gasgen'||b.kind==='turbine')Gas.machinery(w,b,{power:0,limit:1});
     if(b.active){m.generated+=6;available++}
    }
    for(const b of loads){
@@ -136,6 +137,7 @@ const Power=(()=>{
    }
    for(const b of stores)if(b.kind==='battery')b.active=true
   }
+  Heat.run(w,buildings,heat,paid);
   const grid={paid,power:0};
   Plumbing.step(w,buildings,grid);Ducts.step(w,buildings,grid);
   for(const {m,stores,loads} of nets.values()){

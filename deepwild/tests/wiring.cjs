@@ -12,7 +12,7 @@ const env={
 };
 env.window=env;
 vm.createContext(env);
-for(const name of ['liquid','gas','thermal','ducts','plumbing','power','world','paths','rooms','game','expedition',
+for(const name of ['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','expedition',
                    'residents','ore','colony','vision','survey','decisions']){
   vm.runInContext(fs.readFileSync(__dirname+'/../'+name+'.js','utf8'),env,{filename:name+'.js'});
 }

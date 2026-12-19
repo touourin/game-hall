@@ -82,7 +82,8 @@ const Decisions=(()=>{
    case 'starter':return Colony.starter()?'':'出生地已有设施，请手动规划';
    case 'assign':{
     const point=o=>o&&Number.isInteger(o.x)&&Number.isInteger(o.y)&&o.x>=0&&o.x<w.w&&o.y>=0&&o.y<w.h;
-    if(!point(a.from)||!point(a.to)||typeof k!=='string'||!(Object.hasOwn(plans,k)||['dig','gather','priority','erase','remove','unpipe','unduct','unwire'].includes(k)))break;
+    if(!point(a.from)||!point(a.to)||typeof k!=='string')break;
+    if(!Object.hasOwn(plans,k)&&!removesConduit(k)&&!['dig','gather','priority','erase','remove'].includes(k))break;
     return Colony.assign(k,a.from,a.to)?'':'没有可标记的目标，检查迷雾或已有工单'
    }
    case 'drop':case 'boost':{

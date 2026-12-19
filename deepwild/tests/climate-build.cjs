@@ -91,6 +91,7 @@ test('no workshop or electricity means no cooling. Both players can set a powere
  assert.equal(cooler.target,22);
  send(game,0,set(-10));powerTick(game);
  assert.equal(cooler.target,-10);assert(!cooler.active);
+ send(game,0,assign('radiator',115));send(game,1,assign('heatpipe',107,39,115));finish(game);
  send(game,1,assign('battery',110));send(game,0,assign('wire',107,39,110));finish(game);
  powerTick(game);
  const battery=device(s,'battery');
@@ -121,7 +122,8 @@ test('cooling follows the breaker, wiring and flood state of a live circuit',()=
  const cooler={kind:'cooler',x:107,y:39,target:-10,fuel:null};
  const battery={kind:'battery',x:110,y:39,charge:12};
  const vent={kind:'vent',x:109,y:39,electric:true,fuel:0};
- s.buildings.push(cooler,battery,vent);
+ s.buildings.push(cooler,battery,vent,{kind:'radiator',x:115,y:39});
+ s.w.heatPipes={};for(let x=107;x<=115;x++)s.w.heatPipes[at(x)]=1;
  for(let x=107;x<=110;x++)s.w.wires[at(x)]=1;
  powerTick(game);
  assert.equal(circuit(s,107).load,5);

@@ -5,6 +5,8 @@ const Thermal=window.Thermal=(()=>{
  const {floor,min,max,round,abs}=Math;
  const targets=[-10,8,22,30],climates=[16,38,-26],landingAir=[21,31,12];
  const cold=-15,hot=52,ice=11,wall=9,steam=6;
+ // One drop supplies three turbine strokes of 1 kJ each.
+ const latent=3200,lavaMass=40;
  const buffers=new WeakMap();
  const color=t=>t<=0?'#5195ff':t<=15?'#5ee0ec':t<=27?'#88e4a4':t<=39?'#ffdb70':t<=hot?'#ff994c':'#ff5350';
  function ambient(w,i){
@@ -79,14 +81,27 @@ const Thermal=window.Thermal=(()=>{
   const setpoint=(b.target??22)+.4;
   return zone(w,b).some(i=>!Liquid.hot(w,i)&&at(w,i)>setpoint)
  }
- function cool(w,b){
+ // Keep the pipe network and conduction on the same heat-capacity scale.
+ function capacity(w,i){
+  const id=w.tiles[i];
+  if(id)return id===ice?4:id===wall?8:12;
+  if(w.water[i])return 1+w.water[i]+(Liquid.hot(w,i)?(lavaMass-1)*Liquid.amount(w,i,'lava'):0);
+  return w.gas[i]&&Gas.amount(w.gas[i],steam)>=25?3:1
+ }
+ // Spend only the space the receiving radiator has reserved, in joules.
+ function extract(w,b,budget){
   const target=(b.target??22)*100;
+  let taken=0;
   for(const i of zone(w,b)){
    if(w.temp[i]<=target||Liquid.hot(w,i))continue;
    const range=abs(i%w.w-b.x)+abs(floor(i/w.w)-b.y);
    const rate=round(130/(1+.2*range+.25*w.water[i]));
-   w.temp[i]=max(target,w.temp[i]-rate)
+   const cap=capacity(w,i);
+   const drop=min(rate,w.temp[i]-target,floor((budget-taken)/cap));
+   w.temp[i]-=drop;taken+=drop*cap;
+   if(taken===budget)break
   }
+  return taken
  }
  function thaw(w,i){
   const n=w.ice?.[i];
@@ -103,9 +118,13 @@ const Thermal=window.Thermal=(()=>{
   const a=w.temp[to];
   w.temp[to]=a+round((source-a)*carried/(old+carried))
  }
- function carryLiquid(w,from,to,n){
-  if(w.temp[from]===w.temp[to])return;
-  mix(w,to,w.temp[from],w.water[to]+Gas.volume(w.gas[to])/100,n)
+ function mixLiquid(w,to,source,n,k){
+  if(source===w.temp[to])return;
+  const old=w.water[to]+Gas.volume(w.gas[to])/100+(lavaMass-1)*Liquid.amount(w,to,'lava');
+  mix(w,to,source,old,n*(k==='lava'?lavaMass:1))
+ }
+ function carryLiquid(w,from,to,n,k){
+  mixLiquid(w,to,w.temp[from],n,k)
  }
  function carryGas(w,from,to,n){
   if(w.temp[from]===w.temp[to])return;
@@ -124,20 +143,18 @@ const Thermal=window.Thermal=(()=>{
  // and opposite heat into its two cells, weighted by their heat capacities.
  function conduct(w){
   const {temp:t,tiles,water,gas,insulation,w:W}=w,N=t.length;
-  const {energy,capacity,rate}=scratch(w);
+  const {energy,capacity:mass,rate}=scratch(w);
   energy.fill(0);
   for(let i=0;i<N;i++){
    const id=tiles[i];
+   mass[i]=capacity(w,i);
    if(id){
-    capacity[i]=id===ice?4:id===wall?8:12;
     if(id===wall&&insulation?.[i])rate[i]=.002;
     else if(id===4||id===8)rate[i]=.18;
     else rate[i]=id===ice?.28:id===wall?.2:.075
    }else if(water[i]){
-    capacity[i]=water[i]+1;rate[i]=.38;
-    if(Liquid.hot(w,i))t[i]=82000
+    rate[i]=.38
    }else{
-    capacity[i]=gas[i]&&Gas.amount(gas[i],steam)>=25?3:1;
     rate[i]=gas[i]?.12:.001
    }
   }
@@ -152,8 +169,7 @@ const Thermal=window.Thermal=(()=>{
    }
   }
   for(let i=0;i<N;i++){
-   if(water[i]&&Liquid.hot(w,i))continue;
-   t[i]+=round(energy[i]/capacity[i])
+   t[i]+=round(energy[i]/mass[i])
   }
   // Only open sky exchanges heat with the outside air. A roof isolates
   // surface rooms just as it does for oxygen.
@@ -191,7 +207,7 @@ const Thermal=window.Thermal=(()=>{
    if(j<0||j>=w.gas.length||abs(i%W-j%W)>1||w.tiles[j]||
       (j!==i&&w.water[j]>=6)||Gas.volume(w.gas[j])>Gas.limit-12)continue;
    if(Liquid.vaporize(w,i,k,j)){
-    w.temp[i]-=round(1600/(w.water[i]+1));
+    w.temp[i]-=round(latent/(w.water[i]+1));
     return
    }
   }
@@ -202,7 +218,7 @@ const Thermal=window.Thermal=(()=>{
   // down on its next tick. The released heat slows further condensation.
   w.gas[i]=Gas.add(w.gas[i],steam,-12);
   w.water[i]++;
-  w.temp[i]+=round(1600/(1+w.water[i]))
+  w.temp[i]+=round(latent/(1+w.water[i]))
  }
  function phases(w,buildings,actors){
   const {temp,tiles,water,gas}=w;
@@ -210,6 +226,13 @@ const Thermal=window.Thermal=(()=>{
   for(let i=0;i<tiles.length;i++){
    if(tiles[i]===ice&&temp[i]>=150){thaw(w,i);changed=true;continue}
    if(tiles[i])continue;
+   if(water[i]&&temp[i]<=45000&&Liquid.amount(w,i,'lava')===water[i]&&
+    Liquid.canHarden(w,i,buildings,actors)){
+    if(gas[i])Gas.displace(w,i);
+    if(!gas[i]){
+     Liquid.set(w,i,'lava',0);tiles[i]=6;changed=true;continue
+    }
+   }
    if(water[i]&&temp[i]<=0&&!w.liquid?.[i]&&Liquid.canHarden(w,i,buildings,actors)){
     if(gas[i])Gas.displace(w,i);
     (w.ice??={})[i]=water[i];water[i]=0;
@@ -226,11 +249,10 @@ const Thermal=window.Thermal=(()=>{
  function step(w,buildings=[],actors=[]){
   init(w);w.heatTick++;
   for(const e of w.blasts||[])if(e.life===5)w.temp[e.i]=min(140000,w.temp[e.i]+e.power*170);
-  for(const b of buildings)if(b.kind==='cooler'&&b.active&&!b.off)cool(w,b);
   if(w.heatTick%3)return false;
   heatSources(w,buildings);
   conduct(w);
   return w.heatTick%6===0&&phases(w,buildings,actors)
  }
- return {targets,cold,hot,at,label,color,unsafe,init,valid,step,demand,thaw,carryLiquid,carryGas}
+ return {targets,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,carryGas}
 })();

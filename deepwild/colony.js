@@ -85,21 +85,27 @@ const Colony=(()=>{
   let c=s.colony;
   if(!c.started){c.started=true;c.auto=true}
  }
- function jobName(j){return j.wire?'拆电线':j.duct?'拆气管':j.pipe?'拆管':j.kind==='build'?names[j.plan]:action[j.kind]}
+ function jobName(j){
+  if(j.heatpipe)return '拆热管';
+  if(j.wire)return '拆电线';
+  if(j.duct)return '拆气管';
+  if(j.pipe)return '拆管';
+  return j.kind==='build'?names[j.plan]:action[j.kind]
+ }
  function reason(j){
   let {x,y,kind,plan}=j;
   if(kind==='dig'){
    let b=block(x,y),o=at(x,y-1),a=thing(x,y-1);
    if(!b||b===7)return '已清空';
    if([5,6,8].includes(b)&&!s.gear.axe)return '需要铜芯镐';
-   if(o&&!['ladder','torch','outlet',...Ducts.kinds].includes(o.kind))return '先拆除上方建筑';
+   if(o&&needsFloor(o.kind))return '先拆除上方建筑';
    if(a&&!(a.ready>s.elapsed))return '先采集上方资源';
    // A descending shaft needs the upper rung before removing its floor.
    // A solid ceiling means the shaft is being dug upward from below.
    if(!block(x,y-1)&&at(x,y-1)?.kind!=='ladder'&&s.colony.orders.some(q=>q.plan==='ladder'&&q.x===x&&q.y===y-1))return '先铺上层木梯'
   }
   if(kind==='build'){
-   if(block(x,y)&&!((Power.cable(plan)||plan==='duct')&&block(x,y)===9))return '等待挖掘';
+   if(block(x,y)&&!(crossesWall(plan)&&block(x,y)===9))return '等待挖掘';
    if(needsFloor(plan)&&s.colony.orders.some(q=>q.kind==='dig'&&q.x===x&&q.y===y+1))return '下方计划挖空';
    return placeReason(plan,x,y,true)
   }
@@ -111,6 +117,8 @@ const Colony=(()=>{
   if(kind==='dig')return !block(x,y)||block(x,y)===7;
   if(j.wire)return !Power.has(w,x,y);
   if(Power.cable(j.plan))return Power.has(w,x,y)>=Power.rating(j.plan);
+  if(j.heatpipe)return !Heat.hasPipe(w,x,y);
+  if(j.plan==='heatpipe')return Heat.hasPipe(w,x,y);
   if(j.duct)return !Ducts.has(w,x,y);
   if(j.plan==='duct')return Ducts.has(w,x,y)||Ducts.port(at(x,y));
   if(j.pipe)return !Plumbing.has(w,x,y);
@@ -123,13 +131,23 @@ const Colony=(()=>{
  function reset(r){Object.assign(r,idle());r.wait=.08}
  function order(k,x,y,priority=0,parent){
   let list=s.colony.orders;
-  if(!w.landing&&['insulated','cooler','wire','heavywire','unwire','pipe','outlet','unpipe','duct','unduct',...Ducts.kinds].includes(k))return 0;
-  if((!['wire','heavywire','unwire','pipe','unpipe','duct','unduct'].includes(k)&&Expedition.protectedCell(x,y))||x<1||x>=w.w-1||y<2||y>=w.h-1||list.length>=MAX)return 0;
+  const removing=removesConduit(k);
+  if(!w.landing&&(planetPlan(k)||removing))return 0;
+  if(x<1||x>=w.w-1||y<2||y>=w.h-1||list.length>=MAX)return 0;
+  if(!removing&&!conduitLayer(k)&&Expedition.protectedCell(x,y))return 0;
   const add=(kind,plan)=>{
    if(list.length>=MAX||list.some(o=>o.kind===kind&&o.x===x&&o.y===y&&
-     (kind!=='build'||Power.cable(plan)===Power.cable(o.plan)&&(plan==='pipe')===(o.plan==='pipe')&&(plan==='duct')===(o.plan==='duct'))))return 0;
+     (kind!=='build'||conduitLayer(plan)===conduitLayer(o.plan))))return 0;
    list.push({kind,x,y,plan,priority,parent});return 1
   };
+  if(k==='unheatpipe'){
+   if(!Heat.hasPipe(w,x,y)||!add('remove'))return 0;
+   list[list.length-1].heatpipe=true;return 1
+  }
+  if(k==='heatpipe'){
+   if(block(x,y)&&block(x,y)!==9||Heat.hasPipe(w,x,y))return 0;
+   return add('build',k)
+  }
   if(k==='unwire'){
    if(!Power.has(w,x,y)||!add('remove'))return 0;
    list[list.length-1].wire=true;return 1
@@ -163,7 +181,9 @@ const Colony=(()=>{
    return add(k)
   }
   if(k==='gather'||k==='remove')return finished({kind:k,x,y})?0:add(k);
-  if(!plans[k]||at(x,y)||block(x,y)===7||wallPlanKind(k)&&block(x,y)||list.some(o=>o.kind==='build'&&o.x===x&&o.y===y&&!Power.cable(o.plan)&&o.plan!=='duct'&&(o.plan!=='pipe'||wallPlanKind(k))))return 0;
+  if(!plans[k]||at(x,y)||block(x,y)===7||wallPlanKind(k)&&block(x,y))return 0;
+  if(list.some(o=>o.kind==='build'&&o.x===x&&o.y===y&&
+    (!conduitLayer(o.plan)||o.plan==='pipe'&&wallPlanKind(k))))return 0;
   if(list.length>MAX-6)return 0;
   let o=thing(x,y),owner=y*w.w+x;
   if(o&&!(o.ready>s.elapsed)){
@@ -185,8 +205,8 @@ const Colony=(()=>{
    y1=Math.max(2,Math.min(a.y,b.y)),y2=Math.min(w.h-2,Math.max(a.y,b.y));
   const inArea=o=>o.x>=x1&&o.x<=x2&&o.y>=y1&&o.y<=y2;
   let c=s.colony,n=0;
-  if(k==='pipe'||k==='duct'||Power.cable(k)){
-   for(const i of Plumbing.path(w,s.seen,a,b,k!=='pipe'))n+=order(k,i%w.w,floor(i/w.w))
+  if(conduitLayer(k)){
+   for(const i of Plumbing.path(w,s.seen,a,b,crossesWall(k)))n+=order(k,i%w.w,floor(i/w.w))
   }else if(k==='erase'||k==='priority'){
    let selected=new Set(c.orders.filter(inArea).map(j=>j.y*w.w+j.x));
    c.orders=c.orders.filter(o=>{
@@ -249,7 +269,7 @@ const Colony=(()=>{
  function effort(j){
   if(j.kind==='dig')return (.88+.48*toughness[block(j.x,j.y)])*(s.gear.axe?.65:1);
   if(j.kind==='build'){
-   if(['pipe','duct','wire','heavywire'].includes(j.plan))return .65;
+   if(conduitLayer(j.plan))return .65;
    return wallPlanKind(j.plan)||j.plan==='ladder'||j.plan==='torch'?1.25:3.6
   }
   if(j.kind==='gather')return thing(j.x,j.y)?.kind==='tree'?3:1.75;
@@ -357,7 +377,13 @@ const Colony=(()=>{
     break
    }
    case 'build':if(!place(plan,x,y,true))return;break;
-   case 'remove':if(j.wire)unwire(x,y);else if(j.duct)unduct(x,y);else if(j.pipe)unpipe(x,y);else remove(o);break;
+   case 'remove':
+    if(j.wire)unwire(x,y);
+    else if(j.heatpipe)unheatpipe(x,y);
+    else if(j.duct)unduct(x,y);
+    else if(j.pipe)unpipe(x,y);
+    else remove(o);
+    break;
    case 'gather':{
     const resource=thing(x,y);
     collect(resource,true);
@@ -391,7 +417,7 @@ const Colony=(()=>{
    default:return
   }
   a.completed++;
-  const segment=Power.cable(plan)||j.wire||plan==='pipe'||plan==='duct'||j.pipe||j.duct;
+  const segment=conduitLayer(plan)||j.wire||j.heatpipe||j.pipe||j.duct;
   award(a,segment?1:({build:7,study:12,dig:4}[kind]||5));
   let i=c.orders.indexOf(j);if(i>=0)c.orders.splice(i,1)
  }
@@ -508,7 +534,7 @@ const Colony=(()=>{
     scanTimer=.4;
     c.orders=c.orders.filter(j=>{if(finished(j)){cancel(j);return false}return true});
     // Regrowth during a long material shortage may cover a blueprint again.
-    for(let j of c.orders)if(j.plan&&!Power.cable(j.plan)&&j.plan!=='pipe'&&j.plan!=='duct'||j.kind==='dig'){
+    for(let j of c.orders)if(j.plan&&!conduitLayer(j.plan)||j.kind==='dig'){
      let y=j.plan?j.y:j.y-1,o=thing(j.x,y);
      if(o&&natural.includes(o.kind)&&!(o.ready>s.elapsed))
       order('gather',j.x,y,j.priority,j.parent??j.y*w.w+j.x)

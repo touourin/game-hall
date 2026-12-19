@@ -60,9 +60,9 @@ function waterTrial(){
  tell('水利演练 · 左侧即将进水，观察水位后点「启泵」',6)
 }
 function showTitle(){
- if(waterPractice||gasPractice||powerPractice){
-  waterPractice=gasPractice=powerPractice=false;
-  if(['?demo=power','?demo=gas','?demo=water'].includes(location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
+ if(inPractice()){
+  waterPractice=gasPractice=powerPractice=heatPractice=false;
+  if(['?demo=heat','?demo=power','?demo=gas','?demo=water'].includes(location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
  }
  ColonyUI.cleanup();page='title';panel='';clearInput();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;
  let z=readSave();
@@ -148,7 +148,7 @@ function planText(k,desc){
 }
 function listPlans(){
  if(Colony.planning)return ColonyUI.blueprints();
- return inventory()+'<h3>据点设施</h3><p>选择蓝图后点击身旁空格。按 1 换回镐，按住 X 点建筑拆除。</p>'+grid(Object.entries(plans).filter(([k])=>w.landing||!['insulated','cooler','wire','heavywire','scrubber','gasgen','pipe','outlet','duct',...Ducts.kinds].includes(k)).map(([k,[cost,desc,tech]])=>{
+ return inventory()+'<h3>据点设施</h3><p>选择蓝图后点击身旁空格。按 1 换回镐，按住 X 点建筑拆除。</p>'+grid(Object.entries(plans).filter(([k])=>w.landing||!planetPlan(k)).map(([k,[cost,desc,tech]])=>{
   let locked=tech&&!s.foundry;
   return choice(k,names[k],planText(k,desc),'tool-'+k,locked?'需要先建工坊':k==='ladder'&&s.stock?'背包还有 '+s.stock+' 节':costLabel(cost),locked||!canAfford(k))
  }).join(''))+button('remove','切换拆除模式','option wide')
@@ -166,7 +166,7 @@ function book(){
  '<h3>建设与成长</h3><p>B 打开建造，选好蓝图再点击空格。按 1 退出建造。按住 X 点建筑可拆除，部分材料会返还。木屋需三格净高。建工坊解锁机械设施，站在旁边按 C 打造装备。C 还可选择天赋、喂养小狐。F 吃口粮，靠近篝火时回复更多。</p>'+
  '<h3>据点运输</h3><p>木屋边按 E 管理据点。建过工坊后能将木屋改造成驿站。两站之间须有至少两格净高的干燥通道，竖井也可通行。每 55 格行程消耗一份煤，不足 55 格按一份计。若矿道淹没，修墙或排水来恢复通行。</p>'+
  '<h3>温度图 · Y</h3><p>按 Y 查看热量分布，按 Q 监测一格的温度。岩浆会持续加热附近岩层和空气，热量也会随流体进入据点。低于 −15℃ 或高于 52℃ 的区域会伤害队长，居民会尝试撤离。隔热衣能保护队长，遇到岩浆或热蒸汽仍会受伤。</p>'+
- '<h3>隔热与制冷</h3><p>按 B 安排居民建隔热墙，减缓热量传入。工坊建成后安放制冷机，按 K 铺电线，运行需 3 kW。按 Q 点选制冷机，设定 −10、8、22 或 30℃。冷风沿通道最多吹 4 格，可冷却池面，无法穿墙。达到目标温度后自动待机。</p>'+
+ '<h3>隔热与制冷</h3><p>按 B 安排居民建隔热墙，减缓热量传入。制冷机需接通热管和散热器，运行耗电 3 kW。散热器会释放移走的热量和耗电产生的热，放在室内会使房间回温。按 Q 点选制冷机，设定 −10、8、22 或 30℃。冷风沿通道最远吹 4 格，可冷却池面，无法穿墙。达到目标后自动待机。</p>'+
  '<h3>冰与蒸汽</h3><p>淡水在 0℃ 及以下能冻结，升温后融化，开挖冰块也会放出原来的水。水达到 100℃ 可以沸腾，每份水产生 12 份蒸汽。蒸汽冷却会凝结，密闭高压环境可能阻碍继续蒸发。</p>'+
  '<h3>气压与流动</h3><p>每格常压为 100。挖通真空室会带走氧气。高压气体会涌向低压区，超过 125 会造成伤害。氢气和甲烷上浮，二氧化碳和氯气下沉。石墙、岩石和深水隔气，木门通气。</p>'+
  '<h3>呼吸与净化</h3><p>氧气和污染氧合计至少 28 才能呼吸。二氧化碳达到 38、可燃气体合计达到 45、氯气达到 6 或蒸汽达到 25 时也无法呼吸。吸入污染氧会生病，居民工作变慢，队长更快饥饿。回到洁净空气中可恢复。氯气能消毒污染氧，残留过多会中毒。净化器能处理污染氧、氯气和二氧化碳。田圃吸收二氧化碳并释放氧气。</p>'+
@@ -207,8 +207,9 @@ function pauseMenu(){
  button('back','继续游戏','go wide')+
  row(button('guide','生存手册')+button('air',mapMode?'关闭通风图':'打开通风图'))+
  row(button('out','缩小')+button('in','放大')+button('rescue','应急归还'))+
- row(button('export','导出存档')+button('title',waterPractice||gasPractice||powerPractice?'退出演练':'保存并回到标题'))+
- (waterPractice||gasPractice||powerPractice?'<p>演练不会覆盖本机进度。可导出现场，稍后从新世界菜单导入。</p>':
+ (!inPractice()&&!saveProblem?button('heattrial','地热演练 · 不占存档','option wide'):'')+
+ row(button('export','导出存档')+button('title',inPractice()?'退出演练':'保存并回到标题'))+
+ (inPractice()?'<p>演练不会覆盖本机进度。可导出现场，稍后从新世界菜单导入。</p>':
  '<p style="margin-top:14px">'+(saveProblem?'浏览器无法保存，请先导出存档。':'每 9 秒自动保存在当前浏览器，换浏览器前请导出存档。')+'</p>')
 }
 function openPanel(k){
@@ -227,7 +228,7 @@ function openPanel(k){
     '<h3>选择生存难度</h3>'+choice('camp','险境','倒下后损失约半数物资，可返回原处找回。','normal','',false,!formHard)+
     choice('sword','绝境','消耗更快，敌人更强。死亡后该世界终结。','hard','',false,formHard)+
     (readSave()?'<p class="bad">建立世界将替换本机进度，建议先导出原存档。</p>'+button('export','导出原存档','option wide'):'')+
-    button('create','选择星球','go wide')+button('powertrial','电力演练 · 不占存档','option wide')+button('gastrial','气路演练 · 不占存档','option wide')+button('watertrial','水利演练 · 不占存档','option wide')+button('outpost','接手苔海星据点 · 可直接起飞','option wide')+button('example','体验旧版山谷聚落','option wide')+button('import','从文件导入存档','option wide')+'<input type="file" accept=".json" hidden id="file">';
+    button('create','选择星球','go wide')+button('heattrial','地热演练 · 不占存档','option wide')+button('powertrial','电力演练 · 不占存档','option wide')+button('gastrial','气路演练 · 不占存档','option wide')+button('watertrial','水利演练 · 不占存档','option wide')+button('outpost','接手苔海星据点 · 可直接起飞','option wide')+button('example','体验旧版山谷聚落','option wide')+button('import','从文件导入存档','option wide')+'<input type="file" accept=".json" hidden id="file">';
    break;
   case 'planets':title='选择降落星球';pic='map';body=Orbit.chart(false);break;
   case 'chart':title='航行星图';pic='map';body=Orbit.chart(true);break;
@@ -292,12 +293,13 @@ function validatePlanet(data,buildings){
  if(data.blasts!==undefined&&(!Array.isArray(data.blasts)||data.blasts.length>length||
    !data.blasts.every(e=>e&&Number.isInteger(e.i)&&e.i>=0&&e.i<length&&Number.isInteger(e.life)&&e.life>=1&&e.life<=5&&
     Number.isInteger(e.power)&&e.power>0&&e.power<=60)))throw Error();
- for(const b of buildings)if(b.kind==='gasgen'){
-  if(b.reserve!==undefined&&(!Number.isInteger(b.reserve)||b.reserve<0||b.reserve>(b.fuelKind==='oil'?3:1)))throw Error();
+ for(const b of buildings)if(b.kind==='gasgen'||b.kind==='turbine'){
+  if(b.reserve!==undefined&&(b.kind==='turbine'||!Number.isInteger(b.reserve)||b.reserve<0||b.reserve>(b.fuelKind==='oil'?3:1)))throw Error();
   if(b.condensate!==undefined&&![0,4,8].includes(b.condensate))throw Error();
-  if(b.fuelKind!==undefined&&!['methane','natural','hydrogen','steam','oil'].includes(b.fuelKind))throw Error()
+  if(b.fuelKind!==undefined&&(b.kind==='turbine'?b.fuelKind!=='steam':!['methane','natural','hydrogen','steam','oil'].includes(b.fuelKind)))throw Error()
  }
- if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data,buildings)||!Liquid.valid(data)||!Thermal.valid(data,buildings))throw Error();
+ if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data,buildings)||
+    !Liquid.valid(data)||!Thermal.valid(data,buildings)||!Heat.valid(data,buildings))throw Error();
  if(!Array.isArray(data.water)||data.water.length!==length||data.water.some((v,i)=>!Number.isInteger(v)||v<0||v>8||v&&data.tiles[i]))throw Error()
 }
 function cleanSave(z){
@@ -376,6 +378,7 @@ function act(op){
  switch(op){
   case 'hallclose':window.DeepwildHall?.close();break;
   case 'continue':resumeGame();break;
+  case 'heattrial':if(!Coop.live)heatTrial();break;
   case 'powertrial':powerTrial();break;
   case 'gastrial':gasTrial();break;
   case 'watertrial':waterTrial();break;
@@ -515,4 +518,4 @@ try{
  if(saved!==null&&level>=0&&level<=100)musicLevel=level;
  else if(muted)musicLevel=0
 }catch{}
-showTitle();if(window.DeepwildHall)window.DeepwildHall.start();else if(location.search==='?demo=power')powerTrial();else if(location.search==='?demo=gas')gasTrial();else if(location.search==='?demo=water')waterTrial();setAudio(!muted);requestAnimationFrame(loop);
+showTitle();if(window.DeepwildHall)window.DeepwildHall.start();else if(location.search==='?demo=heat')heatTrial();else if(location.search==='?demo=power')powerTrial();else if(location.search==='?demo=gas')gasTrial();else if(location.search==='?demo=water')waterTrial();setAudio(!muted);requestAnimationFrame(loop);

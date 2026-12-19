@@ -28,12 +28,13 @@ logger = logging.getLogger(__name__)
 MAX_PENDING_PER_SEAT = 12
 MAX_FAILURES = 3
 PLANS = frozenset(
-    "camp ladder torch wall insulated cooler fire farm door bed kitchen locker wire heavywire "
+    "camp ladder torch wall insulated cooler heatpipe radiator collector turbine "
+    "fire farm door bed kitchen locker wire heavywire "
     "mill battery lamp desk bench vent scrubber gasgen gaspump duct gasfilter "
     "gasout pump pipe outlet turret beacon".split()
 )
 ORDER_KEYS = PLANS.union(
-    {"dig", "gather", "priority", "erase", "remove", "unpipe", "unduct", "unwire"}
+    {"dig", "gather", "priority", "erase", "remove", "unpipe", "unduct", "unwire", "unheatpipe"}
 )
 # The simulation checks which of these modes the selected device accepts.
 GAS_MODES = frozenset(

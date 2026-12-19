@@ -217,15 +217,42 @@
   }
   return q
  }
- // One unit of liquid water corresponds to 12 steam units. A cold surface
- // can condense vapor only where there is room for the resulting liquid.
- function drain(w,i){
+ // Each tick turns four parts of hot steam into 1 kJ. Keep partial
+ // condensate inside the machine. A blocked discharge stalls before intake.
+ function drain(w,i,turbine=false){
   const W=w.w;
-  for(const j of [i+W,i,i-1,i+1]){
+  const exits=turbine?[i+W,i-1,i+1]:[i+W,i-1,i+1,i];
+  for(const j of exits){
    if(j<0||j>=w.gas.length||Math.abs(i%W-j%W)>1||w.tiles[j]||w.water[j]>=8)continue;
+   if(w.temp)Thermal.mixLiquid(w,j,8000,1,'water');
    w.water[j]++;return true
   }
   return false
+ }
+ function steamPower(w,b,i,cells){
+  const turbine=b.kind==='turbine',g=w.gas;
+  let left=4,cold=false;
+  const draws=[];
+  for(const j of cells){
+   const n=min(left,amount(g[j],6));
+   if(!n)continue;
+   if(w.temp&&w.temp[j]<10000){cold=true;continue}
+   draws.push([j,n]);left-=n;
+   if(!left)break
+  }
+  if(left){
+   if(turbine)b.steamState=cold?'cold':'empty';
+   return false
+  }
+  if(b.condensate===8&&!drain(w,i,turbine)){
+   if(turbine)b.steamState='blocked';
+   return false
+  }
+  for(const [j,n] of draws)g[j]=add(g[j],6,-n);
+  b.condensate=((b.condensate||0)+4)%12;
+  b.fuelKind='steam';
+  if(turbine)b.steamState='running';
+  return true
  }
  function generate(w,b,i,grid){
   b.active=false;
@@ -233,7 +260,9 @@
   const g=w.gas,cells=intake(w,i,4,-1);
   const air=cells.find(j=>amount(g[j],0)>=2);
   let fuel;
-  if(b.reserve>0)b.reserve--;
+  if(b.kind==='turbine'){
+   if(!steamPower(w,b,i,cells))return
+  }else if(b.reserve>0)b.reserve--;
   else if(air!==undefined&&(fuel=cells.find(j=>amount(g[j],5)||amount(g[j],2)||amount(g[j],3)))!==undefined){
    const k=amount(g[fuel],5)?5:amount(g[fuel],2)?2:3;
    b.fuelKind=species[k];
@@ -244,22 +273,16 @@
    if(k===5)b.reserve=1
   }else if(w.liquid&&Liquid.burnFuel(w,i,cells.find(j=>amount(g[j],0)>=6))){
    b.fuelKind='oil';b.reserve=3
-  }else{
-   const source=cells.find(j=>amount(g[j],6)>=4);
-   if(source===undefined)return;
-   if(b.condensate===8&&!drain(w,i))return;
-   b.condensate=((b.condensate||0)+4)%12;
-   g[source]=add(g[source],6,-4);b.fuelKind='steam'
-  }
+  }else if(!steamPower(w,b,i,cells))return;
   grid.power=min(grid.limit,grid.power+1);b.active=true
  }
  function machinery(w,b,grid){
   const i=b.y*w.w+b.x,g=w.gas;
   if(!open(w,i)){
-   if(b.kind==='gasgen')b.active=false;
+   if(b.kind==='gasgen'||b.kind==='turbine')b.active=false;
    return
   }
-  if(b.kind==='gasgen')generate(w,b,i,grid);
+  if(b.kind==='gasgen'||b.kind==='turbine')generate(w,b,i,grid);
   else if(b.active&&b.kind==='vent')oxygen(w,i,24);
   else if(b.active&&(b.kind==='scrubber'||b.kind==='farm')){
    const farm=b.kind==='farm';
@@ -369,7 +392,7 @@
   for(const spring of w.springs||[])oxygen(w,spring.y*W+spring.x,12);
   if(!(w.gasTick%6))for(const a of actors)exhale(w,floor(a.y)*W+floor(a.x),1);
   for(const b of buildings){
-   if(!grid?.network||b.kind!=='gasgen')machinery(w,b,grid);
+   if(!grid?.network||b.kind!=='gasgen'&&b.kind!=='turbine')machinery(w,b,grid);
    if(b.active&&(b.kind==='fire'||b.kind==='torch'))igniteAt(w,b.y*W+b.x)
   }
   return !!(w.liquid&&w.gasTick%6===0&&Liquid.react(w,buildings,actors))

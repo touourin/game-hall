@@ -3,7 +3,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const noop=()=>{},env={assert,console,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},startUI:noop,choose:noop,localStorage:{setItem:noop}};
 env.window=env;
-const sources=['liquid','gas','thermal','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
+const sources=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','expedition','survey','residents','ore','colony','vision','decisions'];
 let code=sources.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
 const scenario=vm.runInNewContext(code+'\n;('+rescue.toString()+')()',env);
 if(process.argv.includes('--demo'))fs.writeFileSync(__dirname+'/../水利演练.json',scenario);

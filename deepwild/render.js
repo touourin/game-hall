@@ -145,6 +145,83 @@ function pipework(gas=false){
  }
  ctx.restore()
 }
+// Heat pipes use the top of each tile, above fluid lines and the wiring
+// tray. Paint entire edges so the glints continue across tile boundaries.
+function drawHeatPipes(focus){
+ const pipes=w.heatPipes;
+ if(!w.landing||!pipes&&!focus)return;
+ const W=w.w,flow=w.heatFlow||{},ink='#381e31',rim='#ff9c70';
+ const X=i=>px(i%W+.72),Y=i=>py(floor(i/W)+.21);
+ const onscreen=(x,y)=>x>=-16&&y>=-16&&x<=cw+16&&y<=ch+16;
+ const jacket=new Path2D(),core=new Path2D(),arrows=new Path2D(),joints=[];
+ const collars=new Path2D(),glints=new Path2D();
+ const line=(p,x,y,u,v)=>{p.moveTo(x,y);p.lineTo(u,v)};
+ const phase=(s.elapsed*1.8)%1;
+ for(const key in pipes){
+  const i=+key,x=X(i),y=Y(i);
+  if(!s.seen[i]||!onscreen(x,y))continue;
+  let count=0,axis=0,active=false,vertical=false;
+  for(const d of [1,W,-1,-W]){
+   const j=i+d;
+   if(!pipes[j]||!s.seen[j]||Math.abs(i%W-j%W)>1)continue;
+   count++;axis+=d;
+   if(d===W)vertical=true;
+   if(d>0)line(jacket,x,y,X(j),Y(j));
+   if(flow[i]===d||flow[j]===-d)active=true;
+   if(flow[i]!==d)continue;
+   const u=X(j),v=Y(j);
+   line(core,x,y,u,v);
+   const dx=(u-x)/16,dy=(v-y)/16;
+   const a=x+dx*(4+9*phase),b=y+dy*(4+9*phase);
+   if(!focus){line(glints,a,b,a-dx*1.8,b-dy*1.8);continue}
+   arrows.moveTo(a-2*dx+1.4*dy,b-2*dy-1.4*dx);
+   arrows.lineTo(a,b);
+   arrows.lineTo(a-2*dx-1.4*dy,b-2*dy+1.4*dx)
+  }
+  if(count!==2||axis!==0)joints.push({x,y,active});
+  else if(vertical)line(collars,x-2,y,x+2,y);
+  else line(collars,x,y-2,x,y+2)
+ }
+ ctx.save();ctx.lineJoin=ctx.lineCap='round';
+ const scale=focus?1:.62;
+ if(!focus)ctx.globalAlpha*=.78;
+ brush(ctx,jacket,null,ink,5.45*scale);
+ brush(ctx,jacket,null,'#ce8160',3.98*scale);
+ brush(ctx,jacket,null,'#713a49',2.47*scale);
+ brush(ctx,core,null,'#ff653f',3.68*scale);
+ brush(ctx,core,null,'#ffb752',1.59*scale);
+ ctx.save();ctx.translate(-.87*scale,-.87*scale);
+ brush(ctx,jacket,null,'#ffe7aa99',.53*scale);
+ ctx.restore();
+ if(focus){
+  brush(ctx,collars,null,ink,2.54);
+  brush(ctx,collars,null,'#d48054',1.58);
+  brush(ctx,collars,null,'#ffdb8e',.54)
+ }else brush(ctx,glints,null,'#fff3bb',.85);
+ for(const {x,y,active} of joints){
+  const r=3.14*scale;
+  ellipse(ctx,x,y,r,r,rim,0,ink,.8*scale);
+  ellipse(ctx,x,y,r*.59,r*.59,active?'#ffe184':'#733644',0,ink,.4*scale)
+ }
+ if(focus){
+  brush(ctx,arrows,null,'#8f2543',2.23);
+  brush(ctx,arrows,null,'#fffad9',1.13);
+  for(const b of s.buildings){
+   if(!Heat.device(b))continue;
+   const i=b.y*W+b.x,x=X(i),y=Y(i);
+   if(!s.seen[i]||!onscreen(x,y))continue;
+   // A broken ring is the exact tile where the player must lay a segment.
+   if(!pipes?.[i])ctx.setLineDash([1.47,1.12]);
+   ellipse(ctx,x,y,3.66,3.66,ink,0,b.active?'#ffde8e':rim,.83);
+   ctx.setLineDash([]);
+   const p=new Path2D();
+   p.moveTo(x-1.69,y);p.lineTo(x+1.69,y);
+   if(b.kind!=='radiator'){p.moveTo(x,y-1.69);p.lineTo(x,y+1.69)}
+   brush(ctx,p,null,b.active?'#fff4bd':rim,1.03)
+  }
+ }
+ ctx.restore()
+}
 // Keep oil slicks, brine and sediment in their physical order, even when
 // several liquids share a single partly filled cell.
 const liquidLayers=Liquid.keys.slice().sort((a,b)=>Liquid.types[a].density-Liquid.types[b].density);
@@ -340,6 +417,8 @@ function render(t,dt){
  if(!ColonyUI.plumbing)pipework();
  if(!ColonyUI.ducting)pipework(true);
  if(!ColonyUI.electrical())drawWires(ctx,x0,x1,y0,y1);
+ const heatFocus=thermal||ColonyUI.heating;
+ if(!heatFocus)drawHeatPipes(false);
  for(let pass=0;pass<2;pass++)for(let o of pass?s.buildings:w.props){
   let {x,y,kind:k}=o;
   if(x<x0-5||x>x1+5||y<y0-1||y>y1+11)continue;
@@ -359,6 +438,8 @@ function render(t,dt){
    }
    if(['camp','torch','fire','beacon','lamp'].includes(k)&&stage)light.push([u,v-15,k==='camp'?125:94,'255,174,73']);
    if(k==='cooler'&&stage)light.push([u,v-8,45,'103,238,255']);
+   if((k==='collector'||k==='radiator')&&stage)light.push([u,v-8,31,'255,106,47']);
+   if(k==='turbine'&&stage)light.push([u,v-10,34,'126,251,230']);
    if(['mushroom','relic','crystal'].includes(k))light.push([u,v-11,k==='relic'?68:36,'77,252,227'])
   }
  }
@@ -390,6 +471,7 @@ function render(t,dt){
  if(ColonyUI.plumbing)pipework();
  if(ColonyUI.ducting)pipework(true);
  if(ColonyUI.electrical())drawWires(ctx,x0,x1,y0,y1);
+ if(heatFocus)drawHeatPipes(true);
  for(let q of motes){
   if(q.to){
    let hit=new Path2D();hit.moveTo(px(q.x),py(q.y));hit.lineTo(px(q.to.x),py(q.to.y)-8);brush(ctx,hit,null,q.col,1)
@@ -518,7 +600,20 @@ function drawMap(el,full=false){
   for(const [color,path] of q.heat)brush(c,path,color);
   brush(c,q.earth,'#1624354f','#142138b8',2.6);
   if(q.insulated)brush(c,q.insulated,null,'#e3ffff',4);
-  if(q.ice)brush(c,q.ice,null,'#e3ffff',3)
+  if(q.ice)brush(c,q.ice,null,'#e3ffff',3);
+  if(full&&w.heatPipes){
+   const network=new Path2D();
+   for(const key in w.heatPipes){
+    const i=+key;
+    if(!s.seen[i])continue;
+    const x=(i%w.w+.5)*16,y=(floor(i/w.w)+.5)*16;
+    for(const d of [1,w.w])if(w.heatPipes[i+d]&&s.seen[i+d]){
+     network.moveTo(x,y);network.lineTo(x+(d===1?16:0),y+(d===1?0:16))
+    }
+   }
+   brush(c,network,null,'#431f31',7);
+   brush(c,network,null,'#ffb275',3.9)
+  }
  }else{
   for(const [kind,path] of q.gases)brush(c,path,mapMode?Gas.types[kind].color:Gas.types[kind].map);
   brush(c,q.pressure,null,'#ffdb91',2.6);
@@ -557,6 +652,8 @@ function drawMap(el,full=false){
  }
  for(let b of s.buildings){
   if(b.kind==='cooler'&&s.seen[b.y*w.w+b.x])mark(b.x,b.y,b.active?'#b7ffff':'#87a7bf',e*.6);
+  else if(thermal&&s.seen[b.y*w.w+b.x]&&['collector','radiator','turbine'].includes(b.kind))
+   mark(b.x,b.y,b.kind==='collector'?'#ff7954':b.kind==='radiator'?'#ffd381':'#7ff6e9',e*.6);
   else if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp')
  }
  if(w.landing)for(const {x,y} of w.springs)if(s.seen[y*w.w+x]){

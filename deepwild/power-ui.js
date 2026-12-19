@@ -1,6 +1,6 @@
 // The electrical overlay and Q inspection share the same per-circuit meter.
 const PowerUI=(()=>{
- const tool=k=>['mill','gasgen','battery','lamp','cooler','wire','heavywire','unwire'].includes(k);
+ const tool=k=>['mill','gasgen','turbine','battery','lamp','cooler','wire','heavywire','unwire'].includes(k);
  const pct=(a,b)=>Math.min(100,b?100*a/b:0)+'%';
  const strip=k=>k===2?'重载电线':'普通电线';
  function socket(p){
@@ -23,8 +23,15 @@ const PowerUI=(()=>{
  function coolerStatus(b,wire,trip){
   if(trip)return '跳闸保护 · 暂停制冷';
   if(!wire)return '需接电 · 制冷功率 3 kW';
-  if(!Thermal.demand(w,b))return '已达设定温度 · 待机';
+  if(!Heat.hasPipe(w,b.x,b.y)||b.heatState==='missing')return '按 Y 铺热管接室外散热器';
+  if(b.heatState==='blocked')return '检查散热端温度与周围介质';
+  if(!Thermal.demand(w,b))return '待机 · 达标时不耗电';
   return b.active?'制冷中 · 3 kW · 通路 4 格':'等待供电 · 需要 3 kW'
+ }
+ function turbineStatus(b){
+  const state=b.active?'发电 6 kW':b.steamState==='blocked'?'回水口堵塞':
+   b.steamState==='cold'?'蒸汽低于 100℃':b.steamState==='empty'?'4 格内缺蒸汽':b.steamState==='idle'?'电网已充满':'等待接入';
+  return state+' · 冷凝 '+(b.condensate||0)+'/12'
  }
  function meter(x,y,b,probe,visible){
   const wire=Power.has(w,x,y),device=Power.device(b),box=$('powerMeter');
@@ -61,6 +68,7 @@ const PowerUI=(()=>{
    else if(b.kind!=='pump'&&wet(x,y))info='受淹停用';
    else if(b.kind==='cooler')info=coolerStatus(b,wire,trip);
    else if(trip&&!Power.demand(b))info='跳闸保护 · 暂停发电';
+   else if(b.kind==='turbine')info=turbineStatus(b);
    else if(!Power.demand(b)){
     if(b.active)info=b.fuelKind?(b.fuelKind==='oil'?'石油':Ducts.names[b.fuelKind])+'发电中':'正在发电';
     else if(b.charge>=20)info='缓冲已满';
@@ -82,9 +90,9 @@ const PowerUI=(()=>{
   const nets=Object.values(w.circuits||{}),faults=nets.filter(m=>m.tripped).length;
   $('electricity').classList.toggle('fault',faults>0);
   if(!tool(k))return;
-  const stock=(w.wireStock||0)+' / '+(w.heavywireStock||0);
+  const stock='普通 '+(w.wireStock||0)+' · 重载 '+(w.heavywireStock||0);
   $('powerState').disabled=!faults;
-  $('powerState').textContent=faults?faults+' 路跳闸 · 点击定位':'余线 '+stock+' 节 · 普通 / 重载';
+  $('powerState').textContent=faults?faults+' 路跳闸 · 点击定位':'余线 '+stock;
   if(powerPractice&&w.planet===0&&k==='wire'){
    const m=Power.inspect(w,s.buildings,116,39);
    if(m?.tripped)return m.load>m.limit?(pin?.x===116&&pin?.y===39?'电路过载 · 先点左下方「关闭生长灯」':'点生长灯，关闭它以降低负载'):'负载已降至安全范围 · 点「合闸」恢复供电';
@@ -95,13 +103,19 @@ const PowerUI=(()=>{
    }
    if(at(102,39)?.off)return '储电耗尽 · 重新开启左侧发电机'
   }
-  return ({cooler:'在坚实地面放置制冷机 · 接电 3 kW · 按 Q 调温',gasgen:'接入电网 · 供蒸汽，或供石油、可燃气并补氧',wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备、水管和气管'})[k]
+  return ({cooler:'接电 3 kW · 热管接室外散热器 · 按 Q 调温',turbine:'蒸汽轮机 · 4 格内需 100℃ 以上蒸汽 · 接电线，留回水口',
+   gasgen:'接入电网 · 供蒸汽，或供石油、可燃气并补氧',wire:'拖过发电机和设备底座 · 1 铜做 12 节 · 点线查看负载',
+   heavywire:'拖动升级整条电路 · 1 铜做 4 节 · 回收原线',unwire:'拖框回收电线 · 保留设备和管道'})[k]
  }
+ // Both cable and heat runs include the two equipment cells in the bill.
  function preview(a,b,k){
-  const route=Plumbing.path(w,s.seen,a,b,true);
-  const cells=route.filter(i=>!(w.wires?.[i]>=Power.rating(k))&&!s.colony.orders.some(j=>j.y*w.w+j.x===i&&Power.cable(j.plan)));
-  const cost=Math.max(0,Math.ceil((cells.length-(w[k+'Stock']||0))/Power.bundle[k]));
-  const tint=!route.length?'#ff856a':k==='wire'?'#ffdf79':'#ffa25c';
+  const heat=k==='heatpipe',route=Plumbing.path(w,s.seen,a,b,true);
+  const stock=heat?w.heatStock:w[k+'Stock'],bundle=heat?Heat.bundle:Power.bundle[k];
+  const present=i=>heat?w.heatPipes?.[i]:w.wires?.[i]>=Power.rating(k);
+  const pending=new Set(s.colony.orders.filter(j=>conduitLayer(j.plan)===conduitLayer(k)).map(j=>j.y*w.w+j.x));
+  const cells=route.filter(i=>!present(i)&&!pending.has(i));
+  const cost=Math.max(0,Math.ceil((cells.length-(stock||0))/bundle));
+  const tint=!route.length?'#ff856a':heat?'#ff9c70':k==='wire'?'#ffdf79':'#ffa25c';
   ctx.save();ctx.lineWidth=.7;ctx.strokeStyle=tint;
   for(const i of route.length?route:[b.y*w.w+b.x]){
    const x=px(i%w.w),y=py(floor(i/w.w));
@@ -109,7 +123,9 @@ const PowerUI=(()=>{
   }
   ctx.restore();
   const tip=$('hint');
-  tip.textContent=!route.length?'线路受阻 · 先开挖或分段铺线':route.length===1&&hint(b.x,b.y)||names[k]+' '+cells.length+' 节 · 铜矿 × '+cost;
+  const target=at(b.x,b.y),port=heat&&Heat.device(target);
+  const desc=heat?(port?names[target.kind]+' · '+Heat.status(w,target):present(route[0])?'热管 · 拖动延伸':''):hint(b.x,b.y);
+  tip.textContent=!route.length?'路径受阻 · 先开挖或分段拖动':route.length===1&&desc||names[k]+' '+cells.length+' 节 · 铜矿 × '+cost;
   tip.hidden=false;tip.style.left=clamp(pointer.x,120,innerWidth-120)+'px';tip.style.top=Math.max(52,pointer.y-30)+'px'
  }
  return {init,tool,hint,guide,meter,preview,socket}

@@ -207,6 +207,27 @@ def test_climate_blueprints_and_thermostat_allow_only_shared_controls():
         assert room.state.actions[-1] == [seat, {**command, "value": target}]
 
 
+def test_heat_network_commands_allow_planning_but_not_client_supplied_flow():
+    _, manager, room, _ = expedition(listed=False)
+    point = {"x": 107, "y": 39}
+    route = {"type": "assign", "key": "heatpipe", "from": point, "to": {"x": 117, "y": 39}}
+    for change in ({"heatFlow": {}}, {"heatStock": 8}, {"active": True}, {"key": "heatPipes"}):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**route, **change})
+    with pytest.raises(GameRuleError):
+        submit(manager, room, 1, "boost", key="build", plan="unheatpipe", value=True, **point)
+    assert not room.state.actions
+    for index, plan in enumerate(("heatpipe", "radiator", "collector", "turbine")):
+        seat = index % 2
+        target = route["to"] if plan == "heatpipe" else point
+        submit(manager, room, seat, "assign", key=plan, **{"from": point, "to": target})
+        submit(manager, room, 1 - seat, "boost", key="build", plan=plan, value=True, **point)
+        submit(manager, room, seat, "drop", key="build", plan=plan, **point)
+    undo = {**route, "key": "unheatpipe"}
+    manager.act(room, room.players[1].id, "command", undo)
+    assert room.state.actions[-1] == [1, undo]
+
+
 def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
     _, manager, room, _ = expedition()
     command = {"type": "talent", "id": 0, "key": "stride", "value": True}

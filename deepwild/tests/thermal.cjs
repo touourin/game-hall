@@ -5,7 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const scope={};scope.window=scope;
-const modules=['liquid','gas','thermal','ducts','plumbing','power','world','expedition'];
+const modules=['liquid','gas','thermal','heat','ducts','plumbing','power','world','expedition'];
 const {Thermal,Gas,Liquid,Geology,Power,Expedition}=vm.runInNewContext(
  modules.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n')+
  '\n;({Thermal,Gas,Liquid,Geology,Power,Expedition})',scope);
@@ -38,7 +38,7 @@ test('heat crosses natural rock and reaches air without crossing the map seam',(
  assert(Thermal.at(w,center)>Thermal.at(w,center+1));
  assert(Thermal.at(w,center+1)>30);
  assert.equal(Thermal.at(w,idx(0,2)),22);
- assert.equal(Thermal.at(w,center-1),820);
+ assert(Thermal.at(w,center-1)<820&&Thermal.at(w,center-1)>750,'magma loses heat to the rock');
  assert.equal(w.tiles[center],2)
 });
 
@@ -146,10 +146,24 @@ test('hot fluids carry energy to a cold tank and mix by quantity',()=>{
  assert.equal(Thermal.at(w,idx(2)),80)
 });
 
+function exhaust(w,devices){
+ // Through a player-built partition and into a separate air pocket.
+ const x=devices[1].x;
+ devices.push({kind:'radiator',x:12,y:5});
+ for(let y=4;y<=6;y++)for(let j=11;j<=13;j++)air(w,idx(j,y));
+ w.heatPipes={};
+ for(let j=x;j<=12;j++){
+  const i=idx(j);
+  if(w.tiles[i])w.tiles[i]=9;
+  w.heatPipes[i]=1
+ }
+}
+
 test('powered cooling is local, does not cross a barrier and stops on loss of power',()=>{
  const w=box(40),devices=[{kind:'battery',x:6,y:5,charge:100},{kind:'cooler',x:7,y:5,target:22}];
  for(let y=3;y<=7;y++)for(let x=5;x<=9;x++)air(w,idx(x,y));
  air(w,idx(11));
+ exhaust(w,devices);
  w.wires={[idx(6)]:1,[idx(7)]:1};
  Power.init(w,devices);
  advance(w,5,devices);
@@ -167,6 +181,7 @@ test('subzero setting makes a frozen pool, and stored heat is identical after re
  const w=box(5),devices=[{kind:'battery',x:6,y:5,charge:100},{kind:'cooler',x:7,y:5,target:-10}];
  for(let y=4;y<=6;y++)for(let x=5;x<=9;x++)air(w,idx(x,y));
  liquid(w,idx(9,6),'water',7);
+ exhaust(w,devices);
  w.wires={[idx(6)]:1,[idx(7)]:1};
  Power.init(w,devices);advance(w,2,devices);
  const replay=copy(w),devices2=copy(devices);

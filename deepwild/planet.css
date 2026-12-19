@@ -181,14 +181,14 @@
 /* Electrical tools and the pinned circuit inspector. */
 #electricity{color:#ffdd86}
 #electricity.fault{box-shadow:0 0 0 2px #ff8165,0 2px 10px #47121a8c}
-#colonyNav:has(:is(#powerTools,#ductTools,#waterTools):not([hidden])) #starter{display:none}
-#powerTools{grid-column:span 2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;gap:4px;border-color:#dfaf64}
-#colonyNav #powerTools button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;padding:4px 0;font-size:11px;gap:2px;white-space:nowrap;border-radius:6px}
-#powerTools canvas{width:25px;height:25px}
-#powerTools b{font:25px/25px Arial;color:#ff977a}
-#powerTools .current b{color:#603024}
+#colonyNav:has(:is(#powerTools,#thermalTools,#ductTools,#waterTools):not([hidden])) #starter{display:none}
+:is(#powerTools,#thermalTools){grid-column:span 2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;gap:4px;border-color:#dfaf64}
+#colonyNav :is(#powerTools,#thermalTools) button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;padding:4px 0;font-size:11px;gap:2px;white-space:nowrap;border-radius:6px}
+:is(#powerTools,#thermalTools) canvas{width:25px;height:25px}
+:is(#powerTools,#thermalTools) b{font:25px/25px Arial;color:#ff977a}
+:is(#powerTools,#thermalTools) .current b{color:#603024}
 #powerTools button small{font:600 10px system-ui}
-#colonyNav #powerTools #powerState{grid-column:span 4;font-size:11px;min-height:0!important;text-align:center;color:#ffad8b;padding:5px 0 1px;border-top:1px solid #ffcf7a45}
+#colonyNav #powerTools #powerState{grid-column:span 3;font-size:11px;min-height:0!important;text-align:center;color:#ffad8b;padding:5px 0 1px;border-top:1px solid #ffcf7a45}
 #colonyNav #powerTools #powerState:disabled{color:#ffde8a;opacity:1;background:none;cursor:default}
 #meter:has(#powerMeter:not([hidden])){border-color:#e9b967;width:225px}
 #meter.electro #meterMix,#meter.electro #depthLine,#meter.electro #meterState,#meter.electro #liquidMix{display:none}
@@ -209,15 +209,15 @@
 #powerReset{background:#ffd17a;color:#34220f;border-color:#f7df91}
 #powerReset:disabled{opacity:.45}
 @media(max-width:1350px),(max-height:690px){
- #colonyNav #powerTools button{min-height:0!important;padding:2px 0!important;font-size:10px!important}
- #powerTools{gap:2px;padding:4px}
- #powerTools canvas{width:21px;height:21px}
+ #colonyNav :is(#powerTools,#thermalTools) button{min-height:0!important;padding:2px 0!important;font-size:10px!important}
+ :is(#powerTools,#thermalTools){gap:2px;padding:4px}
+ :is(#powerTools,#thermalTools) canvas{width:21px;height:21px}
  #powerState{font-size:10px}
  #meter:has(#powerMeter:not([hidden])){width:190px;padding:7px 9px}
  #powerMeter,#powerMeter b,.powerButtons button{font-size:11px}
 }
 @media(max-width:950px),(max-height:660px){
- #colonyNav:has(#powerTools:not([hidden])) #mission{display:none}
+ #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) #mission{display:none}
  #colonyNav #powerTools #powerState,#powerTools button small{font-size:9px!important}
  #meter:has(#powerMeter:not([hidden])){width:165px;padding:6px 7px;max-height:calc(100vh - 180px);overflow-y:auto}
  #powerMeter,#powerMeter b,#powerMeter small,.powerButtons button{font-size:10px}
@@ -226,9 +226,9 @@
  .powerButtons button{padding:4px 2px}
 }
 @media(max-height:510px){
- #colonyNav:has(#powerTools:not([hidden])){top:85px;gap:3px;max-height:calc(100vh - 153px);overflow:auto}
- #colonyNav:has(#powerTools:not([hidden])) #mode,#colonyNav:has(#powerTools:not([hidden])) [data-op=crew]{display:none}
- #powerTools canvas{width:16px;height:16px}
+ #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])){top:85px;gap:3px;max-height:calc(100vh - 153px);overflow:auto}
+ #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) #mode,#colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])) [data-op=crew]{display:none}
+ :is(#powerTools,#thermalTools) canvas{width:16px;height:16px}
  #powerMeter .powerTrack{height:4px}
  #meter:has(#powerMeter:not([hidden])){max-height:calc(100vh - 146px)}
 }
@@ -254,10 +254,13 @@
 /* Local temperature overlay. Keep the toggle available during expeditions. */
 #thermalToggle{color:#a0ebf9}
 #hud.surveying #colonyNav #starter{grid-column:span 1}
-#hud:not(.planning) #thermalToggle,#colonyNav:has(#starter[hidden],:is(#powerTools,#ductTools,#waterTools):not([hidden])) #thermalToggle{grid-column:span 2}
-#thermalTools{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-color:#78c9d6}
-#colonyNav #thermalTools button{min-width:0;min-height:0;padding:3px 1px;border-radius:5px;gap:4px;font-size:12px}
-#thermalTools canvas{width:24px;height:24px}
+#hud:not(.planning) #thermalToggle,#colonyNav:has(#starter[hidden],:is(#powerTools,#thermalTools,#ductTools,#waterTools):not([hidden])) #thermalToggle{grid-column:span 2}
+#thermalTools{border-color:#ef9a72}
+#heatState{grid-column:1/-1;text-align:center;font-size:11px;color:#ffd5a5;padding:5px 0 1px;border-top:1px solid #ffbf9a45}
+#heatInfo{margin-top:6px;border-top:1px solid #ffbf9a45;padding-top:5px;color:#ffd6a5;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
+#colonyNav #powerTools [data-op=v-tool-turbine]{flex-direction:row;min-height:0;padding:1px 0}
+#colonyNav #powerTools [data-op=v-tool-turbine]:not(.current){background:#613928}
+#colonyNav #powerTools [data-op=v-tool-turbine] canvas{width:17px;height:17px}
 #hud.thermal #legend,#hud:has(#meter:not([hidden])) #thermalLegend{display:none}
 #thermalLegend{position:absolute;bottom:48px;left:var(--edge);width:246px;padding:9px 11px;border-color:#7aa6a7;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
 #thermalLegend>div:first-child{display:flex;align-items:center;justify-content:space-between;color:#ffda95;margin-bottom:7px}
@@ -273,35 +276,69 @@
 #targetChoices button{font-size:12px;font-weight:600;min-height:28px;padding:2px;border-radius:5px;background:#183f48;color:var(--tint);border:1px solid #98c4ad5c}
 #targetChoices button:not(.current){color:color-mix(in srgb,var(--tint) 74%,white)}
 @media(max-width:1200px){
- #thermalLegend{bottom:133px}
+ #thermalLegend{bottom:171px}
 }
 @media(max-width:950px),(max-height:650px){
- #colonyNav #thermalTools button{font-size:10px!important;gap:3px;padding:2px 1px!important}
- #thermalTools canvas{width:18px;height:18px}
- #thermalLegend{bottom:105px;width:212px;padding:6px;font-size:10px}
+ #heatState,#heatInfo{font-size:10px}
+ #colonyNav #powerTools [data-op=v-tool-turbine] canvas{display:none}
+ #thermalLegend{bottom:149px;width:212px;padding:6px;font-size:10px}
  #thermalScale span{font-size:9px}
  #meterTemperature,#targetLabel{font-size:10px}
  #coolerControls{margin:4px 0}
  #targetChoices button{min-height:25px;font-size:11px}
 }
+@media(max-width:950px){
+ #notice:not([hidden])~#thermalLegend{display:none}
+}
+@media(max-height:810px){
+ #hud:has(#meter.heat:not([hidden])) #crewList{display:none}
+}
+@media(max-height:650px){
+ #meter.heat :is(#meterMix,#depthLine.empty,#meterState){display:none}
+}
+@media(min-width:671px) and (max-width:1200px) and (min-height:511px){
+ #hud #meter.heat{bottom:clamp(148px,23vh,175px);max-height:calc(100vh - 265px)}
+}
 @media(max-width:670px) and (min-height:511px){
  #hud.surveying #speed{top:96px}
  #hud.surveying #colonyNav{top:132px}
- #colonyNav:has(#thermalTools:not([hidden])) #mission{display:none}
  #hud #thermalLegend{bottom:157px;left:50%;transform:translateX(-50%)}
  #hud:not(.planning) #thermalLegend{bottom:180px}
- #notice:not([hidden])~#thermalLegend{display:none}
- #hud:has(#meter:not([hidden]) #coolerControls:not([hidden])) #crewList{display:none}
- #hud:has(#meter:not([hidden]) #coolerControls:not([hidden])) #notice:not([hidden])~#context{display:none}
- #meter:has(#coolerControls:not([hidden])):not(.electro) :is(#meterMix,#depthLine.empty,#meterState){display:none}
+ /* Dock the palette below the map on phones so both heat circuits remain visible. */
+ #hud:not(:has(#meter:not([hidden]))) #thermalTools,#probe.current~#thermalTools{position:fixed;bottom:157px;left:var(--edge);right:var(--edge);grid-template-columns:repeat(8,minmax(0,1fr))}
+ #hud:has(#thermalTools:not([hidden])):has(#probe.current) #meter{display:none}
+ #hud:has(#thermalTools:not([hidden])) #thermalLegend{bottom:236px}
+ #hud.planning.thermal #notice{bottom:119px;font-size:10px;padding:3px 6px}
+ #hud.planning.thermal #notice:not([hidden])~#planStock{display:none}
+ #hud:has(#meter.heat:not([hidden])) #crewList{display:none}
+ #meter.heat:has(#powerMeter:not([hidden])) :is(#meterMix,#depthLine.empty,#meterState){display:none}
+ #hud.planning #meter.heat{width:min(208px,calc(100vw - var(--edge)*2 - 158px));padding:5px}
+ #hud.planning.thermal #context{padding:3px 6px;line-height:1.35;font-size:10px}
+ #colonyNav #powerTools [data-op=v-tool-gasgen]{font-size:9px!important;letter-spacing:-.5px}
 }
-@media(max-width:350px) and (min-height:511px){
- #hud #meter:has(#coolerControls:not([hidden])){width:calc(100vw - var(--edge)*2 - 158px);padding:5px}
- #meter:has(#coolerControls:not([hidden])) #meterTitle{word-spacing:-2px}
+@media(max-width:670px) and (min-height:511px) and (max-height:625px){
+ #hud.planning #thermalLegend{display:none}
+ #meter.heat :is(.powerTrack,.powerData){display:none}
 }
 @media(max-height:510px){
- #hud #thermalLegend{bottom:78px}
- #colonyNav:has(#thermalTools:not([hidden])) #mission{display:none}
- #hud:has(#meter:not([hidden]) #coolerControls:not([hidden])) #crewList{display:none}
- #meter:has(#coolerControls:not([hidden])) :is(#meterMix,#depthLine.empty,#meterState,.powerTrack,.powerData){display:none}
+ #hud #thermalLegend{bottom:88px}
+ #hud.thermal #notice{max-width:calc(100vw - 366px);padding:3px;font-size:10px}
+ #hud #meter.heat{bottom:88px;max-height:calc(100vh - 175px)}
+ #meter.heat :is(.powerTrack,.powerData){display:none}
+}
+@media(max-height:374px){
+ #hud.surveying #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden])){max-height:calc(100vh - 172px);gap:2px}
+ #hud.surveying #colonyNav:has(:is(#powerTools,#thermalTools):not([hidden]))>button{padding:1px!important;min-height:20px!important}
+ #colonyNav :is(#powerTools,#thermalTools) :is(canvas,b,button small){display:none}
+ #colonyNav :is(#powerTools,#thermalTools) button{min-height:16px!important;padding:0!important}
+ #meter.heat :is(#meterTitle,#meterTemperature,#powerMeter,#heatInfo,#powerInfo){font-size:9px}
+ #meter.heat #targetLabel,#meter.heat #meterTemperature span{display:none}
+ #meter.heat #meterTemperature{position:absolute;top:5px;right:32px}
+ #meter.heat :is(#heatInfo,#powerMeter,#powerInfo,#coolerControls){padding:0;margin:1px 0}
+ #meter.heat #powerSwitch{margin-top:2px;padding:2px}
+ #hud.thermal #context{font-size:9px;padding:2px 4px!important;max-width:84%}
+}
+@media(max-width:590px) and (max-height:510px){
+ #hud.surveying #speed{gap:1px}
+ #hud.surveying #planBar{gap:4px}
 }

@@ -2,13 +2,25 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
+const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
 const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'],
  loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone',null],
  toughness=[0,1,2,2,3,4,4,999,4,1,1,1];
 function wallPlanKind(k){return k==='wall'||k==='insulated'}
+// A grid cell can carry one order per conduit layer in addition to a building.
+// Wire upgrades replace the ordinary wire, while heat pipes keep their own slot.
+function conduitLayer(k){
+ return Power.cable(k)?'wire':k==='pipe'||k==='duct'||k==='heatpipe'?k:''
+}
+function crossesWall(k){return Power.cable(k)||k==='duct'||k==='heatpipe'}
+function removesConduit(k){return ['unwire','unpipe','unduct','unheatpipe'].includes(k)}
+function planetPlan(k){
+ return !!conduitLayer(k)||Ducts.kinds.includes(k)||
+  ['insulated','cooler','collector','radiator','turbine','scrubber','gasgen','outlet'].includes(k)
+}
 function needsFloor(k){
- return !wallPlanKind(k)&&!Power.cable(k)&&!Ducts.kinds.includes(k)&&!['ladder','torch','pipe','outlet','duct'].includes(k)
+ return !wallPlanKind(k)&&!conduitLayer(k)&&!Ducts.kinds.includes(k)&&
+  !['ladder','torch','outlet','radiator','collector'].includes(k)
 }
 const plans={
  camp:[{wood:6,stone:4},'照明、休养和重生。落成后成为新的归还点，地表地下均可建。'],
@@ -27,7 +39,11 @@ const plans={
  mill:[{wood:4,stone:3,copper:2},'居民自动踩踏发电 6 kW，消耗体力。自带 20 kJ 缓冲，电线接底座。'],
  battery:[{stone:4,copper:3},'存储本线路的余电，停发时自动放电。容量 100 kJ，断线保留电量。',1],
  lamp:[{copper:2,coal:1},'用电 1 kW，照亮附近五格，令田圃生长加快 35%。',1],
- cooler:[{copper:4,stone:2},'接电后降低附近温度，按 Q 调节目标温度。运行需 3 kW，达到目标后自动待机。',1],
+ cooler:[{copper:4,stone:2},'接电并用热管连到散热器。运行需 3 kW，按 Q 调温，达标待机。',1],
+ heatpipe:[{copper:1},'1 铜制 8 节。从制冷机或集热器底座拖到散热器底座。可穿墙，与电线、水管、气管分层。',1],
+ radiator:[{copper:1,stone:1},'把热管送来的热量释放到周围。可悬挂在据点外，也可放入水池烧水。',1],
+ collector:[{copper:2,stone:2},'紧贴 120℃ 及以上的岩浆或热岩，接热管将热量送往散热器。',1],
+ turbine:[{copper:4,stone:3},'吸入通路 4 格内温度达到 100℃ 的蒸汽。发电 6 kW，储电 20 kJ，满电停机。机身侧面留空排水。',1],
  desk:[{wood:4,copper:2},'居民在此研习建造与勘探，持续积累个人经验。',1],
  bench:[{wood:5,stone:5,copper:2},'在工坊旁制作铜镐、气瓶等装备，解锁机械建筑。'],
  vent:[{stone:4,copper:3,coal:1},'向通路补充氧气，自带 120 秒燃料。接线后用电 2 kW。',1],
@@ -55,7 +71,8 @@ const packKeys=['wood','stone','coal','copper','gem','gold','seed','food','flag'
 const quick=['pick','sword','ladder','torch','wall','camp','food'];
 let s=null,w=null,page='title',panel='',chosen='pick',keys={},pointer={x:0,y:0,down:false,aim:false},
  motes=[],numbers=[],toast='',toastTime=0,alertTimer=0,uiClock=0,saveClock=0,killCause='';
-let waterPractice=false,gasPractice=false,powerPractice=false;
+let waterPractice=false,gasPractice=false,powerPractice=false,heatPractice=false;
+const inPractice=()=>waterPractice||gasPractice||powerPractice||heatPractice;
 let muted=false,zoom=1,latestSave='',saveProblem=false;
 function newGame(seed,hard,founders=[0,1],planet=null){
  w=Expedition.valid(planet)?Expedition.make(seed,planet):Geology.generate(seed);
@@ -77,7 +94,7 @@ function begin(){
 function save(){
  if(typeof Coop!=='undefined'&&Coop.live)return false;
  if(!s||s.dead||page==='title')return false;
- if(waterPractice||gasPractice||powerPractice)return true;
+ if(inPractice())return true;
  try{let data=JSON.stringify(s);localStorage.setItem(saveKey,data);latestSave=data;saveProblem=false;saveClock=0;return true}
  catch{saveProblem=true;return false}
 }
@@ -101,7 +118,8 @@ const day=()=>1+floor(s.elapsed/DAY),phase=()=>s.elapsed%DAY/DAY,nightAt=()=>cla
  near=(k,r=4)=>s.buildings.some(o=>o.kind===k&&gap(o)<=r&&o.active),
  hasCamp=(deep=false)=>s.buildings.some(o=>o.kind==='camp'&&(dep(o.y+1)>=12)===deep),
  shortage=cost=>Object.keys(cost).filter(k=>s.inv[k]<cost[k]),spend=cost=>{for(let k in cost)s.inv[k]-=cost[k]},
- canAfford=k=>Power.cable(k)&&w[k+'Stock']>0||k==='ladder'&&s.stock>0||k==='pipe'&&w.pipeStock>0||k==='duct'&&w.ductStock>0||!shortage(plans[k][0]).length;
+ canAfford=k=>Power.cable(k)&&w[k+'Stock']>0||k==='ladder'&&s.stock>0||k==='pipe'&&w.pipeStock>0||
+  k==='duct'&&w.ductStock>0||k==='heatpipe'&&w.heatStock>0||!shortage(plans[k][0]).length;
 function tell(msg,sec=2.3){if(msg===toast&&toastTime>0)return;toast=msg;toastTime=sec}
 function float(x,y,msg,col='#ffea95'){numbers.push({x,y,msg,col,a:1.12})}
 function drops(x,y,col,n=7){
@@ -143,17 +161,20 @@ function canReach(x,y,r=4.45){
 }
 function homeAt(o){return s.home&&s.home.x===o.x&&s.home.y===o.y}
 function placeReason(k,x,y,worker=false){
- if(!plans[k]||!w.landing&&['insulated','cooler','wire','heavywire','scrubber','gasgen','pipe','outlet','duct',...Ducts.kinds].includes(k))return '未知建筑';
- if(!Power.cable(k)&&k!=='pipe'&&k!=='duct'&&Expedition.protectedCell(x,y))return '着陆舱和氧泉需要保留';
- if(y<2||x<=0||x>=w.w-1||y>=w.h-1||block(x,y)&&!((Power.cable(k)||k==='duct')&&block(x,y)===9))return '请选择空地';
+ if(!plans[k]||!w.landing&&planetPlan(k))return '未知建筑';
+ if(!conduitLayer(k)&&Expedition.protectedCell(x,y))return '着陆舱和氧泉需要保留';
+ if(y<2||x<=0||x>=w.w-1||y>=w.h-1||block(x,y)&&!(crossesWall(k)&&block(x,y)===9))return '请选择空地';
  if(!worker&&!canReach(x,y))return '走近一些，或先挖开挡路的岩层';
+ if(conduitLayer(k)&&plans[k][2]&&!s.foundry)return '先建造一座工坊';
+ if(k==='heatpipe'){
+  if(Heat.hasPipe(w,x,y))return '这里已有热管';
+  return canAfford(k)?'':'缺少铜矿'
+ }
  if(Power.cable(k)){
-  if(plans[k][2]&&!s.foundry)return '先建造一座工坊';
   if(Power.has(w,x,y)>=Power.rating(k))return '这里已有电线';
   return canAfford(k)?'':'缺少铜矿'
  }
  if(k==='duct'){
-  if(!s.foundry)return '先建造一座工坊';
   if(Ducts.has(w,x,y)||Ducts.port(at(x,y)))return '此处已有气管或气路设备';
   return canAfford(k)?'':'缺少石料'
  }
@@ -195,6 +216,12 @@ function place(k,x,y,worker=false){
   if(b&&Power.demand(b))b.electric=true;
   sound('build');return true
  }
+ if(k==='heatpipe'){
+  if(!w.heatStock){spend(plans[k][0]);w.heatStock=Heat.bundle}
+  w.heatStock--; (w.heatPipes??={})[y*w.w+x]=1;
+  Heat.invalidate(w);
+  sound('build');return true
+ }
  if(k==='duct'){
   if(!w.ductStock){spend(plans.duct[0]);w.ductStock=Ducts.bundle}
   w.ductStock--; (w.ducts??={})[y*w.w+x]=0;
@@ -214,7 +241,11 @@ function place(k,x,y,worker=false){
   if(k==='insulated')(w.insulation??={})[i]=1
  }else{
   let o={kind:k,x,y,active:true,age:0,fuel:['vent','pump','turret','scrubber','gaspump'].includes(k)?120:null,cd:0};
-  if(k==='cooler')o.target=22;
+  if(Heat.device(o)){
+   o.active=false;
+   if(k==='cooler')o.target=22;
+   Heat.invalidate(w)
+  }
   if(w.landing&&Power.device(o)){
    if(Power.demand(o)&&Power.has(w,x,y))o.electric=true;
    if(Power.electrical(o)||!Power.demand(o))o.active=false
@@ -243,6 +274,13 @@ function unwire(x,y){
  delete w.wires[i];delete w.trips[i];
  w[stock]=(w[stock]||0)+1;sound('dig');return true
 }
+function unheatpipe(x,y){
+ if(!Heat.hasPipe(w,x,y))return false;
+ delete w.heatPipes[y*w.w+x];
+ w.heatStock=(w.heatStock||0)+1;
+ Heat.invalidate(w);
+ sound('dig');return true
+}
 function unduct(x,y){
  if(!Ducts.has(w,x,y))return false;
  const i=y*w.w+x;delete w.ducts[i];
@@ -262,6 +300,7 @@ function remove(o){
  if(o.kind==='ladder')s.stock++;
  else for(let [k,v] of Object.entries(plans[o.kind][0]))s.inv[k]+=floor(v/2);
  s.buildings.splice(s.buildings.indexOf(o),1);
+ if(Heat.device(o))Heat.invalidate(w);
  if(homeAt(o))s.home=s.buildings.find(b=>b.kind==='camp')||(w.landing?{x:112,y:39}:null);
  syncAir();sound('dig');tell(o.kind==='ladder'?'已收回一节木梯':'已拆除，回收部分材料')
 }
@@ -280,10 +319,11 @@ function use(o){
  if(Ducts.port(o)&&(o.kind!=='gaspump'||o.fuel>=120))return tell(names[o.kind]+' · '+Ducts.status(o)+' · 规划时按 Q 调整');
  if(o.kind==='outlet')return tell('出水口 · '+Plumbing.status(o));
  if(o.kind==='pump'&&w.landing&&o.fuel>=120)return tell('水泵 · '+Plumbing.status(o)+' · 规划时按 Q 可控制');
+ if(Heat.device(o)&&o.kind!=='cooler')return tell(names[o.kind]+' · '+Heat.status(w,o)+' · 按 Y 查看热管');
  if(w.landing&&Power.device(o)&&(!Power.demand(o)||Power.electrical(o))){
   const m=Power.inspect(w,s.buildings,o.x,o.y);
   const status=m?.tripped?'已跳闸':o.off?'已关闭':o.active?'运行中':'待机';
-  if(o.kind==='cooler')return tell('制冷机 · '+status+' · 目标 '+(o.target??22)+'℃ · 规划时按 Q 调温');
+  if(o.kind==='cooler')return tell('制冷机 · '+status+' · '+Heat.status(w,o)+' · 目标 '+(o.target??22)+'℃ · 规划时按 Q 调温');
   return tell(names[o.kind]+' · '+status+' · 规划时按 Q 检查电路')
  }
  if(o.kind==='camp'){
@@ -330,7 +370,7 @@ function mine(x,y,worker=false){
  if(id===7)return tell('基岩无法挖穿');
  if([5,6,8].includes(id)&&!s.gear.axe)return tell('需要铜芯镐 · 在工坊旁按 C 制作');
  let o=at(x,y-1);
- if(o&&!['ladder','torch','outlet',...Ducts.kinds].includes(o.kind))return tell('这是建筑地基 · 按住 X 点击建筑拆除');
+ if(o&&needsFloor(o.kind))return tell('这是建筑地基 · 按住 X 点击建筑拆除');
  let above=thing(x,y-1);
  if(above&&!(above.ready>s.elapsed))return tell('请先收取上方的'+names[above.kind]);
 
@@ -416,7 +456,13 @@ function hit(x,y,auto=false,secondary=false){
   if(pointer.down)pointer.down=false;
   return use(o)
  }
- if(keys.KeyX){if(unwire(x,y))return tell('已收回一节电线');if(unduct(x,y))return tell('已收回一节气管');if(unpipe(x,y))return tell('已收回一节输水管');return tell('选中建筑再拆除')}
+ if(keys.KeyX){
+  if(unwire(x,y))return tell('已收回一节电线');
+  if(unduct(x,y))return tell('已收回一节气管');
+  if(unpipe(x,y))return tell('已收回一节输水管');
+  if(w.landing&&unheatpipe(x,y))return tell('已收回一节热管');
+  return tell('选中建筑再拆除')
+ }
  if(o)return collect(o);
  if(block(x,y))return mine(x,y);
  if(auto)tell('靠近资源按 E · 按住 S + E 往脚下挖',1.2)

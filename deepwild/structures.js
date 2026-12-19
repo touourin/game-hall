@@ -541,6 +541,85 @@
     box(2.7,-4.1,8.8,2.8,.78,soot);
     for(let i=0;i<3;i++)box(3.6+i*2.57,-3.53,1.76,1.56,.3,on?'#ffd956':'#565777',null)
   }
+  // The collector and radiator both fit a single tile, including in a
+  // vertical shaft. The copper jaws and the ribbed sink have distinct profiles.
+  function heatpipe(on){
+    box(-7,-10.6,14,5.2,1,grad(0,-10.6,0,-5.4,pale,'#bf6746','#793d41'),ink,.8);
+    pen('M-6 -8H6',soot,3.36);
+    pen('M-6 -8H6',on?'#ff7353':'#a86b58',2.39);
+    pen('M-6 -8.38H6',on?'#fff0a5':'#eaa278',.67);
+    for(const x of [-5.82,5.82])local(x,-8,90,1,1,()=>brass(-3.7,-1.37,7.4,2.74))
+  }
+  function collector(on){
+    local(0,-8,0,1,1,()=>{
+      oval(0,0,6.95,6.95,grad(-4,-6,4,7,'#fff1cd','#a46749','#602d42'),ink,.8);
+      oval(0,0,5.58,5.58,soot,ink,.4);
+      for(let j=0;j<4;j++)local(0,0,90*j,1,1,()=>{
+        path('M-6.65 -3.18L-7.47 -6.11Q-7.4 -7.46 -6 -7.44L-3 -6.6L-3.86 -5.18L-2.34 -3.54L-3.55 -2.34L-5.26 -3.92Z',
+          grad(-5,-7,-3,-2,pale,'#d17b40','#844335'),ink,.58);
+        rivet(-5.76,-5.7,.79);
+        pen('M-1.2 -5.99L0 -4.98L1.2 -5.99',on?gold:'#b48062',.52)
+      });
+      path('M-4 0L0 -4.6L4 0L0 4.6Z',grad(0,-4,0,4,...(on?['#ffbd55','#ff553c','#af2640']:['#c79274','#955155','#562f49'])),ink,.63);
+      wash('M-3.4 0L0 -3.88L.84 -.86L0 3.96Z',on?'#ffb13b':'#bc6950');
+      wash('M-2.84 -.4L0 -3.8L-1.4 -.4Z',pale)
+    })
+  }
+  function radiator(on){
+    box(-6.7,-12.5,13.4,9.6,1.34,soot,ink,.63);
+    for(const y of [-12.88,-4.97])brass(-7.48,y,14.96,2.51);
+    const colors=on?['#fff8b4','#ffb146','#f65731','#a43538']:['#ebe2c7','#cc8a66','#94525b','#563348'];
+    for(let j=-2;j<=2;j++){
+      const x=j*2.8,top=-14+Math.abs(j)*.49;
+      box(x-1.2,top,2.4,-top-1.5,1.12,grad(x,top,x,-1,...colors),ink,.5);
+      pen('M'+(x-.44)+' -11.4v5.52',on?'#fffac1':'#f4bd8d',.44)
+    }
+    metal(-7.45,-4.68,14.9,2.06);
+    for(const x of [-6.36,6.36])rivet(x,-3.67,.54)
+  }
+  function heatWave(t){
+    glow(0,-9,10.4,'255,108,43',.34+.06*sin(t*4.3));
+    for(let j=-1;j<=1;j++){
+      const a=(t*.93+(j+1)*.33)%1;
+      local(j*3.8,-13-6*a,0,1,1,()=>{
+        c.globalAlpha*=sin(a*Math.PI);
+        const wisp='M0 0C-2.46 -2.34 2.32 -3.5 0 -6.1';
+        pen(wisp,'#f04f36a3',1.67);pen(wisp,'#fff0b2',.64)
+      })
+    }
+  }
+  function turbine(on){
+    // Capped steam inlet, enamel flywheel housing and brass dynamo.
+    metal(-7.65,-3.04,15.3,3.02);
+    for(const x of [-6.48,6.48])rivet(x,-1.65,.59);
+    const feed='M-4.33 -23.6V-20Q-4.33 -17.7 -.54 -17.7V-13.3';
+    pen(feed,ink,4.7);pen(feed,'#4c8e98',3.48);pen(feed,'#a6e4df',1.26);
+    brass(-7.41,-24.05,6.21,2.56);
+    box(1.31,-21.01,5.36,16.53,2.4,grad(1.3,-16,6.7,-16,pale,'#e49b3d','#773539'),ink,.72);
+    for(const y of [-19.88,-17.76,-15.64])metal(.91,y,6.17,1.6);
+    oval(-.12,-9.6,7.46,7.46,grad(-5,-16,5,-2,'#f5fddc','#78ccc1','#33829a','#194461'),ink,.79);
+    oval(-.12,-9.6,6.17,6.17,soot,ink,.55);
+    pen('M-6.55 -11Q-5.75 -14.57 -2.27 -15.89',on?'#eefff0':'#bdd2c6',.58)
+  }
+  function turbineRotor(t,on){
+    local(-.12,-9.6,on?131*t:11,1,1,()=>{
+      for(let j=0;j<8;j++)local(0,0,j*45,1,1,()=>{
+        path('M-.25 -2.08Q-3.98 -4.53 -.43 -5.69L1.32 -5.5Q-.47 -4.46 .84 -2.1Z',
+          on?'#a6fff3':'#87acb5',soot,.31)
+      })
+    });
+    oval(-.12,-9.6,2.53,2.53,on?gold:'#d77f41',ink,.44);
+    path('M-.49 -11.72H.99L.03 -9.98H1.47L-.9 -7.42L-.52 -9.11H-1.68Z',on?'#ffffde':pale,ink,.28);
+    if(!on)return;
+    glow(0,-9.6,8,'121,249,249',.23);
+    for(let j=0;j<5;j++){
+      const a=(t*1.07+j/5)%1,r=1.3+a*2.58;
+      local(-4.29+1.52*sin(5*a+j*4),-24.23-a*8.84,0,r,r,()=>{
+        c.globalAlpha*=.53*sin(a*Math.PI);
+        oval(0,0,1,.75,'#dcffff')
+      })
+    }
+  }
   function cooler(on){
     const cool=on?'#97f7ff':'#607488';
     // A low enamel compressor with a brass scroll and louvred cold outlet.
@@ -671,6 +750,7 @@
   const staticArt={
     camp,berry,boulder,fern,mushroom,crystal,bench,turret,chest,scrubber,gasgen,cooler,outlet,pipe:waterPipe,
     gaspump:gasPump,duct:gasDuct,gasfilter:gasFilter,gasout:gasOut,
+    collector,radiator,turbine,heatpipe,
     wire:on=>wireSegment(on,false),heavywire:on=>wireSegment(on,true),
     relic:on=>shrine(on,false),beacon:on=>shrine(on,true),
     pump:on=>machine(false,on),vent:on=>machine(true,on),
@@ -680,6 +760,14 @@
     switch(kind){
       case 'camp':cottageLife(t,on);break;
       case 'cooler':chill(t,on);break;
+      case 'turbine':turbineRotor(t,on);break;
+      case 'radiator':if(on)heatWave(t);break;
+      case 'collector':
+        if(on){
+          glow(0,-8,7.2,'255,85,20',.41+.1*sin(t*5));
+          star(0,-8,.64+.29*sin(t*5))
+        }
+        break;
       case 'wire':
       case 'heavywire':
         if(on)glow(0,-8,4.2,kind==='wire'?'255,225,67':'255,147,42',.19+.14*sin(t*4.7));

@@ -426,6 +426,61 @@
         line('M35 37H53M44 28V46M38 31L50 43M38 43L50 31',2.3,gold);
         oval(44,37,4,4,gold,2);flare(53,14,6,gold);
         break;
+      case 'heatpipe':
+      case 'unheatpipe': {
+        const conduit='M11 48H23Q34 48 34 37V27Q34 16 45 16H53';
+        line(conduit,21);line(conduit,15,'#d68756');line(conduit,9,'#942f3c');
+        line(conduit,5,'#ff6540');line(conduit,1.86,'#fff2b9');
+        shape('M6 36H16V60H6Z M48 4H58V28H48Z',brass(),3.1);
+        line('M9 40V47M51 8V15',2.35,chalk);
+        if(kind==='unheatpipe'){
+          line('M39 36L58 55M58 36L39 55',11);
+          line('M39 36L58 55M58 36L39 55',6.5,'#ff7f72')
+        }else line('M21 26Q15 21 20 16T20 7M11 30Q6 26 11 21',3,'#ffb371');
+        break
+      }
+      case 'collector':
+        oval(32,32,27,27,brass(),3.5);oval(32,32,21,21,'#402a3b',2.1);
+        for(let j=0;j<4;j++){
+          c.save();c.translate(32,32);c.rotate(j*Math.PI/2);
+          shape('M-24 -13L-27 -22Q-27 -27 -22 -27L-13 -24L-10 -17L-13 -10Z',
+            wash(-20,-26,-15,-12,'#fff2b0','#df863e','#a24c3d'),2.75);
+          oval(-20,-20,3,3,steel(),1.7);
+          line('M-5 -22L0 -18L5 -22',2.6,gold);
+          c.restore()
+        }
+        shape('M32 13L48 32L32 51L16 32Z',wash(28,16,35,50,'#fff0ae','#ff6841','#cc2844'),2.6);
+        fill('M32 16L35 28L32 48L18 32Z','#ffad3c');
+        fill('M32 17L27 32H21Z',chalk);flare(35,29,8);
+        break;
+      case 'radiator':
+        shape('M6 25H58V52H6Z',brass(),3);
+        for(let j=-2;j<=2;j++){
+          c.save();c.translate(32+j*10,0);
+          shape('M-4.76 24Q-4.76 15 0 15Q4.76 15 4.76 24V51Q4.76 59 0 59Q-4.76 59-4.76 51Z',
+            wash(0,16,0,58,'#fff4ab','#ff983d','#f85d3e','#ac3042'),2.43);
+          line('M-1.3 23V39',2.1,chalk);
+          if(j%2===0)line('M0 10C-5 7 4 4 0 2',3.25,'#ffbb78');
+          c.restore()
+        }
+        shape('M5 44H59V52H5Z',steel(),2.7);
+        oval(11,48,2,2,gold,1.5);oval(53,48,2,2,gold,1.5);
+        break;
+      case 'turbine':
+        shape('M6 51H56L60 59H3Z',steel());
+        line('M15 10V25L27 29',13);line('M15 10V25L27 29',7,'#77cfce');
+        shape('M7 7H24V15H7Z M40 10H55V35H40Z',brass(),2.6);
+        line('M39 14H56M39 20H56',3.6);
+        oval(31,34,23.5,23.5,wash(13,13,48,53,'#e2ffe5','#62cfcc','#166181'),3.5);
+        oval(31,34,18.7,18.7,'#153249',2.5);
+        for(let j=0;j<8;j++){
+          c.save();c.translate(31,34);c.rotate(j*Math.PI/4);
+          shape('M0 -6Q-13 -15 0 -18L5 -17Q-1 -13 3 -7Z','#a9fdeb',1.36);c.restore()
+        }
+        oval(31,34,9,9,gold,2);
+        shape('M29 25H36L32 32H37L28 43L30 36H25Z',chalk,1.5);
+        flare(45,7,7);
+        break;
       case 'cooler':
         shape('M7 44H56L60 54H4Z',brass(),3.2);
         shape('M8 20Q8 13 16 13H54Q60 13 60 20V42Q60 48 54 48H13Q8 48 8 43Z',steel(),3.3);

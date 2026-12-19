@@ -48,7 +48,14 @@
   <button class="frame planOnly" data-op="v-starter" id="starter">规划寝室</button>
   <div class="frame planOnly geo" id="thermalTools" hidden>
    <button data-op="v-tool-insulated"><canvas data-icon="insulated"></canvas>隔热墙</button>
-   <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机</button>
+   <button data-op="v-tool-cooler" title="接入 3 kW 电力，用热管排热"><canvas data-icon="cooler"></canvas>制冷机</button>
+   <button data-op="v-tool-heatpipe" title="从制冷机或集热器的底格拖到散热器"><canvas data-icon="heatpipe"></canvas>热管</button>
+   <button data-op="v-tool-radiator" title="向室外排热，或放在水边烧水"><canvas data-icon="radiator"></canvas>散热器</button>
+   <button data-op="v-tool-collector" title="紧贴岩浆或高温岩层收集热量"><canvas data-icon="collector"></canvas>集热器</button>
+   <button data-op="v-tool-turbine" title="蒸汽轮机 · 6 kW"><canvas data-icon="turbine"></canvas>轮机</button>
+   <button data-op="v-tool-wire" title="接入电网 · 普通电线 4 kW"><canvas data-icon="wire"></canvas>接电</button>
+   <button data-op="v-tool-unheatpipe"><b>×</b>拆热管</button>
+   <small id="heatState"></small>
   </div>
   <div class="frame planOnly geo" id="powerTools" hidden>
    <button data-op="v-tool-mill"><canvas data-icon="mill"></canvas>踏轮</button>
@@ -59,6 +66,7 @@
    <button data-op="v-tool-heavywire" title="重载电线 · 10 kW"><canvas data-icon="heavywire"></canvas>重载线<small>10 kW</small></button>
    <button data-op="v-tool-unwire"><b>×</b>拆线</button>
    <button data-op="v-tool-cooler"><canvas data-icon="cooler"></canvas>制冷机<small>3 kW</small></button>
+   <button data-op="v-tool-turbine" title="蒸汽轮机 · 6 kW"><canvas data-icon="turbine"></canvas>轮机</button>
    <button data-op="v-fault" id="powerState" disabled></button>
   </div>
   <div class="frame planOnly geo" id="ductTools" hidden>
@@ -102,6 +110,7 @@
   <div id="liquidMix" hidden></div>
   <div id="meterMix"></div>
   <div id="pipeInfo" hidden></div>
+  <div id="heatInfo" hidden></div>
   <section id="powerMeter" hidden>
    <div class="circuitHeading"><strong id="powerDevice"></strong><b id="powerStatus"></b></div>
    <small id="powerInfo"></small>

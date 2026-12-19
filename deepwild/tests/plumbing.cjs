@@ -10,7 +10,7 @@ const sandbox = {};
 sandbox.window = sandbox;
 vm.runInNewContext(worldScript('liquid'), sandbox, {filename:'liquid.js'});
 const P = vm.runInNewContext(worldScript('plumbing') + '\n;Plumbing', sandbox, {filename:'plumbing.js'});
-for(const name of ['gas','ducts'])vm.runInNewContext(worldScript(name),sandbox,{filename:name+'.js'});
+for(const name of ['gas','thermal','heat','ducts'])vm.runInNewContext(worldScript(name),sandbox,{filename:name+'.js'});
 const Power = vm.runInNewContext(worldScript('power') + '\n;Power', sandbox, {filename:'power.js'});
 vm.runInNewContext(worldScript('world'), sandbox, {filename:'world.js'});
 const {Geology,Liquid} = sandbox.window;

@@ -56,6 +56,7 @@ const Liquid=window.Liquid=(()=>{
  function set(w,i,k,n){
   if(!Object.hasOwn(units,k)||!Number.isInteger(n)||n<0||n>capacity||
     !Number.isInteger(i)||i<0||i>=w.water.length||w.tiles[i]&&n)throw Error('Invalid liquid cell');
+  if(k==='lava'&&n&&w.temp)w.temp[i]=82000;
   w.water[i]=n;write(w,i,n*units[k])
  }
  // Internal quantity changes are paired: move, convert, or consume as fuel.
@@ -77,7 +78,7 @@ const Liquid=window.Liquid=(()=>{
   for(const k of order){
    const moved=Math.min(left,amount(w,from,k));
    if(!moved)continue;
-   if(w.temp)Thermal.carryLiquid(w,from,to,moved);
+   if(w.temp)Thermal.carryLiquid(w,from,to,moved,k);
    change(w,from,k,-moved);change(w,to,k,moved);
    left-=moved;if(!left)break
   }
@@ -165,7 +166,7 @@ const Liquid=window.Liquid=(()=>{
  }
  function canHarden(w,i,buildings,actors){
   const x=i%w.w,y=Math.floor(i/w.w),here=p=>p.x===x&&p.y===y;
-  if(w.pipes?.[i]!==undefined||w.ducts?.[i]!==undefined||w.wires?.[i])return false;
+  if(w.pipes?.[i]!==undefined||w.ducts?.[i]!==undefined||w.wires?.[i]||w.heatPipes?.[i])return false;
   if(w.landing&&Math.abs(x-w.landing.x)<=1&&Math.abs(y-w.landing.y)<=2)return false;
   if(w.springs?.some(o=>x===o.x&&(y===o.y||y===o.y+1)))return false;
   return !buildings.some(b=>b.x===x&&b.y>=y&&b.y<=y+(b.kind==='camp'?2:1))&&!w.props?.some(here)&&

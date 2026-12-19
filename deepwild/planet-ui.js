@@ -14,7 +14,8 @@ const Orbit=(()=>{
    let site=travel&&(w.planet===i?w:visited?.w);
    let goal=site?.seal?'✓ 已获得古印':site?.fieldwork?'连通氧泉即可取得古印':Expedition.goals[i];
    return '<button style="--planet:'+q.color+'" class="planet" data-op="orbit-'+i+'" '+(why?'disabled':'')+'><canvas width="400" height="300" data-world="'+i+'"></canvas><b>'+q.name+'</b><strong>'+q.type+'</strong><span>'+q.bio+'<small>勘探目标　'+goal+'</small></span><em>'+tag+'</em></button>'
-  }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选两名居民。':'挑选两名居民，也可以随机招募。')+'</p>')
+  }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选两名居民。':'挑选两名居民，也可以随机招募。')+'</p>')+
+   (!dual&&!travel?button('heattrial','地热演练 · 不占存档','option wide'):'')
  }
  function select(i){
   if(page==='run'){
@@ -73,7 +74,7 @@ const Orbit=(()=>{
  // Measure the HUD at its own refresh rate, not for every animation frame.
  function hud(){
   if(!ColonyUI.thermal)legend();
-  panels=['health','timeBox','minimap','colonyNav','crewList','planStock','planBar','speed','context','legend','thermalLegend','meter','notice','warn']
+  panels=['health','timeBox','minimap','colonyNav','thermalTools','crewList','planStock','planBar','speed','context','legend','thermalLegend','meter','notice','warn']
    .map(id=>$(id).getBoundingClientRect()).filter(r=>r.width&&r.height)
  }
  // Only show fluids and ice in the surveyed area currently in view.
@@ -194,8 +195,31 @@ const Orbit=(()=>{
    if(!compact)tag(126.6,40.8,'抽出 CO₂','#ffb1bd');
    c.restore();return
   }
-  if(ColonyUI.thermal)for(const b of s.buildings){
-   if(b.kind==='cooler')degrees(b.x,b.y,b.active?'制冷中':'制冷机',1.6)
+  if(ColonyUI.thermal||ColonyUI.heating)for(const b of s.buildings){
+   if(!known(b.x,b.y))continue;
+   if(b.kind==='cooler')degrees(b.x,b.y,b.active?'制冷中':'制冷机',1.6);
+   if(b.kind==='turbine'){
+    // Leave a second row for a radiator mounted beside the steam inlet.
+    const rise=Math.max(1.6*cell,cell+(small?25:30));
+    if(b.active)tag(b.x+.5,b.y-rise/cell,compact?'6 kW':'蒸汽发电 · 6 kW','#acfdf3',rise);
+    else degrees(b.x,b.y,'蒸汽轮机',2)
+   }
+   if(b.kind==='collector'||b.kind==='radiator'){
+    if(b.heatRate>0){
+     const verb=b.kind==='collector'?'集热':'散热';
+     tag(b.x+.5,b.y-1,verb+' '+Number(b.heatRate.toFixed(1))+' kW','#ffbc86',1.12*cell)
+    }else degrees(b.x,b.y,names[b.kind],1.5)
+   }
+  }
+  // Player-built boilers aren't marked by world generation. Make the
+  // liquid temperature visible just below each coil, even for a new pool.
+  if(ColonyUI.thermal&&!compact)for(const b of s.buildings){
+   if((b.kind==='collector'||b.kind==='radiator')&&b.y+1<w.h&&known(b.x,b.y)){
+    const i=(b.y+1)*w.w+b.x;
+    if(!known(b.x,b.y+1)||!w.water[i]||at(b.x,b.y+1))continue;
+    const key=Liquid.kind(w,i),name=Liquid.amount(w,i,key)<w.water[i]?'混合液':Liquid.types[key].name;
+    degrees(b.x,b.y+1,name)
+   }
   }
   atmosphere(w.landing.x,w.landing.y-5,'着陆舱 · ');
   for(const spring of w.springs){
