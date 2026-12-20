@@ -199,6 +199,66 @@ const Thermal=window.Thermal=(()=>{
   if(w.water[i])return 1+Liquid.mass(w,i);
   return w.gas[i]&&Gas.amount(w.gas[i],steam)>=25?3:1
  }
+ // Each segment exchanges a fraction of the heat needed to bring the
+ // passing parcel and its surroundings to the same temperature.
+ const lines={};
+ for(const layer of ['pipe','duct']){
+  for(const [prefix,rate] of [['',.05],['insulated',.002],['radiant',.5]]){
+   lines[prefix+layer]=Object.freeze({layer,rate})
+  }
+ }
+ Object.freeze(lines);
+ const lineLayer=key=>Object.hasOwn(lines,key)?lines[key].layer:'';
+ const lineRate=key=>lines[key]?.rate;
+ const lineKind=(w,layer,i)=>w[layer+'Kind']?.[i]??layer;
+ function lineTemp(w,layer,i){
+  const value=w[layer+'Temp']?.[i];
+  return w[layer+'s']?.[i]&&value!=null?value/100:null
+ }
+ function validLines(w,layer){
+  const segments=w[layer+'s'];
+  for(const key in lines){
+   if(lines[key].layer!==layer)continue;
+   const stock=w[key+'Stock'];
+   if(stock!=null&&(!Number.isSafeInteger(stock)||stock<0))return false
+  }
+  for(const name of ['Kind','Temp']){
+   const map=w[layer+name];
+   if(map===undefined)continue;
+   if(!map||typeof map!=='object'||Array.isArray(map))return false;
+   for(const [i,value] of Object.entries(map)){
+    if(!segments||!Object.hasOwn(segments,i))return false;
+    if(name==='Kind'){
+     if(typeof value!=='string'||lineLayer(value)!==layer)return false
+    }else if(!segments[i]||!w.temp||!Number.isInteger(value)||value< -27315||value>140000)return false
+   }
+  }
+  return true
+ }
+ // The route search records predecessors from the outlet back to the
+ // pump. Reverse only the actual pipe segments, skipping filter ports.
+ function lineRoute(segments,prev,start,end){
+  const cells=[];
+  for(let i=prev.get(end);i!==start;i=prev.get(i)){
+   if(segments?.[i]!==undefined)cells.push(i)
+  }
+  return cells.reverse()
+ }
+ function exchangeLine(w,layer,cells,temperature,load){
+  const readings=w[layer+'Temp'];
+  for(const i of cells){
+   const local=capacity(w,i),delta=temperature-w.temp[i];
+   const equilibrium=abs(delta)*load/(local+load);
+   const rate=lineRate(lineKind(w,layer,i));
+   // Quantise only the cell's change to 0.01°C. Debit exactly that much
+   // energy from the parcel, retaining its precision through the whole run.
+   const change=Math.sign(delta)*min(floor(equilibrium),round(equilibrium*rate));
+   w.temp[i]+=change;
+   temperature-=change*local/load;
+   readings[i]=round(temperature)
+  }
+  return temperature
+ }
  // Spend only the space the receiving radiator has reserved, in joules.
  function extract(w,b,budget){
   const target=(b.target??22)*100,rateLimit=cryogen(b.target)?430:130;
@@ -234,8 +294,9 @@ const Thermal=window.Thermal=(()=>{
   const old=Liquid.mass(w,to)+Gas.volume(w.gas[to])/100;
   mix(w,to,source,old,n*(Liquid.types[k]?.mass||1))
  }
- function carryLiquid(w,from,to,n,k){
-  mixLiquid(w,to,w.temp[from],n,k)
+ function carryLiquid(w,from,to,n,k,route){
+  const source=route?exchangeLine(w,'pipe',route,w.temp[from],n*(Liquid.types[k]?.mass||1)):w.temp[from];
+  mixLiquid(w,to,source,n,k)
  }
  // Density exchange moves both parcels simultaneously. Neither parcel
  // should pick up the destination temperature before it leaves its cell.
@@ -244,9 +305,10 @@ const Thermal=window.Thermal=(()=>{
   mix(w,top,b,Liquid.mass(w,top)-down+Gas.volume(w.gas[top])/100,up);
   mix(w,bottom,a,Liquid.mass(w,bottom)-up+Gas.volume(w.gas[bottom])/100,down)
  }
- function carryGas(w,from,to,n){
-  if(w.temp[from]===w.temp[to])return;
-  mix(w,to,w.temp[from],Gas.volume(w.gas[to])+Liquid.mass(w,to)*100,n)
+ function carryGas(w,from,to,n,route,exhaust=false){
+  const source=route?exchangeLine(w,'duct',route,w.temp[from],n/100):w.temp[from];
+  if(exhaust||source===w.temp[to])return;
+  mix(w,to,source,Gas.volume(w.gas[to])+Liquid.mass(w,to)*100,n)
  }
  function scratch(w){
   let f=buffers.get(w);
@@ -401,5 +463,6 @@ const Thermal=window.Thermal=(()=>{
   return changed
  }
  return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas,
-  machine,running,protect,crafted,materialRate,conductivity}
+  machine,running,protect,crafted,materialRate,conductivity,
+  lines,lineLayer,lineRate,lineKind,lineTemp,validLines,lineRoute}
 })();

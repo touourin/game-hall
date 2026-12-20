@@ -8,6 +8,9 @@
   }
   const ink='#241e2d', umber='#66312f', chalk='#fff7d5', gold='#ffcc5d', teal='#67ecdc';
   function icon(c, kind, x, y) {
+    // Keep the material sleeves identical in the toolbox, guide and work orders.
+    if(kind==='insulatedpipe'||kind==='radiantpipe'||kind==='insulatedduct'||kind==='radiantduct')
+      return InkProps.prop(c,kind,x,y+8);
     c.save();
     c.translate(x-8,y-8);
     c.scale(.25,.25);

@@ -2,7 +2,10 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',gaspump:'气泵',duct:'气管',gasfilter:'气体过滤器',gasout:'排气口',pump:'水泵',pipe:'输水管',outlet:'出水口',scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
+const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',
+ gaspump:'气泵',duct:'普通气管',insulatedduct:'隔热气管',radiantduct:'导热气管',gasfilter:'气体过滤器',gasout:'排气口',
+ pump:'水泵',pipe:'普通输水管',insulatedpipe:'隔热水管',radiantpipe:'导热水管',outlet:'出水口',
+ scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
 const tiles=['空地','泥土','岩石','煤层','铜脉','晶矿','玄武岩','基岩','金脉','石墙','草土','冰层'],
  loot=[null,'stone','stone','coal','copper','gem','stone',null,'gold','stone','stone',null],
  toughness=[0,1,2,2,3,4,4,999,4,1,1,1];
@@ -16,9 +19,9 @@ function wallPlanKind(k){return k==='wall'||k==='insulated'}
 // A grid cell can carry one order per conduit layer in addition to a building.
 // Wire upgrades replace the ordinary wire, while heat pipes keep their own slot.
 function conduitLayer(k){
- return Power.cable(k)?'wire':k==='pipe'||k==='duct'||k==='heatpipe'?k:''
+ return Power.cable(k)?'wire':k==='heatpipe'?k:Thermal.lineLayer(k)
 }
-function crossesWall(k){return Power.cable(k)||k==='duct'||k==='heatpipe'}
+function crossesWall(k){return Power.cable(k)||Thermal.lineLayer(k)==='duct'||k==='heatpipe'}
 function removesConduit(k){return ['unwire','unpipe','unduct','unheatpipe'].includes(k)}
 function planetPlan(k){
  return !!conduitLayer(k)||Ducts.kinds.includes(k)||
@@ -56,11 +59,15 @@ const plans={
  scrubber:[{stone:3,copper:2,coal:1},'净化 3 格内的污染氧，清除氯气、二氧化碳、硫化氢和氨气。需 2 kW 电力或燃煤。',1],
  gasgen:[{stone:4,copper:3},'用氢气、甲烷、天然气或相邻的石油与氧气发电。也可用蒸汽发电并排出淡水。6 kW，储电 20 kJ，满电停机。',1],
  gaspump:[{stone:2,copper:2,coal:1},'抽取通路 3 格内的气体。接线后优先用电 2 kW，空闲不耗电。',1],
- duct:[{stone:1},'拖动铺设密封气管，1 石做 8 节。可穿石墙，与水管分层。',1],
+ duct:[{stone:1},'每份 8 节，适合短途输气。沿途与环境换热，可穿石墙。',1],
+ insulatedduct:[{stone:2,coal:1},'每份 8 节，减少气体沿途换热。适合远送冷气或蒸汽，可穿石墙。',1],
+ radiantduct:[{copper:2},'每份 8 节，快速交换管内气体与周围的热量。可穿石墙。',1],
  gasfilter:[{stone:2,copper:1},'串在气泵与排气口之间，按 Q 选择要分出的气体，默认氧气。',1],
  gasout:[{stone:1},'向本格排气，气量满 100 时停输。按 Q 设置指定气体或余气。',1],
  pump:[{wood:2,copper:3,coal:1},'抽取通路 5 格内的液体，按 Q 指定种类。接线后优先用电 2 kW。',1],
- pipe:[{stone:1},'每份石料做 8 节。拖动连线，可从设施和梯子背后走管。',1],
+ pipe:[{stone:1},'每份 8 节，适合短途输液。沿途与环境换热，可从设施背后走管。',1],
+ insulatedpipe:[{stone:2,coal:1},'每份 8 节，减少液体沿途换热。适合把冷水送到远处。',1],
+ radiantpipe:[{copper:2},'每份 8 节，快速交换管内液体与周围的热量。在高温房间通冷水降温。',1],
  outlet:[{copper:1},'接入水管，按 Q 设置专用排口分流。排口已满时自动停输。',1],
  turret:[{wood:5,copper:4,gem:1},'自动射击视线内的敌人。自带 120 秒燃料，接电消耗 2 kW。',1],
  beacon:[{copper:8,gem:5,gold:3,flag:3},'建在任意据点附近。需要地表、地下各一座木屋和三枚古印。',1]
@@ -76,8 +83,8 @@ const traits={miner:['矿工','pick','凿击间隔缩短 28%，采掘矿脉偶�
 const packKeys=['wood','stone','coal','copper','gem','gold','seed','food','flag'];
 let s=null,w=null,page='title',panel='',chosen='pick',keys={},pointer={x:0,y:0,down:false,aim:false},
  motes=[],numbers=[],toast='',toastTime=0,alertTimer=0,uiClock=0,saveClock=0,killCause='';
-let waterPractice=false,gasPractice=false,powerPractice=false,heatPractice=false,cryoPractice=false;
-const inPractice=()=>waterPractice||gasPractice||powerPractice||heatPractice||cryoPractice;
+let waterPractice=false,gasPractice=false,powerPractice=false,heatPractice=false,cryoPractice=false,loopPractice=false;
+const inPractice=()=>waterPractice||gasPractice||powerPractice||heatPractice||cryoPractice||loopPractice;
 let muted=false,zoom=1,latestSave='',saveProblem=false;
 function newGame(seed,hard,founders=[0,1],planet=null){
  w=Expedition.valid(planet)?Expedition.make(seed,planet):Geology.generate(seed);
@@ -130,10 +137,11 @@ const bundles={
  ladder:{key:'stock',size:4},
  wire:{key:'wireStock',size:Power.bundle.wire},
  heavywire:{key:'heavywireStock',size:Power.bundle.heavywire},
- pipe:{key:'pipeStock',size:Plumbing.bundle},
- duct:{key:'ductStock',size:Ducts.bundle},
  heatpipe:{key:'heatStock',size:Heat.bundle}
 };
+for(const [kind,{layer}] of Object.entries(Thermal.lines)){
+ bundles[kind]={key:kind+'Stock',size:layer==='duct'?Ducts.bundle:Plumbing.bundle}
+}
 function spareParts(k){
  const bundle=bundles[k];
  return bundle?(k==='ladder'?s:w)[bundle.key]||0:0
@@ -142,6 +150,11 @@ function useMaterials(k){
  const bundle=bundles[k],left=spareParts(k);
  if(!left)spend(plans[k][0]);
  if(bundle)(k==='ladder'?s:w)[bundle.key]=(left||bundle.size)-1
+}
+function materialShortage(k){
+ if(canAfford(k))return '';
+ const cost=plans[k][0];
+ return '缺少'+shortage(cost).map(a=>names[a]+(cost[a]-s.inv[a])).join('、')
 }
 function tell(msg,sec=2.3){if(msg===toast&&toastTime>0)return;toast=msg;toastTime=sec}
 function float(x,y,msg,col='#ffea95'){numbers.push({x,y,msg,col,a:1.12})}
@@ -197,13 +210,14 @@ function placeReason(k,x,y,worker=false){
   if(Power.has(w,x,y)>=Power.rating(k))return '这里已有电线';
   return canAfford(k)?'':'缺少铜矿'
  }
- if(k==='duct'){
+ const line=Thermal.lineLayer(k);
+ if(line==='duct'){
   if(Ducts.has(w,x,y)||Ducts.port(at(x,y)))return '此处已有气管或气路设备';
-  return canAfford(k)?'':'缺少石料'
+  return materialShortage(k)
  }
- if(k==='pipe'){
+ if(line==='pipe'){
   if(Plumbing.has(w,x,y)||Plumbing.port(at(x,y)))return '此处已有管线或接口';
-  return canAfford(k)?'':'缺少石料'
+  return materialShortage(k)
  }
  if(wallPlanKind(k)&&w.landing){
   if(Plumbing.has(w,x,y))return '先拆除输水管';
@@ -224,8 +238,7 @@ function placeReason(k,x,y,worker=false){
   if(k==='camp'&&s.buildings.some(a=>a.kind==='camp'&&dist(x,y,a.x,a.y)<5))return '木屋之间至少间隔五格'
  }
  if(k==='beacon'&&(!hasCamp()||!hasCamp(true)||!(worker?s.buildings.some(b=>b.kind==='camp'&&dist(x,y,b.x,b.y)<=5):near('camp',5))))return '需要地表、地下两处据点，并建在木屋旁';
- if(!canAfford(k))return '缺少'+shortage(plans[k][0]).map(a=>names[a]+(plans[k][0][a]-s.inv[a])).join('、');
- return ''
+ return materialShortage(k)
 }
 function place(k,x,y,worker=false){
  // Only the resident completing a build order may turn a blueprint into terrain.
@@ -245,9 +258,11 @@ function place(k,x,y,worker=false){
   Heat.invalidate(w);
   sound('build');return true
  }
- if(k==='duct'||k==='pipe'){
-  const network=k==='duct'?(w.ducts??={}):(w.pipes??={});
-  network[y*w.w+x]=0;
+ const line=Thermal.lineLayer(k);
+ if(line){
+  const i=y*w.w+x;
+  (w[line+'s']??={})[i]=0;
+  if(k!==line)(w[line+'Kind']??={})[i]=k;
   sound('build');return true
  }
  let remnant=thing(x,y);if(remnant)w.props.splice(w.props.indexOf(remnant),1);
@@ -298,20 +313,17 @@ function unheatpipe(x,y){
  Heat.invalidate(w);
  sound('dig');return true
 }
-function unduct(x,y){
- if(!Ducts.has(w,x,y))return false;
- const i=y*w.w+x;delete w.ducts[i];
- if(w.ductFlow)delete w.ductFlow[i];
- w.ductStock=(w.ductStock||0)+1;
+function recoverLine(layer,x,y){
+ const i=y*w.w+x,network=w[layer+'s'];
+ if(network?.[i]===undefined)return false;
+ const stock=bundles[Thermal.lineKind(w,layer,i)].key;
+ delete network[i];
+ for(const suffix of ['Kind','Flow','Temp'])delete w[layer+suffix]?.[i];
+ w[stock]=(w[stock]||0)+1;
  sound('dig');return true
 }
-function unpipe(x,y){
- if(!Plumbing.has(w,x,y))return false;
- delete w.pipes[y*w.w+x];
- if(w.pipeFlow)delete w.pipeFlow[y*w.w+x];
- w.pipeStock=(w.pipeStock||0)+1;
- sound('dig');return true
-}
+function unduct(x,y){return recoverLine('duct',x,y)}
+function unpipe(x,y){return recoverLine('pipe',x,y)}
 function remove(o){
  if(o.kind==='beacon')return tell('信标已经扎根');
  if(o.kind==='ladder')s.stock++;

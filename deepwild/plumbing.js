@@ -1,6 +1,6 @@
 // Pipes occupy their own layer. A key is a cell index, its value is the
 // direction to the next cell during the last successful transfer, or zero.
-// pipeFlow carries the display colour only. A pipe stores no hidden liquid.
+// pipeFlow and pipeTemp describe the last passing parcel, not stored liquid.
 const Plumbing=(()=>{
  'use strict';
  const bundle=8,names={auto:'自动'};
@@ -21,7 +21,7 @@ const Plumbing=(()=>{
   return counter(o.sent)&&Liquid.keys.every(k=>counter(o['turn'+k]))
  }
  function valid(w,buildings=[]){
-  if(w.pipeStock!=null&&(!Number.isSafeInteger(w.pipeStock)||w.pipeStock<0))return false;
+  if(!Thermal.validLines(w,'pipe'))return false;
   if(!Array.isArray(buildings)||buildings.some(o=>port(o)&&!validPort(w,o)))return false;
   if(w.pipeFlow!==undefined){
    if(!w.pipeFlow||typeof w.pipeFlow!=='object'||Array.isArray(w.pipeFlow))return false;
@@ -134,6 +134,7 @@ const Plumbing=(()=>{
   }
   if(!pumps.length&&!w.pipes&&!w.pipeFlow)return;
   w.pipeFlow={};
+  if(w.temp)w.pipeTemp={};
   for(const key in pipes)pipes[key]=0;
   for(const b of pumps){
    const start=b.y*W+b.x;
@@ -160,7 +161,8 @@ const Plumbing=(()=>{
    if(wired&&!grid.paid.has(b)){b.state='power';continue}
    const duration=wired?0:1/6,coal=Math.min(duration,Math.max(0,b.fuel||0)),power=duration-coal;
    if(grid.power+1e-9<power){b.state='power';continue}
-   if(!Liquid.transfer(w,source,target,1,key)){b.state='empty';continue}
+   const route=w.temp&&Thermal.lineRoute(pipes,prev,start,target);
+   if(!Liquid.transfer(w,source,target,1,key,route)){b.state='empty';continue}
    grid.power=Math.max(0,grid.power-power);b.fuel=Math.max(0,(b.fuel||0)-coal);
    if(b.fuel<1e-8)b.fuel=0;
    const out=outputs.get(target);

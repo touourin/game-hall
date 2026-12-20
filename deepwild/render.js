@@ -117,15 +117,18 @@ function gasBlasts(){
 // The pipe layer is behind the furniture. Each moving glint follows the
 // actual transfer, so a dry line or a disconnected branch stays still.
 function pipework(gas=false){
- const lines=gas?w.ducts:w.pipes;
+ const layer=gas?'duct':'pipe',lines=gas?w.ducts:w.pipes;
  if(!w.landing||!lines)return;
  const ports=new Set(s.buildings.filter(gas?Ducts.port:Plumbing.port).map(o=>o.y*w.w+o.x));
  const W=w.w,phase=(s.elapsed*2.4)%1;
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  for(let key in lines){
   const i=+key,x=px(i%W+.5),y=py(floor(i/W)+.5),flow=lines[key];
-  const tint=gas?Ducts.color(w.ductFlow?.[i]||0):Liquid.types[w.pipeFlow?.[i]]?.color||'#1dadd9';
   if(x<-20||y<-20||x>cw+20||y>ch+20||!s.seen[i])continue;
+  const kind=Thermal.lineKind(w,layer,i),insulated=kind.startsWith('insulated'),radiant=kind.startsWith('radiant');
+  const temp=ColonyUI.thermal?Thermal.lineTemp(w,layer,i):null;
+  const tint=temp!=null?Thermal.color(temp):gas?Ducts.color(w.ductFlow?.[i]||0):Liquid.types[w.pipeFlow?.[i]]?.color||'#1dadd9';
+  const casing=insulated?'#a9bef0':radiant?'#fd8b44':gas?'#9aba9f':'#c2915a';
   ctx.save();ctx.translate(x,y);
   const line=new Path2D(),arms=[];
   for(let d of [1,-1,W,-W]){
@@ -136,16 +139,28 @@ function pipework(gas=false){
    arms.push([dx,dy])
   }
   if(!arms.length){line.moveTo(-5,0);line.lineTo(5,0)}
-  brush(ctx,line,null,'#132234',6);
-  brush(ctx,line,null,gas?'#9aba9f':'#c2915a',4.35);
+  const width=insulated?6.25:radiant?5.2:4.35;
+  brush(ctx,line,null,'#132234',width+1.65);
+  brush(ctx,line,null,casing,width);
   brush(ctx,line,null,flow?tint:gas?'#23534b':'#345668',3.1);
   if(arms.length!==2||arms[0][0]+arms[1][0]!==0||arms[0][1]+arms[1][1]!==0){
-   ellipse(ctx,0,0,3.23,3.23,'#dba86c',0,'#312133',.72);
+   ellipse(ctx,0,0,3.5,3.5,kind===layer?'#dba86c':casing,0,'#312133',.72);
    ellipse(ctx,0,0,1.97,1.97,flow?tint:'#47627b',0,'#574232',.48)
   }else{
    ctx.save();if(arms[0][1])ctx.rotate(Math.PI/2);
-   brush(ctx,'M-1.3 -2.6L1.3 -2.6L1.3 2.6L-1.3 2.6Z','#cf9654','#473035',.55);
-   brush(ctx,'M-.8 -1.7L.8 -1.7',null,'#ffe5a3',.73);ctx.restore()
+   if(radiant){
+    const fins='M-2 -4V4 M2 -4V4';
+    brush(ctx,fins,null,'#512833',2.5);
+    brush(ctx,fins,null,'#ff8742',1.45);
+    brush(ctx,'M-2 -3.8V-2 M2 -3.8V-2',null,'#ffeba4',.77)
+   }else if(insulated){
+    brush(ctx,'M-3 -3.4H3L1 3.4H-5Z','#a1b8eb','#394365',.65);
+    brush(ctx,'M-2 -2.4H1.8L1.3 -.9H-2.5Z','#e4f6ff')
+   }else{
+    brush(ctx,'M-1.3 -2.6L1.3 -2.6L1.3 2.6L-1.3 2.6Z','#cf9654','#473035',.55);
+    brush(ctx,'M-.8 -1.7L.8 -1.7',null,'#ffe5a3',.73)
+   }
+   ctx.restore()
   }
   if(flow){
    ctx.rotate(Math.atan2(Math.abs(flow)===1?0:flow,Math.abs(flow)===1?flow:0));

@@ -30,8 +30,9 @@ MAX_FAILURES = 3
 PLANS = frozenset(
     "camp ladder torch wall insulated cooler heatpipe radiator collector turbine "
     "fire farm door bed kitchen locker wire heavywire "
-    "mill battery lamp desk bench vent scrubber gasgen gaspump duct gasfilter "
-    "gasout pump pipe outlet turret beacon".split()
+    "mill battery lamp desk bench vent scrubber gasgen "
+    "gaspump duct insulatedduct radiantduct gasfilter gasout "
+    "pump pipe insulatedpipe radiantpipe outlet turret beacon".split()
 )
 ORDER_KEYS = PLANS.union(
     {"dig", "gather", "priority", "erase", "remove", "unpipe", "unduct", "unwire", "unheatpipe"}

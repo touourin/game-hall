@@ -98,6 +98,29 @@ test('each planet blueprint has one readable page with its actual recipe and con
  assert.equal(world(),null)
 });
 
+test('the pipe guide compares actual rates on the same layer and links the cooling loop',()=>{
+ const {FieldGuide:book,Thermal,names}=guide();
+ const pipes=Object.keys(Thermal.lines);
+ assert.equal(pipes.length,6);
+ book.open('facility');
+ for(const key of pipes){
+  book.choose('book-entry-facility:'+key);
+  const html=book.body().split('<article')[1];
+  const layer=Thermal.lineLayer(key),links=html.match(/<nav class="fb-lines".*?<\/nav>/)[0];
+  assert.ok(html.includes((layer==='duct'?'气路':'水路')+'连接示例'),key);
+  assert.equal(links.match(/aria-pressed="true"/g).length,1);
+  for(const id of pipes){
+   const same=Thermal.lineLayer(id)===layer;
+   assert.equal(links.includes('book-link-facility:'+id+'"'),same,id);
+   if(same)assert.ok(links.includes('aria-pressed="'+(id===key)+'">'+names[id]+'<b>'+Thermal.lineRate(id)*100+'%</b>'),id)
+  }
+  if(key==='radiantpipe'){
+   assert.match(html,/水冷演练/);
+   for(const id of ['pump','outlet','cooler','heatpipe','radiator'])assert.ok(html.includes('book-link-facility:'+id+'"'),id)
+  }
+ }
+});
+
 // Exercise actual worker payouts without relying on a particular random map.
 function work(key,axe){
  const id=key==='insulated'?9:Number(key);

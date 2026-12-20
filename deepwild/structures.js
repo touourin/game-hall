@@ -390,10 +390,27 @@
     pen(d,ink,w+1.4);pen(d,'#456880',w);
     pen(d,on?'#259dcc':'#657789',w*.68);pen(d,on?'#82f4ff':'#afbbc0',w*.25)
   }
-  function waterPipe(on){
+  // Cool quilted insulation and copper fins leave a sight glass at each elbow.
+  function sleeve(x,y,angle,radiant){
+    local(x,y,angle,1,1,()=>{
+      if(radiant){
+        for(const dx of [-.84,.84]){
+          box(dx-.56,-4.86,1.12,9.72,.38,grad(0,-4.8,0,4.8,'#ffdd99','#ec7033','#ffb764','#903326'),ink,.5);
+          pen('M'+(dx-.1)+' -4.12v2.35','#ffebba',.35)
+        }
+      }else{
+        box(-1.73,-3.61,3.46,7.22,.85,grad(0,-3.6,0,3.6,'#747ab7','#f2f5ff','#a3c3fa','#51527d'),ink,.57);
+        pen('M-1.33 -1.12L0 0L1.33 -1.12M-1.33 .68L0 1.8L1.33 .68','#52678d',.39)
+      }
+    })
+  }
+  function waterPipe(on,radiant){
     c.save();c.lineCap='butt';
     waterLine('M-6.8 -4.6H-.3Q3.7 -4.6 3.7 -8.6V-14',on,5.2);
     c.restore();
+    if(radiant!==undefined){
+      sleeve(-2.3,-4.6,0,radiant);sleeve(3.7,-10.3,90,radiant)
+    }
     brass(.1,-15.3,7.2,2.7);
     local(-5.9,-4.6,90,1,1,()=>brass(-3.6,-1.4,7.2,2.8));
     rivet(1.1,-14,.34);rivet(-6,-2.2,.34)
@@ -435,12 +452,16 @@
     pen('M-6.3 -10.1Q-5.4 -12.2 -3.1 -12.8',pale,.52);
     box(-4.4,-2.2,5.5,1.46,.56,on?gasGlass[0]:soot,ink,.42)
   }
-  function gasDuct(on) {
+  function gasDuct(on,radiant) {
     box(-6.5,-11.45,13,6.9,1.2,grad(0,-11.5,0,-4.6,
       ...(on?['#1b7c5e','#a4fcce','#3bc8a8','#226467']:['#434858','#91a595','#657881','#37334d'])),ink,.74);
     for(const x of [-6.16,6.16])local(x,-8,90,1,1,()=>{
       brass(-4.56,-1.36,9.12,2.72);rivet(-3.42,.08,.36);rivet(3.42,.08,.36)
     });
+    if(radiant!==undefined){
+      for(const x of [-2.71,2.71])sleeve(x,-8,0,radiant);
+      return
+    }
     for(const x of [-3.15,0,3.15])local(x,-8,0,1,1,()=>{
       const rib='M-.64 -3.38Q.68 0 -.64 3.38';
       pen(rib,ink,1.38);pen(rib,'#abce99',.65)
@@ -748,8 +769,10 @@
     })
   }
   const staticArt={
-    camp,berry,boulder,fern,mushroom,crystal,bench,turret,chest,scrubber,gasgen,cooler,outlet,pipe:waterPipe,
-    gaspump:gasPump,duct:gasDuct,gasfilter:gasFilter,gasout:gasOut,
+    camp,berry,boulder,fern,mushroom,crystal,bench,turret,chest,scrubber,gasgen,cooler,outlet,
+    pipe:on=>waterPipe(on),insulatedpipe:on=>waterPipe(on,false),radiantpipe:on=>waterPipe(on,true),
+    duct:on=>gasDuct(on),insulatedduct:on=>gasDuct(on,false),radiantduct:on=>gasDuct(on,true),
+    gaspump:gasPump,gasfilter:gasFilter,gasout:gasOut,
     collector,radiator,turbine,heatpipe,
     wire:on=>wireSegment(on,false),heavywire:on=>wireSegment(on,true),
     relic:on=>shrine(on,false),beacon:on=>shrine(on,true),
@@ -882,8 +905,9 @@
   function prop(ctx,kind,x,y,t=0,stage=1,active=true) {
     const draw=staticArt[kind];
     if(!draw)return;
-    const networkDevice=kind==='wire'||kind==='heavywire'||kind==='pump'||kind==='outlet'||kind==='pipe'||
-      kind==='gaspump'||kind==='duct'||kind==='gasfilter'||kind==='gasout';
+    const line=Thermal.lineLayer(kind);
+    const networkDevice=line||kind==='wire'||kind==='heavywire'||kind==='pump'||kind==='outlet'||
+      kind==='gaspump'||kind==='gasfilter'||kind==='gasout';
     const level=kind==='farm'?Math.round(Math.max(0,Math.min(1,stage))*12):+(stage>0&&(!networkDevice||active));
     const on=level>0,big=kind==='camp';
     // Resolve the lines again at higher zoom, keeping the cache bounded for long games.
@@ -905,7 +929,7 @@
     if(kind==='cooler')c.scale(.82,.82);
     if(kind==='gasfilter')c.scale(1,.82);
     if(kind==='fern')c.transform(1,0,sin(t*1.73+x*.04)*.053,1,0,0);
-    c.drawImage(sheet,-width/2,3-height,width,height);effects(kind,t,on);
+    c.drawImage(sheet,-width/2,3-height,width,height);effects(line||kind,t,on);
     c.restore();c=null
   }
   window.InkProps={prop}

@@ -69,17 +69,25 @@
   </div>
   <div class="frame planOnly geo" id="ductTools" hidden>
    <button data-op="v-tool-gaspump"><canvas data-icon="gaspump"></canvas>气泵</button>
-   <button data-op="v-tool-duct"><canvas data-icon="duct"></canvas>气管</button>
    <button data-op="v-tool-gasfilter"><canvas data-icon="gasfilter"></canvas>过滤器</button>
    <button data-op="v-tool-gasout"><canvas data-icon="gasout"></canvas>排气口</button>
    <button data-op="v-tool-unduct"><b>×</b>拆管</button>
+   <div class="pipeTypes" role="group" aria-label="气管材质">
+    <button data-op="v-tool-duct" title="普通气管"><canvas data-icon="duct"></canvas>普通管</button>
+    <button data-op="v-tool-insulatedduct" title="隔热气管"><canvas data-icon="insulatedduct"></canvas>隔热管</button>
+    <button data-op="v-tool-radiantduct" title="导热气管"><canvas data-icon="radiantduct"></canvas>导热管</button>
+   </div>
    <small id="ductState"></small>
   </div>
   <div class="frame planOnly geo" id="waterTools" hidden>
    <button data-op="v-tool-pump"><canvas data-icon="pump"></canvas>水泵</button>
-   <button data-op="v-tool-pipe"><canvas data-icon="pipe"></canvas>输水管</button>
    <button data-op="v-tool-outlet"><canvas data-icon="outlet"></canvas>出水口</button>
    <button data-op="v-tool-unpipe"><b>×</b>拆管</button>
+   <div class="pipeTypes" role="group" aria-label="水管材质">
+    <button data-op="v-tool-pipe" title="普通输水管"><canvas data-icon="pipe"></canvas>普通管</button>
+    <button data-op="v-tool-insulatedpipe" title="隔热水管"><canvas data-icon="insulatedpipe"></canvas>隔热管</button>
+    <button data-op="v-tool-radiantpipe" title="导热水管"><canvas data-icon="radiantpipe"></canvas>导热管</button>
+   </div>
    <small id="plumbingState"></small>
   </div>
  </div>
@@ -104,6 +112,8 @@
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
   <div id="meterTemperature" hidden><span id="temperatureMaterial"></span><b id="temperatureValue"></b></div>
   <div id="meterConduction" hidden><span>导热系数</span><b id="conductivityValue"></b></div>
+  <div id="waterReading" class="lineReading" hidden><div><span></span><b></b></div><small></small></div>
+  <div id="gasReading" class="lineReading" hidden><div><span></span><b></b></div><small></small></div>
   <section id="machineHeat" hidden>
    <div><span id="machineHeatLabel"></span><b id="machineHeatValue"></b></div>
    <div id="machineLimits" hidden></div>

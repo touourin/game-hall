@@ -5,7 +5,9 @@ const {test}=require('node:test');
 const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 const {create}=require('../coop-engine.cjs');
-const R=vm.runInNewContext(readFileSync(__dirname+'/../residents.js','utf8')+'\nResidents',{floor:Math.floor});
+const context={floor:Math.floor};context.window=context;
+const scripts=['liquid','gas','thermal','residents'].map(k=>readFileSync(__dirname+'/../'+k+'.js','utf8'));
+const R=vm.runInNewContext(scripts.join('\n;\n')+'\nResidents',context);
 const pick=look=>({type:'pick',look});
 const copy=value=>JSON.parse(JSON.stringify(value));
 
@@ -144,7 +146,7 @@ test('rare perks depend on actual work, and do not leak into old procedural look
  assert.equal(R.experience(scholar,7),10.5);
  assert.equal(R.harvest({...farmer,gather:3}),5);
  assert.equal(R.speed(builder,{kind:'build',plan:'bed'}),1.3);
- for(const plan of ['wire','heavywire','pipe','duct'])assert.equal(R.speed(builder,{kind:'build',plan}),1.6);
+ for(const plan of ['wire','heavywire',...Object.keys(context.Thermal.lines)])assert.equal(R.speed(builder,{kind:'build',plan}),1.6);
  assert.equal(R.food[farmer.trait],.85);
  for(const look of [1006,1017,1018,2**31-1])assert.equal(R.art(R.offer(1,look)),look);
  for(let look=6;look<34;look++){

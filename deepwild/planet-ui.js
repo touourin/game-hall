@@ -183,6 +183,15 @@ const Orbit=(()=>{
    const text=compact?'过热':'过热停机 · '+Thermal.label(w,b.y*w.w+b.x);
    tag(b.x+.5,b.y-1.25,text,'#ff9e83',1.5*cell)
   }
+  if(loopPractice&&w.planet===0){
+   for(const [y,name] of [[39,'供水'],[35,'回水']]){
+    if(!known(105,y))continue;
+    const t=Thermal.lineTemp(w,'pipe',y*w.w+105);
+    tag(105.5,y-1,name+' · '+(t==null?'停流':t.toFixed(1)+'℃'),t==null?'#cad4d6':Thermal.color(t),1.4*cell)
+   }
+   const room=37*w.w+118;
+   if(known(118,37))tag(118.5,37.5,'热区 · '+Thermal.label(w,room),Thermal.color(Thermal.at(w,room)))
+  }
   if(!ColonyUI.thermal&&powerPractice&&w.planet===0){
    const m=Power.inspect(w,s.buildings,116,39),gen=at(102,39),lamp=at(116,39);
    const water=at(107,43),air=at(120,39),good=Gas.breathable(w,44*w.w+123);

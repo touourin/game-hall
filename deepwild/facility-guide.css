@@ -36,6 +36,15 @@
 .fb-heat b{font-size:14px;color:var(--gold);white-space:nowrap}
 .fb-heat span:nth-child(2) b{color:#ffac8e}
 .fb-heat span:nth-child(3) b{color:var(--tint)}
+.fb-lines{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:13px;color:#c6d8d6}
+.fb-lines span{color:var(--gold);white-space:nowrap}
+.fb-lines button{display:flex;flex:1;flex-wrap:wrap;gap:0 7px;padding:5px 0;min-height:34px;
+ border:1px solid #6783838a;border-radius:7px;background:#1d383e;line-height:1.4;white-space:nowrap;--pipe:#98eeff}
+.fb-lines button[data-op$=":duct"]{--pipe:#b2ffdb}
+.fb-lines button[data-op*=":insulated"]{--pipe:#bfccff}
+.fb-lines button[data-op*=":radiant"]{--pipe:#ffb16a}
+.fb-lines b,.fb-lines [aria-pressed=true]{color:var(--pipe)}
+.fb-lines [aria-pressed=true]{border-color:var(--pipe);background:color-mix(in srgb,var(--pipe) 14%,#10272d)}
 .fb-use{margin:12px 0 0}
 .fb-routes{display:grid;gap:5px;padding:9px 0;border-block:1px solid #66888961;margin:12px 0}
 .fb-route{display:flex;align-items:center;gap:5px;font-size:12px;color:#a2c9c7}
@@ -47,6 +56,7 @@
 .fb-notes{margin-top:11px}
 .fb-notes strong{display:block;color:var(--tint);margin-bottom:2px;font-size:15px;letter-spacing:.05em}
 .fb-notes+.fb-notes strong{color:var(--gold)}
+.fb-detail:has(.fb-lines) .fb-notes strong{display:inline;margin-right:6px}
 @media(max-height:790px),(max-width:1120px){
  .fb-index{gap:5px}
  .fb-row{gap:4px;grid-template-columns:38px repeat(var(--items),minmax(0,1fr))}
@@ -57,8 +67,12 @@
  .fb-head .fg-sample{width:min(29%,111px)}
  .fb-name{gap:3px}
  .fb-name strong{font-size:25px}
+ .fb-detail:has(.fb-lines) .fg-sample{width:min(28%,96px)}
+ .fb-detail:has(.fb-lines) :is(.fb-passive,.fb-heat-note){font-size:12px;margin-top:6px}
  .fb-cost{padding:7px 8px}
  .fb-cost div{column-gap:8px}
+ .fb-lines{font-size:12px;gap:4px}
+ .fb-lines button{gap:0 4px}
  .fb-use,.fb-notes,.fb-routes{margin-block:8px 0}
  .fb-notes,#content .fb-use{line-height:1.55}
  .fb-routes{padding-block:7px}
@@ -100,6 +114,10 @@
  .fb-notes,#content .fb-use{font-size:13px;line-height:1.55}
  .fb-notes strong{display:inline;margin-right:6px}
  .fb-route>b{display:none}
+}
+@media(max-width:430px){
+ .fb-lines>span{text-align:center}
+ .fb-lines span span{display:block}
 }
 @media(max-width:390px){
  .fb-route{gap:2px}

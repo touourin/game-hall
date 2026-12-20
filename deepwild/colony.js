@@ -132,14 +132,26 @@ const Colony=(()=>{
   if(j.heatpipe)return !Heat.hasPipe(w,x,y);
   if(j.plan==='heatpipe')return Heat.hasPipe(w,x,y);
   if(j.duct)return !Ducts.has(w,x,y);
-  if(j.plan==='duct')return Ducts.has(w,x,y)||Ducts.port(at(x,y));
   if(j.pipe)return !Plumbing.has(w,x,y);
-  if(j.plan==='pipe')return Plumbing.has(w,x,y)||Plumbing.port(at(x,y));
+  const line=Thermal.lineLayer(j.plan);
+  if(line==='duct')return Ducts.has(w,x,y)||Ducts.port(at(x,y));
+  if(line==='pipe')return Plumbing.has(w,x,y)||Plumbing.port(at(x,y));
   if(kind==='build')return !!at(x,y)||block(x,y)===9&&wallPlanKind(j.plan);
   if(kind==='remove')return !at(x,y)||at(x,y).kind==='beacon';
   return false
  }
  function cancel(j){for(let r of active)if(r.job===j)reset(r)}
+ // A single order in the list is more specific than an erase rectangle.
+ // Remove its preparation jobs, but leave independent utility layers alone.
+ function drop(order){
+  const prepares=order.kind==='build'&&!conduitLayer(order.plan)||order.kind==='dig'&&order.parent==null;
+  const cell=order.y*w.w+order.x;
+  s.colony.orders=s.colony.orders.filter(j=>{
+   if(j!==order&&!(prepares&&j.parent===cell))return true;
+   cancel(j);return false
+  });
+  wakeWorkers();changed();sound('ui');save()
+ }
  function reset(r){Object.assign(r,idle());r.wait=.08}
  function order(k,x,y,{priority=0,parent,owner}={}){
   let list=s.colony.orders;
@@ -184,7 +196,8 @@ const Colony=(()=>{
    if(!Ducts.has(w,x,y)||!add('remove'))return 0;
    list[list.length-1].duct=true;return 1
   }
-  if(k==='duct'){
+  const line=Thermal.lineLayer(k);
+  if(line==='duct'){
    if(block(x,y)&&block(x,y)!==9||Ducts.has(w,x,y)||Ducts.port(at(x,y))||
       list.some(j=>j.x===x&&j.y===y&&Ducts.kinds.includes(j.plan)))return 0;
    return add('build',k)
@@ -193,7 +206,7 @@ const Colony=(()=>{
    if(!Plumbing.has(w,x,y)||!add('remove'))return 0;
    list[list.length-1].pipe=true;return 1
   }
-  if(k==='pipe'){
+  if(line==='pipe'){
    if(block(x,y)||Plumbing.has(w,x,y)||Plumbing.port(at(x,y))||
       list.some(j=>j.x===x&&j.y===y&&(wallPlanKind(j.plan)||j.plan==='pump'||j.plan==='outlet')))return 0;
    return add('build',k)
@@ -207,7 +220,7 @@ const Colony=(()=>{
   if(k==='gather'||k==='remove')return finished({kind:k,x,y})?0:add(k);
   if(!plans[k]||at(x,y)||block(x,y)===7||wallPlanKind(k)&&block(x,y))return 0;
   if(list.some(o=>o.kind==='build'&&o.x===x&&o.y===y&&
-    (!conduitLayer(o.plan)||o.plan==='pipe'&&wallPlanKind(k))))return 0;
+    (!conduitLayer(o.plan)||Thermal.lineLayer(o.plan)==='pipe'&&wallPlanKind(k))))return 0;
   if(list.length>MAX-6)return 0;
   const o=thing(x,y),prerequisite={priority,parent:y*w.w+x,owner};
   if(o&&!(o.ready>s.elapsed)){
@@ -216,7 +229,7 @@ const Colony=(()=>{
   }
   if(k==='pump'||k==='outlet'||Ducts.kinds.includes(k)){
    const layer=Ducts.kinds.includes(k)?'duct':'pipe';
-   const end=list.find(j=>j.x===x&&j.y===y&&j.plan===layer);
+   const end=list.find(j=>j.x===x&&j.y===y&&Thermal.lineLayer(j.plan)===layer);
    if(end){cancel(end);list.splice(list.indexOf(end),1)}
   }
   if(block(x,y))order('dig',x,y,prerequisite);
@@ -756,6 +769,6 @@ const Colony=(()=>{
   }
   if(data.scheduler)({scanTimer,leaderTimer,obstacleTimer,ores}=data.scheduler)
  }
- return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,millRate,recruitCost,recruit,pass,priority,starter,assign,order,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
+ return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,millRate,recruitCost,recruit,pass,priority,starter,assign,order,drop,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
   get active(){return active},get planning(){return planning},set planning(on){planning=on}}
 })();

@@ -93,7 +93,7 @@ const Decisions=(()=>{
    case 'drop':case 'boost':{
     let j=c.orders.find(j=>j.x===a.x&&j.y===a.y&&j.kind===k&&j.plan===a.plan);
     if(!j)return '工单已变更';
-    if(a.type==='drop')Colony.assign('erase',j,j,seat);
+    if(a.type==='drop')Colony.drop(j);
     else j.priority=a.value?1:0;
     return ''
    }

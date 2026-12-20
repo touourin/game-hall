@@ -99,12 +99,24 @@
 
 /* The construction palette is narrow enough to leave the inlet in view. */
 #hud.surveying #colonyNav #probe,#plumbing{grid-column:span 1;padding:4px;color:#9bdfef}
-#waterTools{grid-column:span 2;display:grid;grid-template-columns:repeat(4,1fr);padding:5px;gap:3px;border-color:#699eab}
-#colonyNav #waterTools button{flex-direction:column;font-size:11px;gap:3px;white-space:nowrap;padding:5px 0;border-radius:5px}
-#waterTools canvas{width:26px;height:26px}
-#waterTools b{font:25px/26px Arial;color:#f7a78d}
-#waterTools .current b{color:#673627}
-#plumbingState{grid-column:span 4;font-size:11px;text-align:center;color:#adf1ff;padding:5px 0 2px;border-top:1px solid #99e1e331}
+#waterTools,#waterReading{--fluid:#98eeff}
+#ductTools,#gasReading{--fluid:#b2ffdb}
+#waterTools,#ductTools,.pipeTypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#waterTools,#ductTools{grid-column:span 2;padding:5px;border-color:#699eab}
+#ductTools{grid-template-columns:repeat(4,minmax(0,1fr));border-color:#87c9ab}
+#colonyNav :is(#waterTools,#ductTools) button{flex-direction:column;min-width:0;min-height:0;white-space:nowrap;gap:2px;padding:4px 0;border-radius:5px;font-size:11px}
+:is(#waterTools,#ductTools) canvas{width:25px;height:25px}
+:is(#waterTools,#ductTools) b{font:25px/25px Arial;color:#f7a78d}
+:is(#waterTools,#ductTools) .current b{color:#673627}
+.pipeTypes,#plumbingState,#ductState{grid-column:1/-1;border-top:1px solid #99e1e331;padding-top:3px}
+.pipeTypes button:not(.current){color:var(--fluid)}
+.pipeTypes [data-op^=v-tool-insulated]:not(.current){color:#bfccff}
+.pipeTypes [data-op^=v-tool-radiant]:not(.current){color:#ffb16a}
+#plumbingState,#ductState{font-size:11px;text-align:center;color:var(--fluid);line-height:1.5}
+.lineReading{font-size:12px;margin-top:6px;background:#0b222a;border-radius:5px;border-left:3px solid var(--fluid);padding:4px 6px;color:var(--fluid);line-height:1.6}
+.lineReading div{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.lineReading b{font-variant-numeric:tabular-nums;color:var(--heat);white-space:nowrap}
+.lineReading small{font-size:.94em;color:#d6e7e3}
 #depthLine{display:grid;grid-template-columns:45px 1fr 28px;gap:4px;align-items:center;color:#85d8ff;font-size:12px;font-weight:bold;margin-top:7px}
 #depthLine i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
 #depthBar{display:block;height:100%;background:#47bdff;transition:width .12s;border-radius:inherit}
@@ -114,12 +126,16 @@
 #pumpControls{display:flex;gap:5px;margin-top:7px}
 #pumpControls button{background:#275159;border:1px solid #739595;border-radius:5px;padding:5px 7px;font-size:12px;min-width:30%}
 #pumpFuel{flex:1}
+@media(max-width:1350px),(max-height:720px){
+ #colonyNav :is(#waterTools,#ductTools) button{font-size:10px;padding:3px 0}
+ :is(#waterTools,#ductTools) canvas{width:20px;height:20px}
+ :is(#waterTools,#ductTools) b{font:20px/20px Arial}
+ #waterTools,#ductTools,.pipeTypes{gap:1px;padding:3px}
+ .pipeTypes{padding:2px 0 0}
+ #plumbingState,#ductState{font-size:10px}
+}
 @media(max-width:1050px),(max-height:650px){
- #colonyNav #waterTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
- #waterTools canvas{width:20px;height:20px}
- #waterTools b{font:20px/20px Arial}
- #waterTools{gap:1px;padding:3px}
- #plumbingState{font-size:10px}
+ .lineReading{margin-top:3px;padding:2px 4px;font-size:10px}
  #depthLine{grid-template-columns:35px 1fr 21px;font-size:10px;margin-top:3px}
  #pipeInfo,#pumpControls button{font-size:10px}
 }
@@ -142,12 +158,6 @@
 }
 
 #airworks{grid-column:span 1;color:#9bf7d5}
-#ductTools{grid-column:span 2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px;gap:3px;border-color:#87c9ab}
-#colonyNav #ductTools button{flex-direction:column;font-size:11px;gap:3px;white-space:nowrap;padding:5px 0;border-radius:5px;min-width:0}
-#ductTools canvas{width:24px;height:24px}
-#ductTools b{font:25px/24px Arial;color:#f7a78d}
-#ductTools .current b{color:#673627}
-#ductState{grid-column:span 5;font-size:11px;text-align:center;color:#a6ffe3;padding:5px 0 2px;border-top:1px solid #99e1e331}
 #gasControls,#liquidControls{margin-top:6px}
 #gasRule,#liquidRule{display:block;line-height:1.5;font-size:11px;color:#c1e8df}
 #gasChoices,#liquidChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
@@ -156,13 +166,6 @@
 #gasChoices :is([data-op=v-gas-ammonia],[data-op=v-gas-auto],[data-op=v-gas-rest]){grid-column:span 2}
 :is(#gasControls,#liquidControls) button{border-radius:5px;background:#183f48;color:var(--tint);min-height:28px;padding:2px;font-size:11px;border:1px solid #98c4ad5c}
 :is(#gasControls,#liquidControls) button.current{color:#171c24}
-@media(max-width:1350px),(max-height:650px){
- #colonyNav #ductTools button{font-size:10px!important;padding:3px 0!important;min-height:0!important}
- #ductTools canvas{width:20px;height:20px}
- #ductTools b{font:20px/20px Arial}
- #ductTools{gap:1px;padding:3px}
- #ductState{font-size:10px}
-}
 @media(max-width:950px),(max-height:510px){
  #colonyNav:has(#ductTools:not([hidden])) #mission,#colonyNav:has(#waterTools:not([hidden])) #mission{display:none}
  #gasChoices,#liquidChoices{gap:2px}
@@ -171,10 +174,6 @@
 }
 @media(max-height:510px){
  #colonyNav:has(#ductTools:not([hidden])) #starter,#colonyNav:has(#waterTools:not([hidden])) #starter{display:none}
-}
-@media(max-width:950px),(max-height:510px) {
- #ductTools{grid-template-columns:1fr 1fr 1.25fr 1.25fr 1fr;gap:0;padding:2px}
- #colonyNav #ductTools button{font-size:9px!important}
 }
 #meter.routing #pipeInfo{font-size:11px}
 
@@ -264,9 +263,9 @@
 }
 @media(max-height:510px){
  #hud.surveying #colonyNav:has(:is(#ductTools,#waterTools):not([hidden])){max-height:calc(100vh - 160px);overflow:auto;gap:3px}
- #hud:has(#meter.routing:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 420px);font-size:10px;padding:3px}
+ #hud:has(#meter.routing:not([hidden]),#meter:not([hidden]) .lineReading:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 420px);font-size:10px;padding:3px}
  #hud:has(#meter.routing:not([hidden])) #notice:not([hidden])~#context{display:none}
- #hud #meter.routing{max-height:calc(100vh - 156px)}
+ #hud #meter.routing,#hud #meter:has(.lineReading:not([hidden])){max-height:calc(100vh - 156px)}
  #meter.routing .circuitHeading{display:none}
  #meter.routing #powerMeter{margin:0;padding:0}
  #meter.routing .powerButtons button{margin-top:2px}
@@ -352,7 +351,8 @@
  #hud.planning.thermal #notice:not([hidden])~#planStock{display:none}
  #hud:has(#meter.heat:not([hidden])) #crewList{display:none}
  #meter.heat:has(#powerMeter:not([hidden])) :is(#meterMix,#depthLine.empty,#meterState){display:none}
- #hud.planning #meter:is(.heat,:has(#machineHeat:not([hidden]))){width:min(208px,calc(100vw - var(--edge)*2 - 158px));padding:5px}
+ #hud.planning #meter:is(.heat,:has(#machineHeat:not([hidden]),.lineReading:not([hidden]))){width:min(208px,calc(100vw - var(--edge)*2 - 158px));padding:5px}
+ #meter:has(.lineReading:not([hidden])) #meterMix{grid-template-columns:minmax(0,1fr)}
  #hud.planning.thermal #context{padding:3px 6px;line-height:1.35;font-size:10px}
  #colonyNav #powerTools [data-op=v-tool-gasgen]{font-size:9px!important;letter-spacing:-.5px}
 }

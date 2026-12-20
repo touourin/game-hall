@@ -231,6 +231,31 @@ def test_heat_network_commands_allow_planning_but_not_client_supplied_flow():
     assert room.state.actions[-1] == [1, undo]
 
 
+@pytest.mark.parametrize("layer", ["pipe", "duct"])
+def test_fluid_lines_allow_mixed_material_orders_but_not_state_changes(layer):
+    _, manager, room, _ = expedition(listed=False)
+    start = {"x": 107, "y": 39}
+    route = {"type": "assign", "key": layer, "from": start, "to": {"x": 116, "y": 39}}
+    for change in (
+        {"key": "hot" + layer}, {layer + "Kind": {}}, {layer + "Temp": 200},
+        {"radiant" + layer + "Stock": 8}, {"owner": 1},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**route, **change})
+    assert not room.state.actions
+    for index, prefix in enumerate(("", "insulated", "radiant")):
+        seat = index % 2
+        plan = prefix + layer
+        command = {**route, "key": plan}
+        manager.act(room, room.players[seat].id, "command", command)
+        assert room.state.actions[-1] == [seat, command]
+        submit(manager, room, seat, "boost", key="build", plan=plan, value=True, **start)
+        submit(manager, room, seat, "drop", key="build", plan=plan, **start)
+    undo = {**route, "key": "un" + layer}
+    manager.act(room, room.players[1].id, "command", undo)
+    assert room.state.actions[-1] == [1, undo]
+
+
 def test_resident_talents_require_known_keys_resident_ids_and_boolean_toggles():
     _, manager, room, _ = expedition()
     command = {"type": "talent", "id": 0, "key": "stride", "value": True}

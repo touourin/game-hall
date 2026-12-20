@@ -23,7 +23,7 @@ const Ducts=(()=>{
  }
  const counter=n=>n===undefined||Number.isSafeInteger(n)&&n>=0;
  function valid(w,buildings=[]){
-  if(w.ductStock!=null&&(!Number.isSafeInteger(w.ductStock)||w.ductStock<0))return false;
+  if(!Thermal.validLines(w,'duct'))return false;
   if(w.ducts!==undefined){
    if(!w.ducts||typeof w.ducts!=='object'||Array.isArray(w.ducts))return false;
    for(const [key,dir] of Object.entries(w.ducts)){
@@ -126,7 +126,8 @@ const Ducts=(()=>{
   if((grid?.power||0)+1e-9<power){b.state='power';return}
   const g=w.gas;
   // Atmospheric pressure may exceed 100. A pump cannot further compress a room.
-  const canReceive=i=>ports.get(i).outdoors||Gas.volume(g[i])<outletLimit;
+  const arrivals=new Map();
+  const canReceive=i=>ports.get(i).outdoors||Gas.volume(g[i])+Gas.volume(arrivals.get(i)||0)<outletLimit;
   let remaining=12,full=false;
   const sent=new Map();
   for(const i of cells){
@@ -163,18 +164,26 @@ const Ducts=(()=>{
     }
     if(dest===undefined){full=true;total-=available[k];available[k]=0;continue}
     g[i]=Gas.add(g[i],k,-1);
-    const out=ports.get(dest);
-    if(out.outdoors){
-     // The sky is an open reservoir. Account for each species released
-     // outside rather than trying to overfill a surface tile at 100 O₂.
-     const key='released'+species[k];out[key]=(out[key]||0)+1
-    }else{
-     if(w.temp)Thermal.carryGas(w,i,dest,1);
-     g[dest]=Gas.add(g[dest],k,1)
-    }
+    arrivals.set(dest,Gas.add(arrivals.get(dest)||0,k,1));
     available[k]--;total--;remaining--;
-    sent.set(dest,Gas.add(sent.get(dest)||0,k,1))
    }
+   // Only units from the same intake cell going to the same outlet share
+   // a temperature and a route. Reserve space while sampling, then deliver.
+   for(const [dest,v] of arrivals){
+    const out=ports.get(dest);
+    if(w.temp){
+     const route=Thermal.lineRoute(w.ducts,prev,start,dest);
+     Thermal.carryGas(w,i,dest,Gas.volume(v),route,out.outdoors)
+    }
+    if(out.outdoors){
+     for(let k=0;k<species.length;k++){
+      const n=Gas.amount(v,k),key='released'+species[k];
+      if(n)out[key]=(out[key]||0)+n
+     }
+    }else g[dest]=Gas.combine(g[dest],v);
+    sent.set(dest,Gas.combine(sent.get(dest)||0,v))
+   }
+   arrivals.clear()
   }
   if(!sent.size){b.state=full?'full':'nomatch';return}
   b.fuel=Math.max(0,(b.fuel||0)-coal);if(b.fuel<1e-8)b.fuel=0;
@@ -205,6 +214,7 @@ const Ducts=(()=>{
   if(!ports.size&&!w.ducts)return;
   for(const key in w.ducts)w.ducts[key]=0;
   w.ductFlow={};
+  if(w.temp)w.ductTemp={};
   for(const b of pumps)pump(w,b,ports,grid)
  }
  return {step,port,kinds,has,valid,mode,allowed,status,color,colors,species,names,bundle}

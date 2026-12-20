@@ -42,6 +42,7 @@ const Residents=(()=>{
  const ordinaryTraits=Object.keys(commonTraits);
  const first='松鹿青麦云赤溪岚绯橙雨岩谷晓冬星墨沙柏林沐飞小舟知晚澄竹江白初千南春雪安';
  const last='遥川禾芽月舟歌羽秋岚石宁枫霜桥鹿苏野白葵葭朵丘棠青屿茗牧阳芒夏雾兰泉柠风';
+ const fluidLine=k=>!!Thermal.lineLayer(k);
  // look identifies an applicant in a command. Pioneer IDs keep named artwork
  // separate from procedurally generated residents in older saves.
  // A signature can modify a rate or run once after successful work.
@@ -75,7 +76,7 @@ const Residents=(()=>{
   }},
   aroma:{cook:a=>companions(a).forEach(b=>{b.food=Math.min(100,b.food+10)})},
   tempo:{power:a=>companions(a).forEach(b=>restoreEnergy(b,4))},
-  seal:{work:j=>j.kind==='build'&&['pump','outlet','gaspump','gasout','gasfilter','pipe','duct','heatpipe'].includes(j.plan)?1.65:1},
+  seal:{work:j=>j.kind==='build'&&(fluidLine(j.plan)||['pump','outlet','gaspump','gasout','gasfilter','heatpipe'].includes(j.plan))?1.65:1},
   strata:{dig:excavate},
   paper:{study:mentor},
   surge:{mill:1.5},
@@ -391,7 +392,7 @@ const Residents=(()=>{
    }
    case 'resonance':return j.kind==='dig'?1.4:1;
    case 'starlight':return j.kind==='study'?1.25:1;
-   case 'mechanic':return j.kind!=='build'?1:['wire','heavywire','duct','pipe'].includes(j.plan)?1.6:1.3;
+   case 'mechanic':return j.kind!=='build'?1:fluidLine(j.plan)||['wire','heavywire'].includes(j.plan)?1.6:1.3;
    case 'glacier':return j.kind==='dig'?1.5:1;
    case 'artisan':return task(j.kind)==='build'?1.5:1;
    case 'feast':return ['cook','tend'].includes(j.kind)?1.4:1;

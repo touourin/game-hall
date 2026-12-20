@@ -37,7 +37,8 @@ const FacilityGuide=(()=>{
   </div>`
  }
  function diagram(keys,key){
-  const label=keys.includes('duct')?'气路':keys.includes('pipe')?'水路':keys.includes('heatpipe')?'热管':'电路';
+  const layer=keys.map(conduitLayer).find(Boolean);
+  const label={duct:'气路',pipe:'水路',heatpipe:'热管',wire:'电路'}[layer];
   const links=keys.map(k=>{
    const content=icon(k,26)+names[k];
    return k===key?`<strong>${content}</strong>`:`<button data-op="book-link-facility:${k}">${content}</button>`
@@ -49,13 +50,24 @@ const FacilityGuide=(()=>{
   const electric=Power.demand({kind:key})&&!route.some(Power.cable);
   // The deep-cooling settings exceed the limit of ordinary wire.
   const supply=electric?diagram(['mill',key==='cooler'?'heavywire':'wire',key],key):'';
-  return `<div class="fb-routes">${supply}${diagram(route,key)}</div>`
+  const cooling=key==='radiantpipe'?diagram(['cooler','heatpipe','radiator'],key):'';
+  return `<div class="fb-routes">${supply}${diagram(route,key)}${cooling}</div>`
+ }
+ function lineComparison(key,group){
+  const layer=Thermal.lineLayer(key);
+  const links=group.keys.filter(k=>Thermal.lineLayer(k)===layer).map(k=>{
+   const percent=Number((Thermal.lineRate(k)*100).toFixed(2));
+   return `<button data-op="book-link-facility:${k}" aria-pressed="${k===key}">${names[k]}<b>${percent}%</b></button>`
+  }).join('');
+  return `<nav class="fb-lines" aria-label="管材换热率对比"><span>每格<span>换热率</span></span>${links}</nav>
+   <div class="fb-passive">流体经过一格，与该格的温差约缩小上述比例。双方的温度变化与各自的热容量有关。管道自身不发热，无过热停机。</div>`
  }
  const heatLabels={
   battery:'充放电发热',mill:'发电时发热',desk:'研究时发热',kitchen:'烹饪时发热',
   gasfilter:'过滤时发热',turret:'值守时发热',bench:'每次制作'
  };
- function temperature(key){
+ function temperature(key,group){
+  if(Thermal.lineLayer(key))return lineComparison(key,group);
   const spec=Thermal.machine(key);
   if(!spec){
    const rate=Thermal.materialRate('rock',key==='wall'?'9':key);
@@ -90,11 +102,12 @@ const FacilityGuide=(()=>{
      </div>
     </div>
     ${recipe(key)}
-    ${temperature(key)}
+    ${temperature(key,group)}
     <p class="fb-use">${use}</p>
     ${connections(key,route)}
     <div class="fb-notes"><strong>${route.length?'安装与连接':'建造与使用'}</strong>${setup}</div>
-    <div class="fb-notes"><strong>操作提示</strong>${tip}</div>
+    <div class="fb-notes"><strong>${key==='radiantpipe'?'冷水循环':'操作提示'}</strong>${tip}</div>
+    ${Thermal.lineLayer(key)?'<div class="fb-heat-note">同类管道可混接。拖过旧管保留原材质，换管请先拆除。按 Q 查看管温。停流后不再换热。管内不储存流体，也不发生相变。</div>':''}
     ${Thermal.machine(key)?.stop!=null?'<div class="fb-heat-note">按 Q 点选设备底格，查看温度与发热。降温解除保护后，手动关闭的设备仍会保持关闭。</div>':''}
    </article>
   </div>`

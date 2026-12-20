@@ -59,10 +59,14 @@ function waterTrial(){
  s=example;w=s.w;panel='';begin();ColonyUI.watchPump(107,39);
  tell('水利演练 · 左侧即将进水，观察水位后点「启泵」',6)
 }
+const demoRoutes={
+ '?demo=loop':loopTrial,'?demo=cryo':cryoTrial,'?demo=heat':heatTrial,
+ '?demo=power':powerTrial,'?demo=gas':gasTrial,'?demo=water':waterTrial
+};
 function showTitle(){
  if(inPractice()){
-  waterPractice=gasPractice=powerPractice=heatPractice=cryoPractice=false;
-  if(['?demo=cryo','?demo=heat','?demo=power','?demo=gas','?demo=water'].includes(location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
+  waterPractice=gasPractice=powerPractice=heatPractice=cryoPractice=loopPractice=false;
+  if(Object.hasOwn(demoRoutes,location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
  }
  ColonyUI.cleanup();page='title';panel='';clearInput();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;
  let z=readSave();
@@ -142,6 +146,8 @@ function book(){
  '<h3>居民与据点</h3><p>按 1 框选岩层安排开挖，按 2 标记采集，按 3 给竖井铺梯。按 B 选择设施或标记拆除。单人选择开挖工具后点木屋可管理据点。打开「设施」中的「背包与成长」或按 C 制作装备、选择天赋或喂养小狐。队长会守卫据点和进食。</p>'+
  '<h3>温度图 · Y</h3><p>按 Y 查看热量分布，按 Q 监测一格的温度。岩浆会持续加热附近岩层和空气，热量也会随流体进入据点。低于 −15℃ 或高于 52℃ 的区域会伤害队长，居民会尝试撤离。隔热衣能保护队长，遇到岩浆或热蒸汽仍会受伤。</p>'+
  '<h3>导热与停机</h3><p>铜矿传热快，岩石较慢，隔热墙适合隔开热源和寝室。设备工作时会发热，按 Q 点设备底格可查看实时读数。过热停机后要降到恢复温度，手动关停的设备还需要重新打开。按 I 查阅材料导热系数和各设备的停机条件。</p>'+
+ '<h3>管道换热与水冷循环</h3><p>按 P 铺水管，按 L 铺气管。两种管路都能混接普通、隔热和导热管段。沿途用隔热管保温，进入目标房间后改铺导热管。按 Q 点管段，比较流体和环境温度。改换已有管段需先拆除，回收的管节按材质分开存放。</p>'+
+ '<p>水泵从冷水池抽水，让水流经热房间，再经出水口回到原池。进出管线要隔开一格，避免水走捷径。回水会加热水池，池面可用制冷机降温，接热管把热量排到室外。试试「水冷演练」观察整条回路。</p>'+
  '<h3>隔热与制冷</h3><p>按 B 安排居民建隔热墙，减缓热量传入。制冷机需接通热管和散热器，常规档耗电 3 kW。散热器会释放移走的热量和耗电产生的热，放在室内会使房间回温。按 Q 点选制冷机，常规档可设定 −10、8、22 或 30℃。冷风沿通道最远吹 4 格，可冷却池面，无法穿墙。达到目标后自动待机。</p>'+
  '<h3>气体液化</h3><p>用隔热墙围出小室，铺重载电线并接通室外散热器。按 Q 给制冷机选 −200℃ 或 −265℃，耗电 6 kW，作用于本格和上下左右一格。氧气降至 −183℃、氢气降至 −253℃ 时，12 份气体凝成 1 份液体。液氧回温至 −180℃、液氢回温至 −250℃ 时会汽化。密闭容器要预留排气，按 L 分离气体，按 P 分流液体。</p>'+
  '<h3>冰与蒸汽</h3><p>淡水在 0℃ 及以下能冻结，升温后融化，开挖冰块也会放出原来的水。水达到 100℃ 可以沸腾，每份水产生 12 份蒸汽。蒸汽冷却会凝结，密闭高压环境可能阻碍继续蒸发。</p>'+
@@ -181,7 +187,8 @@ function campPanel(o){
  '<h3>升级据点</h3>'+choice('camp','改造为驿站','两处驿站之间可沿挖好的通道往返，每 55 格消耗 1 份煤。','station',s.foundry?costLabel(stationCost):'建造工坊后解锁',!s.foundry||!!shortage(stationCost).length))
 }
 function thermalTrials(){
- return row(button('heattrial','地热演练 · 不占存档')+button('cryotrial','深冷演练 · 不占存档'))
+ return row(button('heattrial','地热演练 · 不占存档')+button('cryotrial','深冷演练 · 不占存档')+
+  button('looptrial','水冷演练 · 不占存档'))
 }
 function pauseMenu(){
  return '<p>第 '+day()+' 天 · '+(s.hard?'绝境':'险境')+'　存活 '+floor(s.elapsed/60)+' 分 '+floor(s.elapsed%60)+' 秒</p><p>世界种子 '+s.seed+'　最深 '+s.deep+' 格　倒下 '+s.deaths+' 次</p>'+
@@ -378,6 +385,7 @@ function act(op){
   case 'hallclose':window.DeepwildHall?.close();break;
   case 'continue':resumeGame();break;
   case 'cryotrial':if(!Coop.live)cryoTrial();break;
+  case 'looptrial':if(!Coop.live)loopTrial();break;
   case 'heattrial':if(!Coop.live)heatTrial();break;
   case 'powertrial':powerTrial();break;
   case 'gastrial':gasTrial();break;
@@ -514,4 +522,7 @@ try{
  if(saved!==null&&level>=0&&level<=100)musicLevel=level;
  else if(muted)musicLevel=0
 }catch{}
-showTitle();if(window.DeepwildHall)window.DeepwildHall.start();else if(location.search==='?demo=cryo')cryoTrial();else if(location.search==='?demo=heat')heatTrial();else if(location.search==='?demo=power')powerTrial();else if(location.search==='?demo=gas')gasTrial();else if(location.search==='?demo=water')waterTrial();setAudio(!muted);requestAnimationFrame(loop);
+showTitle();
+if(window.DeepwildHall)window.DeepwildHall.start();
+else if(Object.hasOwn(demoRoutes,location.search))demoRoutes[location.search]();
+setAudio(!muted);requestAnimationFrame(loop);
