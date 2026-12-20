@@ -16,7 +16,7 @@ function guide(){
   document:{getElementById:()=>({querySelector:noop})},openPanel:k=>assert.equal(k,'book'),icon:key=>'<i>'+key+'</i>'
  };
  env.window=env;
- return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,Thermal,tiles,names,Residents,'+
+ return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,Thermal,LineStore,tiles,names,Residents,'+
   'FacilityNotes,BlueprintGroups,plans,bundles,Power,world:()=>s,work:'+work.toString()+'})',env)
 }
 
@@ -119,6 +119,38 @@ test('the pipe guide compares actual rates on the same layer and links the cooli
    for(const id of ['pump','outlet','cooler','heatpipe','radiator'])assert.ok(html.includes('book-link-facility:'+id+'"'),id)
   }
  }
+});
+
+test('the guide shows the actual in-pipe phase thresholds and recovery steps before launch',()=>{
+ const {FieldGuide:book,Thermal,LineStore,world}=guide();
+ const degrees=t=>String(t).replace('-','−')+'℃';
+ book.open('facility');
+ for(const [key,{layer}] of Object.entries(Thermal.lines)){
+  book.choose('book-entry-facility:'+key);
+  const html=book.body();
+  assert.match(html,/停泵、断电或堵塞时仍与所在格换热/);
+  assert.match(html,/拆管会向周围排放/);
+  assert.ok(html.includes(layer==='pipe'?'每节可存 1 份液体':'每节可存 12 份气体'),key);
+  const phases=html.split('<section class="fb-phases"')[1];
+  for(const rule of Object.values(LineStore.rules)){
+   if((rule.condense!=null)!==(layer==='duct'))continue;
+   for(const field of ['freeze','melt','condense','boil']){
+    if(rule[field]!=null)assert.ok(phases.includes(degrees(rule[field])),key+' '+field)
+   }
+  }
+  if(layer==='pipe'){
+   assert.match(phases,/汽化爆管/);
+   assert.match(phases,/按 P 补铺/)
+  }else assert.match(phases,/蒸汽.*冷凝.*结冰/s)
+ }
+ for(const category of ['liquid','gas']){
+  for(const [key,rule] of Object.entries(LineStore.rules)){
+   if((rule.condense!=null)!==(category==='gas'))continue;
+   book.choose('book-entry-'+category+':'+key);
+   assert.match(book.body().split('<article')[1],/堵管|爆管/)
+  }
+ }
+ assert.equal(world(),null)
 });
 
 // Exercise actual worker payouts without relying on a particular random map.

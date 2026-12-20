@@ -400,3 +400,199 @@ test('outdoor exhaust accounts for every species from a high-pressure source',()
   out.releasedpolluted=-1;
   assert(!Ducts.valid(w,buildings));
 });
+
+// Planets have a temperature field and real stored gas. The intake and
+// delivery meters now differ by the exact quantity still in the network.
+function planet(filter=null,gas=[24]){
+ const s=fixture(filter,gas);
+ s.w.temp=Array(W*H).fill(2000);
+ return s
+}
+function inventory(s){
+ const sums=totals(s.w);
+ for(const p of Object.values(s.w.ductContents||{})){
+  assert.ok(Gas.volume(p.gas)>0&&Gas.volume(p.gas)<=12);
+  for(const [k,n] of amounts(p.gas).entries())sums[k]+=n
+ }
+ for(const b of s.buildings)Gas.species.forEach((kind,k)=>sums[k]+=b['released'+kind]||0);
+ return sums
+}
+function stroke(s){
+ const before=inventory(s);
+ Ducts.step(s.w,s.buildings,s.grid);
+ assert.deepEqual(inventory(s),before);
+ assert.ok(Ducts.valid(s.w,s.buildings));
+ return s.buildings[0].active
+}
+
+test('one paid stroke advances one segment, dry lines finish delivery, previews and lost power preserve gas',()=>{
+ const s=planet(),{w,buildings,grid}=s,[pump,out]=buildings;
+ w.temp[source]=1200;
+ assert.ok(stroke(s));
+ assert.equal(pump.sent,12);
+ assert.equal(out.sent,undefined);
+ assert.deepEqual(copy(w.ductContents),{[at(5,8)]:{gas:12,t:1200}});
+ pump.electric=true;
+ const before=copy(s),check=new Set();
+ Ducts.step(w,buildings,{check});
+ assert.ok(check.has(at(4,8)));
+ assert.deepEqual(copy(s),before);
+ grid.paid=new Set();
+ assert.ok(!stroke(s));
+ assert.equal(pump.state,'power');
+ assert.equal(pump.fuel,before.buildings[0].fuel);
+ assert.deepEqual(copy(w.ductContents),before.w.ductContents);
+ grid.paid.add(pump);
+ assert.ok(stroke(s));
+ assert.equal(pump.sent,24);
+ assert.equal(w.gas[source],0);
+ assert.equal(w.ductContents[at(6,8)].t,1200);
+ const held=copy(w.ductContents);
+ for(const stopping of [{closed:true},{overheated:true}]){
+  Object.assign(pump,stopping);
+  assert.ok(!stroke(s));
+  assert.deepEqual(copy(w.ductContents),held);
+  delete pump[Object.keys(stopping)[0]]
+ }
+ w.gas[target]=100;
+ assert.ok(!stroke(s));
+ assert.deepEqual(copy(w.ductContents),held);
+ w.gas[target]=0;
+ for(let x=7;x<=15;x++){
+  assert.ok(stroke(s));assert.equal(w.ductContents[at(x,8)].gas,12);
+  assert.equal(out.sent,undefined)
+ }
+ assert.ok(stroke(s));assert.equal(out.sent,12);
+ assert.equal(w.temp[target],1200);
+ assert.ok(stroke(s));assert.equal(out.sent,24);
+ assert.equal(Object.keys(w.ductContents).length,0);
+ assert.ok(!stroke(s));assert.equal(pump.state,'empty')
+});
+
+test('merging neighboring intakes preserves fractional heat in transit and when saved',()=>{
+ const s=planet(null,[4]),{w}=s;
+ w.gas[at(4,8)]=Gas.pack(6);
+ w.temp[source]=2001;
+ assert.ok(stroke(s));
+ const packet=w.ductContents[at(5,8)];
+ assert.equal(Gas.volume(packet.gas),10);
+ assert.equal(packet.t,2000.4);
+ const saved=copy(s);
+ assert.ok(stroke(saved));
+ assert.equal(saved.w.ductContents[at(6,8)].t,packet.t)
+});
+
+test('reassigning an outlet holds incompatible gas that has already crossed the filter',()=>{
+ const s=planet('oxygen',[12]),{w,buildings:[pump,out,filter]}=s;
+ for(let n=0;n<6;n++)assert.ok(stroke(s));
+ assert.equal(filter.sent,12);
+ const held=copy(w.ductContents),fuel=pump.fuel;
+ out.mode='carbon';
+ assert.ok(!stroke(s));
+ assert.equal(pump.state,'nomatch');
+ assert.deepEqual(copy(w.ductContents),held);
+ assert.equal(pump.fuel,fuel);
+ out.mode='oxygen';
+ for(let n=0;n<5;n++)assert.ok(stroke(s));
+ assert.equal(out.sent,12);
+ assert.equal(filter.sent,12);
+ assert.equal(w.gas[target],12)
+});
+
+test('stopped steam continues to exchange heat, plugs the series path and reopens only when hot enough',()=>{
+ const s=planet(null,[0,0,0,0,0,0,12]),{w,buildings:[pump,out]}=s;
+ const first=at(5,8);
+ w.temp[source]=12000;w.ductKind={[first]:'radiantduct'};
+ assert.ok(stroke(s));
+ pump.closed=true;
+ assert.ok(!stroke(s));
+ const fuel=pump.fuel;
+ env.LineStore.step(w);
+ assert.ok(w.ductContents[first].t<9500);
+ assert.ok(w.temp[first]>2000);
+ assert.equal(w.ductContents[first].phase,'water');
+ pump.closed=false;
+ assert.ok(!stroke(s));
+ assert.equal(pump.state,'blocked');
+ assert.equal(pump.fuel,fuel);
+ assert.equal(out.sent,undefined);
+ assert.ok(Ducts.valid(copy(w),s.buildings));
+ w.temp[first]=16000;
+ for(let n=0;n<5&&w.ductContents[first].phase;n++)env.LineStore.step(w);
+ assert.equal(w.ductContents[first].phase,undefined);
+ assert.ok(stroke(s));assert.equal(Gas.amount(w.ductContents[first+1].gas,6),12)
+});
+
+test('live filter branches and saved in-flight parcels conserve all species before and after a restart',()=>{
+ const gas=[8,11,10,9,7,9,11,10,8,9,8];
+ const s=planet('ammonia',gas),{w,buildings:[pump,out,filter]}=s;
+ branch(s,'rest');
+ for(let n=0;n<5;n++)assert.ok(stroke(s));
+ assert.equal(filter.sent,undefined);
+ assert.equal(out.sent,undefined);
+ const clone=copy(s);
+ for(let n=0;n<40;n++){
+  const on=stroke(s);
+  assert.equal(stroke(clone),on);
+  if(!on)break
+ }
+ assert.deepEqual(copy(s),copy(clone));
+ assert.equal(pump.sent,100);
+ assert.equal(filter.sent,100);
+ assert.equal(out.sent,8);
+ assert.equal(s.buildings[3].sent,92);
+ assert.equal(Object.keys(w.ductContents).length,0);
+ assert.deepEqual(amounts(w.gas[target]),gas.map((v,k)=>k===10?v:0));
+ assert.deepEqual(amounts(w.gas[second]),gas.map((v,k)=>k===10?0:v))
+});
+
+test('a blocked dedicated outlet never redirects its species to a residual branch',()=>{
+ const s=planet('carbon',[24,12,0,0,0,0,24]),{w}=s;
+ branch(s,'steam');branch(s,'rest',true);
+ const plug=at(12,4);
+ w.ductContents={[plug]:{t:6000,gas:Gas.add(0,6,12),phase:'water'}};
+ for(let n=0;n<40;n++)if(!stroke(s))break;
+ assert.equal(Gas.amount(w.gas[source],6),24);
+ assert.equal(Gas.amount(w.gas[target],1),12);
+ assert.equal(Gas.amount(w.gas[third],0),24);
+ assert.equal(Gas.amount(w.gas[third],6),0);
+ assert.equal(w.gas[second],0);
+ assert.equal(w.ductContents[plug].phase,'water')
+});
+
+test('a flooded dedicated outlet reserves its gas in transit while other branches keep flowing',()=>{
+ const s=planet('oxygen',[3,6,3]),{w,buildings:[pump,out,filter]}=s;
+ branch(s,'carbon');branch(s,'rest',true);
+ for(let n=0;n<5;n++)assert.ok(stroke(s));
+ w.water[second]=5;
+ for(let n=0;n<20;n++)if(!stroke(s))break;
+ assert.equal(s.buildings[3].state,'flooded');
+ assert.equal(pump.state,'flooded');
+ assert.equal(w.gas[target],Gas.pack(3));
+ assert.equal(w.gas[third],Gas.pack(0,0,3));
+ assert.equal(w.gas[second],0);
+ assert.equal(w.ductContents[at(9,8)].gas,Gas.pack(0,6));
+ assert.equal(filter.sent,6);
+ const fuel=pump.fuel;
+ assert.ok(!stroke(s));
+ assert.equal(pump.fuel,fuel);
+ w.water[second]=4;
+ for(let n=0;n<20;n++)if(!stroke(s))break;
+ assert.equal(w.gas[second],Gas.pack(0,6));
+ assert.equal(filter.sent,12);
+ assert.equal(out.sent,3);
+ assert.equal(Object.keys(w.ductContents).length,0)
+});
+
+test('two pumps sharing the first segment cannot move its contents twice in one tick',()=>{
+ const s=planet(),{w,buildings}=s;
+ const other={kind:'gaspump',x:5,y:9,closed:false,fuel:120};
+ buildings.push(other);
+ w.gas[at(5,10)]=Gas.pack(0,40);
+ assert.ok(stroke(s));
+ assert.deepEqual(Object.keys(w.ductContents),[String(at(5,8))]);
+ assert.equal(other.fuel,120);
+ assert.ok(stroke(s));
+ assert.equal(w.ductContents[at(7,8)],undefined);
+ assert.equal(other.fuel,120)
+});

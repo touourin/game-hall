@@ -69,6 +69,24 @@ test('mixed lines share a route but keep independent bills, materials and co-op 
  }
 });
 
+test('co-op checkpoints retain overlapping plugs, thermal balances and an unrepaired rupture',()=>{
+ const room=launch(),{s}=room.snapshot(),{w}=s,i=cell(108);
+ w.pipes={[i]:0};w.ducts={[i]:0};
+ w.pipeContents={[i]:{key:'water',t:-120,phase:'ice'}};
+ w.ductContents={[i]:{gas:12,t:-18700.25,phase:'lox'}};
+ w.lineHeat={[i]:-.25};
+ w.pipeBursts={[i+1]:{key:'brine',t:10400}};
+ const next=create(seed,false);
+ next.restore(JSON.parse(JSON.stringify(room.snapshot(true))));
+ for(const k of ['pipeContents','ductContents','lineHeat','pipeBursts']){
+  assert.deepEqual(next.snapshot().s.w[k],w[k])
+ }
+ for(const r of [room,next])r.advance(1);
+ for(const k of ['pipeContents','ductContents','lineHeat','pipeBursts','temp']){
+  assert.equal(JSON.stringify(next.snapshot().s.w[k]),JSON.stringify(w[k]),k)
+ }
+});
+
 test('material recovery preserves the other network, supports port replacement and respects walls',()=>{
  const room=launch(),{s}=room.snapshot(),{w}=s;
  s.foundry=true;
@@ -150,5 +168,23 @@ function solo(){
   assert.equal(spareParts(key),8);
   for(const suffix of ['s','Kind','Flow','Temp'])assert.equal(w[layer+suffix]?.[i],undefined)
  }
- assert.equal(s.inv.stone+s.inv.copper+s.inv.coal,0)
+ assert.equal(s.inv.stone+s.inv.copper+s.inv.coal,0);
+ assert.ok(place('radiantpipe',108,39,true));
+ w.pipeContents={[i]:{key:'water',t:10000}};
+ LineStore.step(w);
+ assert.equal(w.pipes[i],undefined);
+ assert.equal(w.pipeBursts[i].key,'water');
+ assert.equal(spareParts('radiantpipe'),7);
+ assert.ok(save());resumeGame();
+ assert.equal(w.pipeBursts[i].key,'water');
+ assert.ok(place('radiantpipe',108,39,true));
+ assert.equal(w.pipeBursts[i],undefined);
+ assert.equal(spareParts('radiantpipe'),6);
+ assert.equal(w.pipeContents[i],undefined);
+ const fill=w.water[i];
+ w.pipeContents[i]={key:'water',t:2000};
+ assert.ok(unpipe(108,39));
+ assert.equal(w.water[i],fill+1);
+ assert.equal(w.pipeContents[i],undefined);
+ assert.equal(spareParts('radiantpipe'),7)
 }

@@ -39,9 +39,9 @@ const Power=(()=>{
  function readyPumps(w,buildings){
   const check=new Set();
   if(buildings.some(b=>pump(b)&&electrical(b))){
-   const grid={check},ports=buildings.filter(b=>Plumbing.port(b)||Ducts.port(b)).map(b=>({...b}));
-   const preview={...w,pipes:{...w.pipes},ducts:{...w.ducts}};
-   Plumbing.step(preview,ports,grid);Ducts.step(preview,ports,grid)
+   // Both planners isolate their port state and leave inventories untouched.
+   Plumbing.step(w,buildings,{check});
+   Ducts.step(w,buildings,{check})
   }
   return check
  }

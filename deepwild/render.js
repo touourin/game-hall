@@ -120,14 +120,15 @@ function pipework(gas=false){
  const layer=gas?'duct':'pipe',lines=gas?w.ducts:w.pipes;
  if(!w.landing||!lines)return;
  const ports=new Set(s.buildings.filter(gas?Ducts.port:Plumbing.port).map(o=>o.y*w.w+o.x));
- const W=w.w,phase=(s.elapsed*2.4)%1;
+ const W=w.w,phase=(s.elapsed*2.4)%1,contents=w[layer+'Contents'];
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  for(let key in lines){
   const i=+key,x=px(i%W+.5),y=py(floor(i/W)+.5),flow=lines[key];
   if(x<-20||y<-20||x>cw+20||y>ch+20||!s.seen[i])continue;
   const kind=Thermal.lineKind(w,layer,i),insulated=kind.startsWith('insulated'),radiant=kind.startsWith('radiant');
-  const temp=ColonyUI.thermal?Thermal.lineTemp(w,layer,i):null;
-  const tint=temp!=null?Thermal.color(temp):gas?Ducts.color(w.ductFlow?.[i]||0):Liquid.types[w.pipeFlow?.[i]]?.color||'#1dadd9';
+  const parcel=contents?.[i],temp=ColonyUI.thermal?Thermal.lineTemp(w,layer,i):null;
+  const tint=temp!=null?Thermal.color(temp):gas?Ducts.color(parcel?.gas||w.ductFlow?.[i]||0):
+    Liquid.types[parcel?.key||w.pipeFlow?.[i]]?.color||'#1dadd9';
   const casing=insulated?'#a9bef0':radiant?'#fd8b44':gas?'#9aba9f':'#c2915a';
   ctx.save();ctx.translate(x,y);
   const line=new Path2D(),arms=[];
@@ -142,10 +143,10 @@ function pipework(gas=false){
   const width=insulated?6.25:radiant?5.2:4.35;
   brush(ctx,line,null,'#132234',width+1.65);
   brush(ctx,line,null,casing,width);
-  brush(ctx,line,null,flow?tint:gas?'#23534b':'#345668',3.1);
+  brush(ctx,line,null,parcel||flow?tint:gas?'#23534b':'#345668',3.1);
   if(arms.length!==2||arms[0][0]+arms[1][0]!==0||arms[0][1]+arms[1][1]!==0){
    ellipse(ctx,0,0,3.5,3.5,kind===layer?'#dba86c':casing,0,'#312133',.72);
-   ellipse(ctx,0,0,1.97,1.97,flow?tint:'#47627b',0,'#574232',.48)
+   ellipse(ctx,0,0,1.97,1.97,parcel||flow?tint:'#47627b',0,'#574232',.48)
   }else{
    ctx.save();if(arms[0][1])ctx.rotate(Math.PI/2);
    if(radiant){
@@ -162,13 +163,47 @@ function pipework(gas=false){
    }
    ctx.restore()
   }
-  if(flow){
+  if(flow&&!parcel?.phase){
    ctx.rotate(Math.atan2(Math.abs(flow)===1?0:flow,Math.abs(flow)===1?flow:0));
    ctx.translate(phase*9-4.5,0);
    brush(ctx,'M-2.1 -1.5L.4 0L-2.1 1.5',null,gas?'#134337':'#16466f',1.9);
    brush(ctx,'M-2.1 -1.5L.4 0L-2.1 1.5',null,'#c4fcff',1.13)
   }
   ctx.restore()
+ }
+ ctx.restore()
+}
+// Faults stay visible above furniture even when neither utility layer is selected.
+function drawLineAlerts(){
+ for(const {i,faults} of Orbit.lineAlerts.values()){
+  const x=px(i%w.w+.5),y=py(floor(i/w.w)+.5);
+  if(x<-15||y<-15||x>cw+15||y>ch+15)continue;
+  for(const {layer,phase} of faults){
+   const shift=faults.length===1?0:layer==='pipe'?-3:3;
+   drawLineFault(x+shift,y+shift,i,phase,shift?0.72:1)
+  }
+ }
+}
+function drawLineFault(x,y,i,phase,scale){
+ ctx.save();ctx.translate(x,y);
+ ctx.scale(scale,scale);
+ if(!phase){
+  const pulse=.62+.2*Math.sin(s.elapsed*4+i);
+  glow(ctx,0,0,13,'255,95,34',pulse);
+  brush(ctx,'M-8 -2L-3 -3L-4 -.6L-2 1L-3 3L-8 2Z M8 -2L4 -3L2 -.6L4 1L3 3L8 2Z','#d47946','#452129',1);
+  brush(ctx,'M-6 -1.8L-6 2 M6 -1.8L6 2 M-5 -5L-6 -6 M4 -5L5 -7',null,'#ffca77',1.15);
+  brush(ctx,'M0 -5.7L5.3 .4L.2 5.7L-5.3 .2Z','#a7372b','#40182b',2);
+  brush(ctx,'M0 -5.7L5.3 .4L.2 5.7L-5.3 .2Z',null,'#ffb481',.8);
+  brush(ctx,'M0 -2.5V.5M0 2.6V2.65',null,'#fff8cf',1.5)
+ }else if(phase==='ice'){
+  brush(ctx,'M-6 -3L-.6 -6.3L5.4 -3.4L6 2.9L0 6.1L-5.7 3.3Z','#368fcd','#163357',1.3);
+  brush(ctx,'M0 -4.3V4.3M-3.7 -2.2L3.7 2.2M3.7 -2.2L-3.7 2.2M-1.5 -3.6L0 -2.4L1.5 -3.6M-1.5 3.6L0 2.4L1.5 3.6',null,'#cdfdff',1.1)
+ }else if(phase==='solid'){
+  brush(ctx,'M-6 0L-2.6 -5L3 -4L5 2L.5 5L-4 4Z','#86513c','#361d28',1.3);
+  brush(ctx,'M-5.4 -.4L-2.5 -4.8L2.6 -4L1 0Z','#ffd68e')
+ }else{
+  brush(ctx,'M0 -6Q6 0 4.4 3Q.4 8 -4 3Q-6 0 0 -6Z','#50d2e5','#123451',1.4);
+  brush(ctx,'M-1.3 -1Q-3 1 -1.4 2',null,'#ffffff',1.35)
  }
  ctx.restore()
 }
@@ -548,6 +583,7 @@ function render(t,dt){
  if(x1===w.w)rect(ctx,'#0a1021',px(w.w),0,cw,ch);
  if(y1===w.h)rect(ctx,'#0a1021',0,py(w.h),cw,ch);
  Orbit.decorate(t);
+ if(w.landing)drawLineAlerts();
  ColonyUI.drawOrders(t);
  ColonyUI.overlay(t);
  drawText()
@@ -667,6 +703,7 @@ function drawMap(el,full=false){
    mark(b.x,b.y,b.kind==='collector'?'#ff7954':b.kind==='radiator'?'#ffd381':'#7ff6e9',e*.6);
   else if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp')
  }
+ if(w.landing)for(const {i,color} of Orbit.lineAlerts.values())mark(i%w.w,floor(i/w.w),color,full?3.7:2.3);
  if(w.landing)for(const {x,y} of w.springs)if(s.seen[y*w.w+x]){
   c.save();c.translate(u+(x+.5)*z,v+(y+.5)*z);c.scale(e,e);
   brush(c,'M0 -1.3L1 0L0 1.3L-1 0Z','#89ffde','#112935',.32);c.restore()

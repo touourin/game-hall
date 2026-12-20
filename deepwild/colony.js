@@ -105,6 +105,7 @@ const Colony=(()=>{
  }
  function reason(j){
   let {x,y,kind,plan}=j;
+  if((j.pipe||j.duct)&&!LineStore.drain(w,j.pipe?'pipe':'duct',y*w.w+x))return '管内物质无处排放';
   if(kind==='gather'&&thing(x,y)?.guard)return '先用弩炮塔击败石碑守卫';
   if(kind==='dig'){
    let b=block(x,y),o=at(x,y-1),a=thing(x,y-1);
@@ -514,8 +515,7 @@ const Colony=(()=>{
    case 'remove':
     if(j.wire)unwire(x,y);
     else if(j.heatpipe)unheatpipe(x,y);
-    else if(j.duct)unduct(x,y);
-    else if(j.pipe)unpipe(x,y);
+    else if(j.duct||j.pipe){if(!recoverLine(j.pipe?'pipe':'duct',x,y))return}
     else remove(o);
     break;
    case 'gather':{

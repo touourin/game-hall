@@ -59,8 +59,28 @@ const FacilityGuide=(()=>{
    const percent=Number((Thermal.lineRate(k)*100).toFixed(2));
    return `<button data-op="book-link-facility:${k}" aria-pressed="${k===key}">${names[k]}<b>${percent}%</b></button>`
   }).join('');
-  return `<nav class="fb-lines" aria-label="管材换热率对比"><span>每格<span>换热率</span></span>${links}</nav>
-   <div class="fb-passive">流体经过一格，与该格的温差约缩小上述比例。双方的温度变化与各自的热容量有关。管道自身不发热，无过热停机。</div>`
+  const capacity=layer==='pipe'?'1 份液体':'12 份气体';
+  return `<nav class="fb-lines" aria-label="管材换热率对比"><span>管材<span>换热率</span></span>${links}</nav>
+   <div class="fb-passive"><b>每节可存 ${capacity}</b>。开泵后逐节输送。停泵、断电或堵塞时仍与所在格换热，换热率越高，温差缩小越快。管道自身不发热。</div>`
+ }
+ function phaseGuide(layer){
+  if(!layer)return '';
+  const gas=layer==='duct',rules=LineStore.rules;
+  const degrees=t=>String(t).replace('-','−')+'℃';
+  const keys=gas?['steam','oxygen','hydrogen']:['water','lava','metal'];
+  const rows=keys.map(key=>{
+   const rule=rules[key],name=gas?Ducts.names[key]:Plumbing.names[key];
+   const stop=degrees(gas?rule.condense:rule.freeze),resume=degrees(gas?rule.boil:rule.melt);
+   const phase=gas?(key==='steam'?'冷凝':'液化'):(key==='water'?'结冰':'凝固');
+   return `<tr><th scope="row">${name}</th><td>${key==='steam'?'&lt;':'≤'} ${stop} ${phase}</td><td>≥ ${resume}</td></tr>`
+  }).join('');
+  const warning=gas?
+   `混合气中一种成分冷凝就能堵住整节。蒸汽凝成的水降到 ${degrees(rules.water.freeze)} 还会结冰。融冰后须继续加热到 ${degrees(rules.steam.boil)}，水重新汽化才能通气。`:
+   `<b>汽化爆管</b>　淡水 ${degrees(rules.water.boil)}、污水 ${degrees(rules.sewage.boil)}、盐水 ${degrees(rules.brine.boil)}、液氧 ${degrees(rules.lox.boil)}、液氢 ${degrees(rules.lhydrogen.boil)}。达到该温度时，1 份液体变成 12 份气体，撑破管段。停泵降温，排气后按 P 补铺。`;
+  return `<section class="fb-phases" aria-label="管内相变与处理">
+   <table><thead><tr><th>管内物质</th><th>低温堵塞</th><th>升温疏通</th></tr></thead><tbody>${rows}</tbody></table>
+   <div>${warning}</div>
+  </section>`
  }
  const heatLabels={
   battery:'充放电发热',mill:'发电时发热',desk:'研究时发热',kitchen:'烹饪时发热',
@@ -107,9 +127,10 @@ const FacilityGuide=(()=>{
     ${connections(key,route)}
     <div class="fb-notes"><strong>${route.length?'安装与连接':'建造与使用'}</strong>${setup}</div>
     <div class="fb-notes"><strong>${key==='radiantpipe'?'冷水循环':'操作提示'}</strong>${tip}</div>
-    ${Thermal.lineLayer(key)?'<div class="fb-heat-note">同类管道可混接。拖过旧管保留原材质，换管请先拆除。按 Q 查看管温。停流后不再换热。管内不储存流体，也不发生相变。</div>':''}
+    ${Thermal.lineLayer(key)?'<div class="fb-heat-note">按 Q 查存量、管温和堵塞位置。同类管道可混接。拖过旧管保留原材质，换管请先拆除。拆管会向周围排放存量，空间不足时需等待。</div>':''}
     ${Thermal.machine(key)?.stop!=null?'<div class="fb-heat-note">按 Q 点选设备底格，查看温度与发热。降温解除保护后，手动关闭的设备仍会保持关闭。</div>':''}
    </article>
+   ${phaseGuide(Thermal.lineLayer(key))}
   </div>`
  }
  return {body}

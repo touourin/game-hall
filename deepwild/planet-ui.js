@@ -70,8 +70,33 @@ const Orbit=(()=>{
   return name+(dir>0?' ↓':dir<0?' ↑':'')
  }
  let panels=[];
+ // Water and gas lines can cross. Keep their symbols together under one caption.
+ const lineAlerts=new Map();
+ function addFault(i,layer,state,phase){
+  if(!lineAlerts.has(i)){
+   const color=!phase?'#ff9f85':phase==='solid'?'#ffd991':'#a1eeff';
+   lineAlerts.set(i,{i,color,faults:[]})
+  }
+  lineAlerts.get(i).faults.push({layer,state,phase})
+ }
+ function surveyLines(){
+  lineAlerts.clear();
+  for(const layer of ['pipe','duct']){
+   const bursts=w[layer+'Bursts'],contents=w[layer+'Contents'];
+   for(const index in bursts){
+    if(s.seen[index])addFault(+index,layer,'爆管')
+   }
+   for(const index in contents){
+    const phase=contents[index].phase;
+    if(!phase||!s.seen[index])continue;
+    const {state}=LineStore.read(w,layer,+index);
+    addFault(+index,layer,state,phase)
+   }
+  }
+ }
  // Measure the HUD at its own refresh rate, not for every animation frame.
  function hud(){
+  surveyLines();
   if(!ColonyUI.thermal)legend();
   // A pinned machine can grow as the mix of gases in its cell changes.
   // Only leave room for portraits that fit above the instrument panel.
@@ -183,11 +208,19 @@ const Orbit=(()=>{
    const text=compact?'过热':'过热停机 · '+Thermal.label(w,b.y*w.w+b.x);
    tag(b.x+.5,b.y-1.25,text,'#ff9e83',1.5*cell)
   }
+  for(const {i,faults,color} of lineAlerts.values()){
+   const x=i%w.w,y=floor(i/w.w);
+   if(px(x+1)<0||px(x)>cw||py(y+1)<0||py(y)>ch)continue;
+   const text=faults.map(({layer,state})=>compact?state:(layer==='pipe'?'水管':'气管')+' · '+state);
+   tag(x+.5,y-1,text.join(' / '),color,1.2*cell)
+  }
   if(loopPractice&&w.planet===0){
    for(const [y,name] of [[39,'供水'],[35,'回水']]){
     if(!known(105,y))continue;
-    const t=Thermal.lineTemp(w,'pipe',y*w.w+105);
-    tag(105.5,y-1,name+' · '+(t==null?'停流':t.toFixed(1)+'℃'),t==null?'#cad4d6':Thermal.color(t),1.4*cell)
+    const i=y*w.w+105,v=LineStore.read(w,'pipe',i);
+    if(v?.blocked||w.pipeBursts?.[i])continue;
+    const value=v?(v.state==='滞留'?'滞留 ':'')+v.temp.toFixed(1)+'℃':Plumbing.has(w,105,y)?'空管':'缺管';
+    tag(105.5,y-1,name+' · '+value,v?Thermal.color(v.temp):'#cad4d6',1.4*cell)
    }
    const room=37*w.w+118;
    if(known(118,37))tag(118.5,37.5,'热区 · '+Thermal.label(w,room),Thermal.color(Thermal.at(w,room)))
@@ -200,7 +233,7 @@ const Orbit=(()=>{
    if(air?.kind==='gaspump'&&!air.overheated)tag(123.2,36.8,air.active?'送氧中':compact?'气泵':'气泵 · 2 kW','#9ff3d8');
    if(m?.limit)tag(112.5,34.7,'电网 '+m.load+' / '+m.limit+' kW',m.tripped?'#ff9787':'#ffe198');
    if(water?.kind==='pump'&&!water.overheated)tag(103.6,43.2,water.active?'抽水中':'水泵 · 2 kW','#8ee2ff');
-   if(!compact)tag(115.1,45.6,'蓄水池 · '+(water?.sent||0),'#9ddfff');
+   if(!compact)tag(115.1,45.6,'蓄水池 · '+(at(113,43)?.sent||0),'#9ddfff');
    tag(123.5,42.9,good?'工坊 · 可呼吸':'工坊 · 缺氧',good?'#95ffcf':'#ffb0bc');
    c.restore();return
   }
@@ -300,5 +333,5 @@ const Orbit=(()=>{
   }
   c.restore()
  }
- return {start,select,crew,recruit,draw,chart,labels,hud,gasName,base,decorate,get selected(){return chosenPlanet}}
+ return {start,select,crew,recruit,draw,chart,labels,hud,gasName,lineAlerts,base,decorate,get selected(){return chosenPlanet}}
 })();

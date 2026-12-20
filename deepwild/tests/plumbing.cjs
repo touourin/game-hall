@@ -365,16 +365,17 @@ test('both seats can configure a live pipeline and resume its exact flow after r
   assert(world.act(0,command(109,'oil')));
   assert(world.act(0,{...command(108,'water'),planet:2}));
   world.advance(.2);
-  assert.equal(Liquid.amount(w,dst,'brine'),1);
+  assert.equal(Liquid.amount(w,dst,'brine'),0);
+  assert.equal(w.pipeContents[cell(108,38)].key,'brine');
   const resumed=create(seed,false);
   resumed.restore(copy(world.snapshot(true)));
-  for(let i=0;i<6;i++){
+  for(let i=0;i<20;i++){
     world.advance(.1);resumed.advance(.1);
   }
   const data=sim=>{
     const {s}=sim.snapshot(true),{w}=s;
     assert(P.valid(w,s.buildings)&&Liquid.valid(w));
-    return copy([s.buildings,w.water,w.liquid,w.pipes,w.pipeFlow]);
+    return copy([s.buildings,w.water,w.liquid,w.pipes,w.pipeFlow,w.pipeContents]);
   };
   assert(Liquid.amount(w,dst,'brine')>1);
   assert.deepEqual(data(resumed),data(world));

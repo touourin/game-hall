@@ -12,6 +12,8 @@ function test(){
  const control=(x,y,value)=>assert.equal(Decisions.apply({type:'gaspump',key:'closed',x,y,value}),'');
  const mode=(x,y,value)=>assert.equal(Decisions.apply({type:'gasmode',x,y,value}),'');
  const i=(x,y)=>y*w.w+x;
+ const stored=check=>Object.entries(w.ductContents||{}).reduce((sum,[index,p])=>
+  sum+(check(+index%w.w,Math.floor(+index/w.w))?Gas.volume(p.gas):0),0);
  // A dry vacuum pocket lies directly under the eastern wall on this map.
  newGame(6,false,[0],0);reveal();
  order('dig',121,38,122,39);run(18);
@@ -23,8 +25,8 @@ function test(){
  run(35);
  assert.equal(s.colony.orders.length,0);assert.equal(Object.keys(w.ducts).length,10);
  assert(Ducts.valid(w,s.buildings));assert(at(115,38).sent>0);
- assert.equal(at(115,38).sent,at(122,43).sent);
- assert.equal(at(118,38).sent,at(122,43).sent);
+ assert.equal(at(115,38).sent,at(122,43).sent+stored(()=>true));
+ assert.equal(at(118,38).sent,at(122,43).sent+stored(x=>x>118));
  assert(Decisions.apply({type:'gasmode',x:118,y:38,value:'unsafe'}));
  assert(Decisions.apply({type:'gasmode',x:118,y:38,value:'rest'}));
  assert(Decisions.apply({type:'gasmode',x:115,y:38,value:'oxygen'}));
@@ -50,7 +52,9 @@ function test(){
  run(3);assert.equal(at(103,39).sent,sent);
  control(103,39,false);run(20);
  assert.equal(breathable(),28);
- assert.equal(at(103,39).sent,at(120,39).sent+at(106,44).sent);
+ const supply=stored(x=>x<120);
+ assert.equal(at(103,39).sent,at(120,39).sent+at(106,44).sent+supply);
+ assert.equal(at(126,39).sent,at(122,44).sent+stored(x=>x>120));
  assert(at(106,44).sent>0&&at(122,44).sent>0);
  for(let y=42;y<=44;y++){
   for(let x=102;x<=107;x++)assert.equal(Gas.read(w,i(x,y)).o2,0);

@@ -112,6 +112,7 @@ function cryoTrial(){
 function loopScenario(){
  const {z,w,cell,install}=thermalLab();
  w.pipeKind={};
+ w.pipeContents={};
  w.pools=[{x:96,y:40},{x:101,y:40}];
  for(let x=93;x<=126;x++)for(let y=30;y<=44;y++){
   const i=cell(x,y);
@@ -138,6 +139,9 @@ function loopScenario(){
  function pipe(x,y){
   const i=cell(x,y);
   w.pipes[i]=0;
+  // The loop is primed with real water. The return side has already
+  // passed the warm room before the player takes control.
+  w.pipeContents[i]={key:'water',t:y===35||x===100?3550:x>=116?2600:800};
   if(x>=116)w.pipeKind[i]='radiantpipe';
   else if(x>101)w.pipeKind[i]='insulatedpipe'
  }

@@ -88,6 +88,16 @@ const ColonyUI=(()=>{
   for(let b of $('ductTools').querySelectorAll('button'))b.classList.toggle('current',b.dataset.op==='v-tool-'+tool);
   for(let b of $('speed').children)b.classList.toggle('current',b.dataset.op==='v-speed-'+rate)
  }
+ function pumpSummary(kind){
+  const pumps=s.buildings.filter(b=>b.kind===kind);
+  if(!pumps.length)return s.foundry?'待建'+names[kind]:'先建工坊 · 可预排';
+  const gas=kind==='gaspump',on=pumps.filter(b=>b.active);
+  const intake=on.reduce((n,b)=>{
+   if(b.state==='draining')return n;
+   return n+(gas?Gas.volume(b.flow||0):1)
+  },0);
+  return intake?'抽入 · '+intake*6+' 份/秒':(gas?Ducts:Plumbing).status(on[0]||pumps[0])
+ }
  function hud(){
   let c=s.colony;
   $('mission').hidden=false;
@@ -131,16 +141,11 @@ const ColonyUI=(()=>{
     radiator:'装在据点外排热，或贴水烧水 · 用热管连接两端底格'})[tool]||guide
   }
   if(w.landing&&waterTool(tool)){
-   const pumps=s.buildings.filter(b=>b.kind==='pump'),on=pumps.filter(b=>b.active);
-   const state=pumps.length?(on.length?'输送中 · '+on.length*6+' 份/秒':Plumbing.status(pumps[0])):s.foundry?'待建水泵':'先建工坊 · 可预排';
-   $('plumbingState').textContent=state;
+   $('plumbingState').textContent=pumpSummary('pump');
    guide=({pump:'在池边放泵 · 抽取 5 格内的液体 · 点泵选种类',outlet:'在池子上方装出口 · 点出口设置分流',unpipe:'拖框拆管 · 按材质回收管节，保留其他设施'})[tool]
   }
   if(w.landing&&gasTool(tool)){
-   const pumps=s.buildings.filter(b=>b.kind==='gaspump');
-   const sent=pumps.reduce((n,b)=>n+(b.active?Gas.volume(b.flow||0):0),0);
-   const state=sent?'输气中 · '+sent*6+' 份/秒':pumps.length?Ducts.status(pumps[0]):s.foundry?'待建气泵':'先建工坊 · 可预排';
-   $('ductState').textContent=state;
+   $('ductState').textContent=pumpSummary('gaspump');
    guide=({gaspump:'放在气源旁 · 抽取 3 格内气体 · Q 启停',gasout:'放在目标房间 · Q 选择要接收的气体',gasfilter:'串在气泵与排气口之间 · Q 选择气体',unduct:'拖框按材质回收气管 · 保留水管和设备'})[tool];
    if(gasPractice&&w.planet===0&&tool==='gaspump'){
     const pump=at(103,39);
@@ -194,23 +199,59 @@ const ColonyUI=(()=>{
    b.setAttribute('aria-pressed',String(active))
   }
  }
- function lineHint(layer,i){
-  const t=Thermal.lineTemp(w,layer,i);
-  return names[Thermal.lineKind(w,layer,i)]+' · '+(t==null?'静止':t.toFixed(1)+'℃')
+ const layerName=layer=>layer==='pipe'?'水管':'气管';
+ function repairHint(layer,burst){
+  if(burst.gas&&Gas.volume(burst.gas))return '先腾出空间，让残气排出';
+  return '按 '+(layer==='pipe'?'P':'L')+' 选管材，补铺断口'
  }
- function inspectLine(layer,i,visible){
+ function lineHint(layer,i){
+  const burst=w[layer+'Bursts']?.[i];
+  if(burst)return layerName(layer)+'爆管 · '+repairHint(layer,burst);
+  const pipe=names[Thermal.lineKind(w,layer,i)],v=LineStore.read(w,layer,i);
+  return pipe+' · '+(v?v.state+' · '+v.temp.toFixed(1)+'℃':'空管')
+ }
+ function faultHint(i){
+  for(const layer of ['pipe','duct']){
+   if(w[layer+'Bursts']?.[i]||w[layer+'Contents']?.[i]?.phase)return lineHint(layer,i)
+  }
+ }
+ function probeHint(x,y){
+  const i=y*w.w+x;
+  if(!s.seen[i])return Survey.readout(w,s,x,y);
+  const fault=faultHint(i),o=at(x,y);
+  if(fault)return fault;
+  if(o?.overheated)return overheatHint(o);
+  if(Plumbing.has(w,x,y))return lineHint('pipe',i);
+  if(Ducts.has(w,x,y))return lineHint('duct',i);
+  if(Heat.device(o))return names[o.kind]+' · '+heatReadout(o);
+  return PowerUI.hint(x,y)||(Ducts.port(o)?names[o.kind]+' · 点击设置':Survey.readout(w,s,x,y))
+ }
+ function inventoryLabel(v,gas,i){
+  if(!v)return gas?'0/12':'0/1';
+  const total=v.amount+'/'+v.capacity;
+  if(!gas)return v.name+' '+total;
+  const species=Gas.species.find((_,k)=>Gas.amount(w.ductContents[i].gas,k)===v.amount);
+  return species?Ducts.names[species]+' '+total:v.name+' · 共 '+total
+ }
+ function inspectLine(layer,i,known){
   const gas=layer==='duct',row=$(gas?'gasReading':'waterReading');
-  row.hidden=!visible;
-  if(!visible)return;
-  const key=Thermal.lineKind(w,layer,i),t=Thermal.lineTemp(w,layer,i);
-  const [label,temp]=row.firstElementChild.children;
-  label.textContent=names[key];
-  label.style.color=pipeColor(key);
-  temp.textContent=t==null?'静止':t.toFixed(1)+'℃';
-  temp.style.setProperty('--heat',t==null?'#b1c4c7':Thermal.color(t));
-  const content=row.lastElementChild;
-  content.hidden=t==null;
-  if(t!=null)content.textContent=gas?Gas.label(w.ductFlow?.[i]||0):Plumbing.names[w.pipeFlow?.[i]]||'液体'
+  const burst=known&&w[layer+'Bursts']?.[i];
+  row.hidden=!known||(!burst&&w[layer+'s']?.[i]===undefined);
+  if(row.hidden)return false;
+  const v=LineStore.read(w,layer,i),key=Thermal.lineKind(w,layer,i);
+  const [header,detail,hint]=row.children,[label,temp]=header.children,[contents,state]=detail.children;
+  row.classList.toggle('blocked',!!v?.blocked);
+  row.classList.toggle('burst',!!burst);
+  label.textContent=burst?layerName(layer)+'断口':names[key];
+  label.style.color=burst?'':pipeColor(key);
+  const t=burst?burst.t/100:v?.temp;
+  temp.textContent=t==null?'':(burst?'破裂时 ':'')+t.toFixed(1)+'℃';
+  temp.style.setProperty('--heat',t==null?'':Thermal.color(t));
+  state.textContent=burst?'爆管':v?.state||'空管';
+  contents.textContent=burst?Liquid.types[burst.key].name+'汽化':inventoryLabel(v,gas,i);
+  hint.textContent=burst?repairHint(layer,burst):v?.hint||(v?.state==='滞留'?'停流中，仍与环境换热':'');
+  hint.hidden=!hint.textContent;
+  return true
  }
  function heatLine(i){
   const dir=w.heatFlow?.[i];
@@ -248,9 +289,7 @@ const ColonyUI=(()=>{
   if(meter.hidden)return;
   let {x,y}=probe&&pointer.aim?(PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile()):pin||{x:floor(s.p.x),y:floor(s.p.y-1.28)};
   const i=y*w.w+x,known=x>=0&&x<w.w&&y>=0&&y<w.h&&s.seen[i];
-  const waterLine=known&&Plumbing.has(w,x,y),gasLine=known&&Ducts.has(w,x,y);
-  inspectLine('pipe',i,waterLine);
-  inspectLine('duct',i,gasLine);
+  const waterLine=inspectLine('pipe',i,known),gasLine=inspectLine('duct',i,known);
   const mix=known&&!w.tiles[i]&&w.water[i]<6;
   const pressure=mix?Gas.volume(w.gas[i]):0;
   meter.classList.toggle('high-pressure',pressure>100);
@@ -286,8 +325,9 @@ const ColonyUI=(()=>{
   meter.classList.toggle('routing',!$('liquidControls').hidden||!$('gasControls').hidden);
   if(!$('liquidControls').hidden)liquidOptions(o);
   if(gas||Plumbing.port(o)){
-   const sent=(o.sent||0)+' 份';
-   meterInfo.textContent=o.overheated?'累计输送 '+sent:(o.kind==='gasfilter'?'过滤器':names[o.kind])+' · '+(gas?Ducts:Plumbing).status(o)+' · '+sent;
+   const action=pump?'抽入':o.kind==='gasfilter'?'通过':'排出';
+   const sent='累计'+action+' '+(o.sent||0)+' 份';
+   meterInfo.textContent=o.overheated?sent:(o.kind==='gasfilter'?'过滤器':names[o.kind])+' · '+(gas?Ducts:Plumbing).status(o)+' · '+sent;
    if(pump){
     $('pumpSwitch').textContent=o.closed?'启泵':'停泵';
    }else if(gas&&!probe){
@@ -430,6 +470,7 @@ const ColonyUI=(()=>{
   '<p>将过滤器串在气泵与排气口之间，按 Q 点它，从 '+Ducts.species.length+' 种气体中选一种分离。默认排气口跟随过滤器，直连气泵时输送混合气。过滤器后分支接第二个排气口，按 Q 点它设为「余气」或指定气体。没有去处的气体留在原处。气泵可加煤或接电，受淹、缺气、断管时暂停。</p>'+
   '<h3>防洪和液体分流 · P</h3><p>挖穿液池，液体会顺着矿道流向低处。石墙能阻拦液体，木门会渗漏。液位达到 5/8 时床和工坊等会停用。先建工坊，按 P 在池边放水泵，在目标池上方放出水口，再选输水管从泵拖到出口。遇岩层先挖通。1 石料可做 8 节普通管。拖过已有管道会保留原材质，换材质请先拆管回收。</p>'+
   '<p>按 Q 点水泵可启停、加煤或选择抽取的液体，接线后改用电网。点出水口设置接收种类，专用出口满了也不会混入自动出口。每台泵每秒最多送 6 份，8 份装满一格。没有可用出口时停机。</p>'+
+  '<h3>管道检修 · Q</h3><p>点管道查看存量和温度。每节水管可存 1 份液体，气管可存 12 份气体。停泵后，留在管内的流体仍会和周围换热。遇到冰堵或冷凝堵塞，按监测框提示给管段升温。水管内的液体汽化会撑爆管段，待残气排出、温度安全后按 P 补铺。</p>'+
   '<h3>管理居民 · R</h3><p>每人独立积累经验、选择分工和加点。居民会自己吃饭、睡觉。备足床和口粮后可以招人。居民要有路、有氧气才能干活，按 V 看通风。按 O 检查工单，木梯能打通竖井，供氧机可延伸作业范围。可开启自动采矿，居民会采集能安全够到的裸露矿脉。</p>'
  }
  function roster(){return PeopleUI.roster()}
@@ -651,11 +692,13 @@ const ColonyUI=(()=>{
   }
   ctx.restore();
   const batches=Math.max(0,Math.ceil((count-spareParts(tool))/bundles[tool].size));
-  const target=at(b.x,b.y),i=route[0];
+  const target=at(b.x,b.y),i=route[0],burst=w[layer+'Bursts']?.[i];
   if(!route.length)hint.textContent='管路受阻 · 请先开挖';
+  else if(burst?.gas)hint.textContent=repairHint(layer,burst);
   else if(dragging)hint.textContent=count?names[tool]+' '+count+' 节 · '+pipeCost(tool,batches):'保留已有管道和设备';
   else if(network.port(target))hint.textContent=names[target.kind]+' · 拖动连管';
   else if(network.has(w,b.x,b.y))hint.textContent=lineHint(layer,i)+(Thermal.lineKind(w,layer,i)===tool?' · 点选监测':' · 换材质先拆管');
+  else if(burst)hint.textContent='补铺'+names[tool]+' · '+pipeCost(tool,batches);
   else hint.textContent='拖动铺设'+names[tool];
   hint.hidden=false;
   const margin=Math.min(160,innerWidth/2);
@@ -670,11 +713,10 @@ const ColonyUI=(()=>{
    ellipse(ctx,x,y,1,1,'#fffaf4')
   }
   if(probe){
-   $('context').textContent='点格子测温 · 点管道看流体温度 · 点设备调节';
+   $('context').textContent='点管道查看存量、温度和堵塞情况 · 点设备调节';
    if(panel||!pointer.aim||dragging?.pan)return;
-   let {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();
-   const o=s.seen[y*w.w+x]&&at(x,y);
-   hint.textContent=o?.overheated?overheatHint(o):Heat.device(o)?names[o.kind]+' · '+heatReadout(o):PowerUI.hint(x,y)||(Ducts.port(o)?names[o.kind]+' · 点击设置':Survey.readout(w,s,x,y));hint.hidden=false;
+   const {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();
+   hint.textContent=probeHint(x,y);hint.hidden=false;
    hint.style.left=clamp(pointer.x,Math.min(180,innerWidth/2),Math.max(innerWidth-180,innerWidth/2))+'px';hint.style.top=Math.max(54,pointer.y-28)+'px';
    ctx.save();ctx.lineWidth=.7;ctx.strokeStyle='#a7ffe3';ctx.strokeRect(px(x),py(y),16,16);ctx.restore();return
   }
@@ -699,7 +741,9 @@ const ColonyUI=(()=>{
    info=Expedition.protectedCell(x,y)?(w.springs.some(q=>q.x===x)?'天然氧泉':'着陆舱 · 供氧核心'):target?.alien&&target.kind==='tree'?'木珊瑚 · 采集木材':o||target?info:Survey.readout(w,s,x,y)
   }
   if(!dragging&&w.landing&&explored){
-   if(o?.overheated)info=overheatHint(o);
+   const fault=faultHint(y*w.w+x);
+   if(fault&&!removesConduit(tool))info=fault;
+   else if(o?.overheated)info=overheatHint(o);
    else if(tool==='unheatpipe')info=Heat.hasPipe(w,x,y)?'回收热管 · 其他设施保留':'此处没有热管';
    else if(Heat.device(o)&&!waterTool(tool)&&!gasTool(tool)&&tool!=='unwire')info=names[o.kind]+' · '+heatReadout(o)+' · Q 查看';
    else if(Power.device(o)&&!waterTool(tool)&&!gasTool(tool)||tool==='unwire')info=PowerUI.hint(x,y)||'此处没有电线';

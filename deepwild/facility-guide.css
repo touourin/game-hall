@@ -45,6 +45,24 @@
 .fb-lines button[data-op*=":radiant"]{--pipe:#ffb16a}
 .fb-lines b,.fb-lines [aria-pressed=true]{color:var(--pipe)}
 .fb-lines [aria-pressed=true]{border-color:var(--pipe);background:color-mix(in srgb,var(--pipe) 14%,#10272d)}
+.fb-passive b{color:var(--tint)}
+.fb-phases{align-self:end;border:1px solid #86aca86e;border-radius:10px;
+ background:#10272d;padding:8px 12px;color:#dce8e4;font-size:13px;line-height:1.5}
+.fb-phases table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+.fb-phases th,.fb-phases td{padding:1px;font-weight:500;white-space:nowrap}
+.fb-phases th:first-child{text-align:left}
+.fb-phases tr>:last-child{text-align:right;color:var(--tint)}
+.fb-phases tr>:nth-child(2){color:#a9daff}
+.fb-phases thead th{color:var(--gold);font-weight:600}
+.fb-phases div{border-top:1px solid #66888961;margin-top:6px;padding-top:5px;text-wrap:pretty}
+.fb-phases b{color:#ffa881}
+@media(min-width:711px){
+ .fb-layout:has(.fb-phases){grid-template-rows:1fr auto;row-gap:8px}
+ .fb-detail:has(.fb-lines){grid-area:1/2/3/3}
+ .fb-layout:has(.fb-phases) .fb-index{gap:4px}
+ .fb-layout:has(.fb-phases) .fb-row button{min-height:54px;padding-block:3px;gap:1px}
+ .fb-layout:has(.fb-phases) .fb-row canvas{width:31px!important;height:31px!important}
+}
 .fb-use{margin:12px 0 0}
 .fb-routes{display:grid;gap:5px;padding:9px 0;border-block:1px solid #66888961;margin:12px 0}
 .fb-route{display:flex;align-items:center;gap:5px;font-size:12px;color:#a2c9c7}
@@ -58,6 +76,10 @@
 .fb-notes+.fb-notes strong{color:var(--gold)}
 .fb-detail:has(.fb-lines) .fb-notes strong{display:inline;margin-right:6px}
 @media(max-height:790px),(max-width:1120px){
+ .fb-phases{font-size:12px;padding:6px 9px}
+ .fb-layout:has(.fb-phases) .fb-index{gap:3px}
+ .fb-layout:has(.fb-phases) .fb-row button{min-height:50px;padding-block:2px}
+ .fb-layout:has(.fb-phases) .fb-row canvas{width:28px!important;height:28px!important}
  .fb-index{gap:5px}
  .fb-row{gap:4px;grid-template-columns:38px repeat(var(--items),minmax(0,1fr))}
  .fb-row button{font-size:12px;padding-block:4px;min-height:59px}
@@ -99,6 +121,7 @@
  .fb-route button,.fb-route strong{flex-direction:column}
 }
 @media(max-width:710px){
+ .fb-phases{font-size:13px}
  .fb-layout{grid-template-columns:1fr;gap:9px}
  .fb-index nav{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-bottom:6px}
  .fb-index nav button{min-height:30px;font-size:12px}

@@ -107,7 +107,9 @@ test('overheated pumps and inline filters block flow, both on fuel and on the gr
   assert.equal(out.sent,undefined);
   w.temp[cell(hot.x)]=spec.resume*100;
   step(w,list);
-  assert.ok(!hot.overheated&&out.sent>0,kind);
+  assert.ok(!hot.overheated&&pump.active&&!out.sent,kind);
+  for(let n=0;n<Object.keys(link).length;n++)step(w,list);
+  assert.ok(out.sent>0,kind);
   assert.equal(pump.fuel<120,!wired);assert.equal(battery.charge<40,wired)
  }
 });

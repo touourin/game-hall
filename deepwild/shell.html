@@ -112,8 +112,12 @@
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
   <div id="meterTemperature" hidden><span id="temperatureMaterial"></span><b id="temperatureValue"></b></div>
   <div id="meterConduction" hidden><span>导热系数</span><b id="conductivityValue"></b></div>
-  <div id="waterReading" class="lineReading" hidden><div><span></span><b></b></div><small></small></div>
-  <div id="gasReading" class="lineReading" hidden><div><span></span><b></b></div><small></small></div>
+  <div id="waterReading" class="lineReading" hidden>
+   <div><span></span><b></b></div><div><small></small><strong></strong></div><em hidden></em>
+  </div>
+  <div id="gasReading" class="lineReading" hidden>
+   <div><span></span><b></b></div><div><small></small><strong></strong></div><em hidden></em>
+  </div>
   <section id="machineHeat" hidden>
    <div><span id="machineHeatLabel"></span><b id="machineHeatValue"></b></div>
    <div id="machineLimits" hidden></div>

@@ -116,7 +116,17 @@
 .lineReading{font-size:12px;margin-top:6px;background:#0b222a;border-radius:5px;border-left:3px solid var(--fluid);padding:4px 6px;color:var(--fluid);line-height:1.6}
 .lineReading div{display:flex;align-items:center;justify-content:space-between;gap:3px}
 .lineReading b{font-variant-numeric:tabular-nums;color:var(--heat);white-space:nowrap}
-.lineReading small{font-size:.94em;color:#d6e7e3}
+.lineReading small{font-size:.94em;color:#d6e7e3;overflow-wrap:anywhere}
+#meter .lineReading strong{font-size:.94em;color:var(--fluid);white-space:nowrap}
+.lineReading em{display:block;font-size:.94em;color:var(--fluid);font-style:normal}
+#meter .lineReading.blocked{--fluid:#aeeeff;background:#152c46}
+#meter .lineReading.burst{--fluid:#ffab83;background:#42262b}
+@media(min-width:671px) and (min-height:511px){
+ #hud:has(#meter:not([hidden]) .lineReading:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 500px);padding:3px 6px;line-height:1.4}
+}
+@media(min-width:671px) and (max-width:950px) and (min-height:511px){
+ #hud:has(#meter:not([hidden]) .lineReading:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 420px);font-size:11px}
+}
 #depthLine{display:grid;grid-template-columns:45px 1fr 28px;gap:4px;align-items:center;color:#85d8ff;font-size:12px;font-weight:bold;margin-top:7px}
 #depthLine i{height:6px;overflow:hidden;background:#0e1c27;border-radius:5px}
 #depthBar{display:block;height:100%;background:#47bdff;transition:width .12s;border-radius:inherit}
@@ -264,7 +274,8 @@
 @media(max-height:510px){
  #hud.surveying #colonyNav:has(:is(#ductTools,#waterTools):not([hidden])){max-height:calc(100vh - 160px);overflow:auto;gap:3px}
  #hud:has(#meter.routing:not([hidden]),#meter:not([hidden]) .lineReading:not([hidden])) :is(#notice,#context){max-width:calc(100vw - 420px);font-size:10px;padding:3px}
- #hud:has(#meter.routing:not([hidden])) #notice:not([hidden])~#context{display:none}
+ #hud:has(#meter.routing:not([hidden]),#meter:not([hidden]) .lineReading:not([hidden])) #notice:not([hidden])~#context{display:none}
+ .lineReading{line-height:1.4}
  #hud #meter.routing,#hud #meter:has(.lineReading:not([hidden])){max-height:calc(100vh - 156px)}
  #meter.routing .circuitHeading{display:none}
  #meter.routing #powerMeter{margin:0;padding:0}

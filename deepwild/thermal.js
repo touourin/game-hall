@@ -157,6 +157,13 @@ const Thermal=window.Thermal=(()=>{
   if(w.temp!==undefined&&(!Array.isArray(w.temp)||w.temp.length!==n||
    !w.temp.every(t=>Number.isInteger(t)&&t>=-27315&&t<=140000)))return false;
   if(w.heatTick!==undefined&&(!Number.isSafeInteger(w.heatTick)||w.heatTick<0))return false;
+  if(w.lineHeat!==undefined){
+   if(!w.temp||!w.lineHeat||typeof w.lineHeat!=='object'||Array.isArray(w.lineHeat))return false;
+   for(const [key,q] of Object.entries(w.lineHeat)){
+    const i=Number(key);
+    if(!Number.isInteger(i)||String(i)!==key||i<0||i>=n||!Number.isFinite(q)||abs(q)>(1+maxRemainder)/2)return false
+   }
+  }
   for(const [map,id] of [[w.insulation,wall],[w.ice,ice]]){
    if(map===undefined)continue;
    if(!map||Array.isArray(map)||typeof map!=='object')return false;
@@ -212,6 +219,9 @@ const Thermal=window.Thermal=(()=>{
  const lineRate=key=>lines[key]?.rate;
  const lineKind=(w,layer,i)=>w[layer+'Kind']?.[i]??layer;
  function lineTemp(w,layer,i){
+  const parcel=w[layer+'Contents']?.[i];
+  if(parcel)return Math.round(parcel.t)/100;
+  // Old saves contain only a transient flow reading. Never invent stock.
   const value=w[layer+'Temp']?.[i];
   return w[layer+'s']?.[i]&&value!=null?value/100:null
  }
@@ -233,7 +243,7 @@ const Thermal=window.Thermal=(()=>{
     }else if(!segments[i]||!w.temp||!Number.isInteger(value)||value< -27315||value>140000)return false
    }
   }
-  return true
+  return LineStore.valid(w,layer)
  }
  // The route search records predecessors from the outlet back to the
  // pump. Reverse only the actual pipe segments, skipping filter ports.
@@ -243,21 +253,6 @@ const Thermal=window.Thermal=(()=>{
    if(segments?.[i]!==undefined)cells.push(i)
   }
   return cells.reverse()
- }
- function exchangeLine(w,layer,cells,temperature,load){
-  const readings=w[layer+'Temp'];
-  for(const i of cells){
-   const local=capacity(w,i),delta=temperature-w.temp[i];
-   const equilibrium=abs(delta)*load/(local+load);
-   const rate=lineRate(lineKind(w,layer,i));
-   // Quantise only the cell's change to 0.01°C. Debit exactly that much
-   // energy from the parcel, retaining its precision through the whole run.
-   const change=Math.sign(delta)*min(floor(equilibrium),round(equilibrium*rate));
-   w.temp[i]+=change;
-   temperature-=change*local/load;
-   readings[i]=round(temperature)
-  }
-  return temperature
  }
  // Spend only the space the receiving radiator has reserved, in joules.
  function extract(w,b,budget){
@@ -294,9 +289,8 @@ const Thermal=window.Thermal=(()=>{
   const old=Liquid.mass(w,to)+Gas.volume(w.gas[to])/100;
   mix(w,to,source,old,n*(Liquid.types[k]?.mass||1))
  }
- function carryLiquid(w,from,to,n,k,route){
-  const source=route?exchangeLine(w,'pipe',route,w.temp[from],n*(Liquid.types[k]?.mass||1)):w.temp[from];
-  mixLiquid(w,to,source,n,k)
+ function carryLiquid(w,from,to,n,k){
+  mixLiquid(w,to,w.temp[from],n,k)
  }
  // Density exchange moves both parcels simultaneously. Neither parcel
  // should pick up the destination temperature before it leaves its cell.
@@ -305,10 +299,11 @@ const Thermal=window.Thermal=(()=>{
   mix(w,top,b,Liquid.mass(w,top)-down+Gas.volume(w.gas[top])/100,up);
   mix(w,bottom,a,Liquid.mass(w,bottom)-up+Gas.volume(w.gas[bottom])/100,down)
  }
- function carryGas(w,from,to,n,route,exhaust=false){
-  const source=route?exchangeLine(w,'duct',route,w.temp[from],n/100):w.temp[from];
-  if(exhaust||source===w.temp[to])return;
-  mix(w,to,source,Gas.volume(w.gas[to])+Liquid.mass(w,to)*100,n)
+ function mixGas(w,to,source,n){
+  if(source!==w.temp[to])mix(w,to,source,Gas.volume(w.gas[to])+Liquid.mass(w,to)*100,n)
+ }
+ function carryGas(w,from,to,n){
+  mixGas(w,to,w.temp[from],n)
  }
  function scratch(w){
   let f=buffers.get(w);
@@ -457,12 +452,180 @@ const Thermal=window.Thermal=(()=>{
   init(w);w.heatTick++;
   for(const e of w.blasts||[])if(e.life===5)w.temp[e.i]=min(140000,w.temp[e.i]+e.power*170);
   heatSources(w,buildings);
+  LineStore.step(w);
   if(w.heatTick%3===0)conduct(w);
   const changed=w.heatTick%6===0&&phases(w,buildings,actors);
   protect(w,buildings);
   return changed
  }
- return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas,
+ return {targets,cryogen,cold,hot,at,label,color,unsafe,init,valid,step,demand,capacity,extract,thaw,mixLiquid,carryLiquid,exchangeLiquid,carryGas,mixGas,
   machine,running,protect,crafted,materialRate,conductivity,
   lines,lineLayer,lineRate,lineKind,lineTemp,validLines,lineRoute}
+})();
+
+// Fluid inventory belongs to the segment, never to a pump or an overlay.
+// Liquid parcels contain one drop. Duct contents retain the exact species
+// vector (in gas-equivalent units), including fractions of a condensed drop.
+const LineStore=window.LineStore=(()=>{
+ 'use strict';
+ const rules={
+  water:{freeze:0,melt:1.5,boil:100,vapour:'steam'},
+  brine:{boil:103,vapour:'steam'},sewage:{boil:100,vapour:'steam'},
+  lava:{freeze:450,melt:453},metal:{freeze:650,melt:653},
+  lox:{boil:-180,vapour:'oxygen'},lhydrogen:{boil:-250,vapour:'hydrogen'},
+  steam:{condense:95,boil:100,liquid:'water'},
+  oxygen:{condense:-183,boil:-180,liquid:'lox'},
+  hydrogen:{condense:-253,boil:-250,liquid:'lhydrogen'}
+ };
+ const condensable=['steam','oxygen','hydrogen'];
+ const gasId=key=>Gas.species.indexOf(key);
+ const isMap=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ const validTemp=t=>Number.isInteger(t)&&t>=-27315&&t<=140000;
+ const units=p=>Gas.volume(p.gas);
+ const names={ice:'冰堵',solid:'凝固堵塞',water:'冷凝堵塞',lox:'液氧堵塞',lhydrogen:'液氢堵塞'};
+ function read(w,layer,i){
+  const p=w[layer+'Contents']?.[i];
+  if(!p)return null;
+  const liquid=layer==='pipe',phase=p.phase;
+  const state=phase?names[phase]:w[layer+'s'][i]?'流动':'滞留';
+  const hint=phase?(liquid?'加热到 '+rules[p.key].melt+'℃ 融通':
+   '加热到 '+rules[phase==='ice'?'water':phase].boil+'℃ 复通'):'';
+  return {name:liquid?Liquid.types[p.key].name:Gas.label(p.gas),amount:liquid?1:units(p),
+   capacity:liquid?1:12,temp:p.t/100,state,blocked:!!phase,hint}
+ }
+ function validParcel(p,layer){
+  if(!isMap(p)||!Number.isFinite(p.t)||p.t< -27315||p.t>140000)return false;
+  if(layer==='pipe'){
+   if(p.gas!==undefined||!Liquid.keys.includes(p.key))return false;
+   if(p.phase===undefined)return true;
+   return p.key==='water'?p.phase==='ice':(p.key==='metal'||p.key==='lava')&&p.phase==='solid'
+  }
+  if(p.key!==undefined||!Gas.valid(p.gas)||!units(p)||units(p)>12)return false;
+  return p.phase===undefined||condensable.some(k=>Gas.amount(p.gas,gasId(k))&&
+   (rules[k].liquid===p.phase||k==='steam'&&p.phase==='ice'))
+ }
+ function valid(w,layer){
+  const segments=w[layer+'s'],contents=w[layer+'Contents'],bursts=w[layer+'Bursts'];
+  if(contents!==undefined){
+   if(!isMap(contents))return false;
+   for(const [i,p] of Object.entries(contents)){
+    if(!w.temp||!segments||!Object.hasOwn(segments,i)||!validParcel(p,layer))return false
+   }
+  }
+  if(bursts!==undefined){
+   if(!isMap(bursts)||layer!=='pipe')return false;
+   for(const [key,b] of Object.entries(bursts)){
+    const i=Number(key);
+    if(!Number.isInteger(i)||String(i)!==key||i<w.w*2||i>=w.w*(w.h-1)||i%w.w<1||
+       i%w.w>=w.w-1||segments?.[i]!==undefined||!isMap(b)||!validTemp(b.t))return false;
+    if(!Liquid.keys.includes(b.key)||!rules[b.key]?.vapour)return false;
+    if(b.gas!==undefined&&(!Gas.valid(b.gas)||units(b)!==12||
+       Gas.amount(b.gas,gasId(rules[b.key].vapour))!==12))return false
+   }
+  }
+  return true
+ }
+ // Parcels carry fractional temperatures. World cells have integer
+ // temperatures, so keep the leftover heat here even after a parcel moves.
+ // A trace of steam can then cool in a pool too massive to warm by 0.01°C.
+ function exchange(w,layer,i,p){
+  const load=layer==='pipe'?Liquid.types[p.key].mass||1:units(p)/100;
+  const cap=Thermal.capacity(w,i),delta=p.t-w.temp[i];
+  const rate=Thermal.lineRate(Thermal.lineKind(w,layer,i));
+  const heat=delta*load*cap/(cap+load)*rate;
+  p.t-=heat/load;
+  const balance=heat+(w.lineHeat?.[i]||0);
+  if(!balance&&!w.lineHeat?.[i])return;
+  const rise=Math.round(balance/cap);
+  w.temp[i]=Math.max(-27315,Math.min(140000,w.temp[i]+rise));
+  const left=balance-rise*cap;
+  if(left)(w.lineHeat??={})[i]=left;
+  else delete w.lineHeat?.[i]
+ }
+ function deposit(w,i,p,commit){
+  const W=w.w,gas=p.gas!==undefined;
+  for(const j of [i,i-W,i-1,i+1,i+W]){
+   if(j<0||j>=w.tiles.length||Math.abs(j%W-i%W)>1||w.tiles[j])continue;
+   if(gas){
+    if(w.water[j]>=6||Gas.volume(w.gas[j])+units(p)>Gas.limit)continue;
+    if(commit){
+     Thermal.mixGas(w,j,p.t,units(p));
+     w.gas[j]=Gas.combine(w.gas[j],p.gas)
+    }
+   }else{
+    if(w.water[j]>=Liquid.capacity)continue;
+    if(commit){
+     Thermal.mixLiquid(w,j,p.t,1,p.key);
+     Liquid.change(w,j,p.key,1)
+    }
+   }
+   return true
+  }
+  return false
+ }
+ function drain(w,layer,i,commit=false){
+  const p=w[layer+'Contents']?.[i];
+  if(!p)return true;
+  // A full drop can be released in liquid form. The map represents
+  // smaller amounts in gas units, so never round a trace up to a drop.
+  let spill=p;
+  if(layer==='duct'&&p.phase&&units(p)===12){
+   const key=p.phase==='ice'?'water':p.phase;
+   if(Gas.amount(p.gas,gasId(rules[key].vapour))===12)spill={key,t:p.t}
+  }
+  if(!deposit(w,i,spill,commit))return false;
+  if(commit)delete w[layer+'Contents'][i];
+  return true
+ }
+ function clear(w,layer,i){
+  for(const suffix of ['s','Kind','Flow','Temp','Contents'])delete w[layer+suffix]?.[i]
+ }
+ function burst(w,i,p,rule){
+  clear(w,'pipe',i);
+  const b={key:p.key,t:Math.round(p.t),gas:Gas.add(0,gasId(rule.vapour),12)};
+  (w.pipeBursts??={})[i]=b
+ }
+ function liquidPhase(w,i,p){
+  const rule=rules[p.key];
+  if(!rule)return;
+  if(p.t>=rule.boil*100){burst(w,i,p,rule);return}
+  if(p.t<=rule.freeze*100)p.phase=p.key==='water'?'ice':'solid';
+  else if(p.phase&&p.t>=rule.melt*100)delete p.phase
+ }
+ function gasPhase(p){
+  // A plug stops the whole mixture, but never destroys the other species.
+  for(const k of condensable){
+   if(!Gas.amount(p.gas,gasId(k)))continue;
+   const rule=rules[k],held=p.phase===rule.liquid||k==='steam'&&p.phase==='ice';
+   const cold=k==='steam'?p.t<rule.condense*100:p.t<=rule.condense*100;
+   if(!cold&&!(held&&p.t<rule.boil*100))continue;
+   const ice=k==='steam'&&(p.t<=0||p.phase==='ice'&&p.t<rules.water.melt*100);
+   p.phase=ice?'ice':rule.liquid;
+   return
+  }
+  delete p.phase
+ }
+ function step(w){
+  for(const layer of ['pipe','duct']){
+   const contents=w[layer+'Contents'];
+   for(const key in contents){
+    const i=Number(key),p=contents[i];
+    // Catch a hot intake even when the first segment sits in a cold room.
+    if(layer==='pipe'&&p.t>=rules[p.key]?.boil*100){burst(w,i,p,rules[p.key]);continue}
+    exchange(w,layer,i,p);
+    if(layer==='pipe')liquidPhase(w,i,p);
+    else gasPhase(p);
+    if(p.phase){
+     w[layer+'s'][i]=0;
+     delete w[layer+'Flow']?.[i]
+    }
+   }
+  }
+  // A sealed or pressurised room can delay the spill, never erase it.
+  for(const key in w.pipeBursts){
+   const b=w.pipeBursts[key];
+   if(b.gas&&deposit(w,Number(key),b,true))delete b.gas
+  }
+ }
+ return {rules,step,read,valid,drain,clear}
 })();

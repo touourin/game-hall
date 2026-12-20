@@ -77,12 +77,12 @@ const Liquid=window.Liquid=(()=>{
   w.water[i]+=n;
   if(k!=='water')write(w,i,(w.liquid?.[i]||0)+n*units[k])
  }
- function transfer(w,from,to,n,key,route){
+ function transfer(w,from,to,n,key){
   if(from===to||!w.water[from]||w.tiles[to]||!(w.water[to]<capacity)||!Number.isInteger(n)||n<1)return 0;
   const take=Math.min(n,w.water[from],capacity-w.water[to]);
   if(!w.liquid?.[from]){
    if(key&&key!=='water')return 0;
-   if(w.temp)Thermal.carryLiquid(w,from,to,take,'water',route);
+   if(w.temp)Thermal.carryLiquid(w,from,to,take,'water');
    w.water[from]-=take;w.water[to]+=take;return take
   }
   // Draw from the bottom when falling, from the surface on an overflow.
@@ -91,7 +91,7 @@ const Liquid=window.Liquid=(()=>{
   for(const k of order){
    const moved=Math.min(left,amount(w,from,k));
    if(!moved)continue;
-   if(w.temp)Thermal.carryLiquid(w,from,to,moved,k,route);
+   if(w.temp)Thermal.carryLiquid(w,from,to,moved,k);
    change(w,from,k,-moved);change(w,to,k,moved);
    left-=moved;if(!left)break
   }

@@ -211,6 +211,8 @@ function placeReason(k,x,y,worker=false){
   return canAfford(k)?'':'缺少铜矿'
  }
  const line=Thermal.lineLayer(k);
+ const replaces=Ducts.kinds.includes(k)?'duct':k==='pump'||k==='outlet'?'pipe':null;
+ if((line==='pipe'||replaces==='pipe')&&w.pipeBursts?.[y*w.w+x]?.gas)return '断口仍有高压气体，先疏通附近空间';
  if(line==='duct'){
   if(Ducts.has(w,x,y)||Ducts.port(at(x,y)))return '此处已有气管或气路设备';
   return materialShortage(k)
@@ -219,6 +221,7 @@ function placeReason(k,x,y,worker=false){
   if(Plumbing.has(w,x,y)||Plumbing.port(at(x,y)))return '此处已有管线或接口';
   return materialShortage(k)
  }
+ if(replaces&&!LineStore.drain(w,replaces,y*w.w+x))return '管内物质无处排放，先疏通附近空间';
  if(wallPlanKind(k)&&w.landing){
   if(Plumbing.has(w,x,y))return '先拆除输水管';
   if(w.water[y*w.w+x]&&!Geology.displace(w,x,y))return '液体无处排出，先用泵抽走'
@@ -262,6 +265,7 @@ function place(k,x,y,worker=false){
  if(line){
   const i=y*w.w+x;
   (w[line+'s']??={})[i]=0;
+  delete w[line+'Bursts']?.[i];
   if(k!==line)(w[line+'Kind']??={})[i]=k;
   sound('build');return true
  }
@@ -288,6 +292,7 @@ function place(k,x,y,worker=false){
   }
   if(w.landing&&Plumbing.port(o)){
    o.active=false;
+   delete w.pipeBursts?.[y*w.w+x];
    if(Plumbing.has(w,x,y))unpipe(x,y)
   }
   if(w.landing)Thermal.protect(w,[o]);
@@ -315,10 +320,9 @@ function unheatpipe(x,y){
 }
 function recoverLine(layer,x,y){
  const i=y*w.w+x,network=w[layer+'s'];
- if(network?.[i]===undefined)return false;
+ if(network?.[i]===undefined||!LineStore.drain(w,layer,i,true))return false;
  const stock=bundles[Thermal.lineKind(w,layer,i)].key;
- delete network[i];
- for(const suffix of ['Kind','Flow','Temp'])delete w[layer+suffix]?.[i];
+ LineStore.clear(w,layer,i);
  w[stock]=(w[stock]||0)+1;
  sound('dig');return true
 }
