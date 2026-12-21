@@ -1,27 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronLeft, ChevronRight, Swords } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Rocket, Swords } from '@lucide/vue'
+import { gameCover } from '../../gameCover'
 import { featuredArtwork } from '../../roomArtwork'
-import { featuredGames, type FeaturedGameEvents } from './featuredGames'
+import { featuredGames, visibleEditions, type FeaturedGameEvents } from './featuredGames'
 
 const props = defineProps<{ index: number }>()
 defineEmits<FeaturedGameEvents>()
 const featured = computed(() => featuredGames[props.index])
 const covers = computed(() => featuredGames.map((edition) => featuredArtwork(edition.game.key)))
-const hand = computed(() => {
-  const count = featuredGames.length
-  const middle = Math.floor(count / 2)
-  return featuredGames.map((edition, slot) => {
-    const offset = ((slot - props.index + count + middle) % count) - middle
-    return { edition, slot, offset, distance: Math.abs(offset) }
-  })
-})
+const hand = computed(() => visibleEditions(props.index))
 </script>
 
 <template>
   <div class="moon-stage">
     <div class="scene" aria-hidden="true">
-      <img :key="featured.key" v-bind="covers[index]" fetchpriority="high" alt="" />
+      <img :key="featured.key" :class="{ deepwild: featured.key === 'deepwild' }" v-bind="covers[index]" fetchpriority="high" alt="" />
     </div>
     <div class="stars" aria-hidden="true">
       <i
@@ -42,8 +36,8 @@ const hand = computed(() => {
         <div class="describe">{{ featured.category }}<i />{{ featured.game.players }}</div>
       </div>
       <div class="actions">
-        <button type="button" class="start solid" @click="$emit('create')">
-          <Swords :size="17" />创建房间
+        <button type="button" class="start solid" @click="$emit('start')">
+          <component :is="featured.chooseMode ? Rocket : Swords" :size="17" />{{ featured.startLabel }}
         </button>
         <button type="button" class="ghost" @click="$emit('join')">凭码加入</button>
       </div>
@@ -54,13 +48,13 @@ const hand = computed(() => {
         <ChevronLeft />
       </button>
       <button
-        v-for="{ edition, slot, offset, distance } in hand"
+        v-for="{ edition, slot, offset, distance, label } in hand"
         :key="edition.key"
         type="button"
         class="tarot"
         :class="{ active: !distance, edge: distance === 2 }"
         :aria-pressed="index === slot"
-        :aria-label="index === slot ? '创建' + edition.game.name + '房间' : '切换推荐到' + edition.game.name"
+        :aria-label="label"
         :style="{
           '--offset': offset,
           '--deg': offset * 7 + 'deg',
@@ -69,7 +63,8 @@ const hand = computed(() => {
         }"
         @click="$emit('pick', slot)"
       >
-        <img alt="" v-bind="covers[slot]" draggable="false" />
+        <img v-if="edition.key === 'deepwild'" class="capsule" alt="" :src="gameCover(edition.key)" draggable="false" />
+        <img v-else alt="" v-bind="covers[slot]" draggable="false" />
         <span aria-hidden="true" class="edges">✦<span>✦</span></span>
         <b>{{ edition.game.name }}</b>
         <i class="jewel" />
@@ -323,6 +318,9 @@ const hand = computed(() => {
   left: 0;
   z-index: -2;
 }
+.moon-stage .tarot .capsule {
+  object-position: center;
+}
 .moon-stage .tarot:before {
   content: '';
   position: absolute;
@@ -482,6 +480,11 @@ const hand = computed(() => {
   .moon-stage .scene img {
     height: 63%;
     object-position: 79% 45%;
+  }
+  .moon-stage .scene img.deepwild {
+    height: 50%;
+    object-position: 84% center;
+    mask-image: linear-gradient(#000 62%, transparent 100%);
   }
   .moon-stage .scene:after {
     background:

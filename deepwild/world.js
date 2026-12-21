@@ -3,7 +3,29 @@
   'use strict';
   const W = 224, H = 114, SPAWN = W / 2;
   const DIRT = 1, ROCK = 2, COAL = 3, COPPER = 4, GEM = 5, BASALT = 6, BED = 7, GOLD = 8, TURF = 10;
-  function generate(seed) {
+  // A separate roll for each site keeps the terrain and mineral stream intact.
+  function wildPlant(world,x,y,round=0) {
+    let h = world.seed ^ Math.imul(y*world.w+x,0x9e3779b1) ^ Math.imul(round,0x85ebca6b);
+    h = Math.imul(h ^ h>>>16,0x7feb352d);
+    h = Math.imul(h ^ h>>>15,0x846ca68b);
+    return ((h ^ h>>>16)>>>0) / 4294967296 < .35;
+  }
+  function regrowthDelay(world,plant) {
+    const tree = plant.kind==='tree';
+    const base = plant.alien ? (tree ? 95 : 120) : (tree ? 420 : 170);
+    // The original valley has three starter trees and no timber in storage
+    // after building its first rooms. Keep their first replacement on time.
+    if(tree && !world.landing && !plant.ready && Math.abs(plant.x-SPAWN)<=8 &&
+       plant.y===world.surface?.[plant.x]-1)return base;
+    // Resolve the entire wait once at harvest. The saved ready time already
+    // carries it across reloads, trips to other planets and resident bonuses.
+    const cycle = Math.floor(plant.ready || 0);
+    for(let n=0; n<3; n++){
+      if(wildPlant(world,plant.x,plant.y,cycle+n+1))return base+n*30;
+    }
+    return base+90;
+  }
+  function generate(seed,{valleyTrails=true}={}) {
     let s = Math.imul(seed, 2654435761) >>> 0;
     const random = () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -180,6 +202,13 @@
       used.add(i);
       props.push({kind,x,y});
     };
+    const scatter = (kind,x,y) => {
+      // Keep one existing berry stop per stretch of the old valley's overland
+      // route. Planets start underground and do not use this supply trail.
+      const trail = valleyTrails && kind==='berry' &&
+        !props.some(p=>p.kind==='berry' && Math.floor(p.x/24)===Math.floor(x/24));
+      if(trail || kind==='crystal' || kind==='boulder' || wildPlant(world,x,y))place(kind,x,y);
+    };
     for (const [d,kind] of [[-8,'tree'],[-6,'boulder'],[-4,'tree'],[-3,'berry'],
       [3,'boulder'],[5,'tree'],[7,'berry'],[8,'fern']]) {
       const x=fromCamp(d);
@@ -190,10 +219,10 @@
       const d = (x-SPAWN)*entrance, y = surface[x]-1;
       if ((d>-13 && d<14) || water[index(x,y)]) continue;
       if (x - previousTree >= 4 && chance(.46)) {
-        place('tree',x,y);
+        scatter('tree',x,y);
         previousTree = x;
       } else if (chance(.43)) {
-        place(chance(.32)?'berry':chance(.43)?'boulder':'fern',x,y);
+        scatter(chance(.32)?'berry':chance(.43)?'boulder':'fern',x,y);
       }
     }
     for (let y=18; y<H-3; ++y) for (let x=2; x<W-2; ++x) {
@@ -201,10 +230,10 @@
       if (y < surface[x]+2 || !tiles[i+W] || tiles[i] || water[i] || tiles[i-W] || tiles[i-2*W]) continue;
       if (props.slice(0,3).some(p => Math.abs(p.x-x)<3 && Math.abs(p.y-y)<3)) continue;
       if (y >= 43 && y <= 65) {
-        if (chance(.46)) place(chance(.78)?'mushroom':'fern',x,y);
+        if (chance(.46)) scatter(chance(.78)?'mushroom':'fern',x,y);
       } else if (y > 65) {
         if (chance(.26)) place(chance(.77)?'crystal':'boulder',x,y);
-      } else if (chance(.21)) place(chance(.51)?'mushroom':'boulder',x,y);
+      } else if (chance(.21)) scatter(chance(.51)?'mushroom':'boulder',x,y);
     }
     place('mushroom',fromCamp(20),30);
     refreshAir(world,[]);
@@ -440,5 +469,5 @@
     for (const b of buildings) if (b.kind==='pump' && b.active) drain(world,b);
     refreshAir(world,buildings);
   }
-  window.Geology = {generate,step,refreshAir,freshAir,displace};
+  window.Geology = {generate,step,refreshAir,freshAir,displace,wildPlant,regrowthDelay};
 })();

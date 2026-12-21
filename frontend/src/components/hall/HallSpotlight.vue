@@ -9,7 +9,7 @@ import PocketConsole from './PocketConsole.vue'
 
 defineProps<{ playing: boolean }>()
 const emit = defineEmits<{
-  select: [game: GameCatalogItem, action: 'create' | 'join']
+  select: [game: GameCatalogItem, action?: 'create' | 'join']
   toggle: []
   library: []
   rooms: []
@@ -23,8 +23,14 @@ function step(direction: number) {
   index.value = (index.value + direction + featuredGames.length) % featuredGames.length
 }
 
+function start() {
+  const { game, chooseMode } = featured.value
+  if (chooseMode) emit('select', game)
+  else emit('select', game, 'create')
+}
+
 function pick(next: number) {
-  if (next === index.value) emit('select', featured.value.game, 'create')
+  if (next === index.value) start()
   else index.value = next
 }
 
@@ -52,7 +58,7 @@ function onTouchEnd(event: TouchEvent) {
     <component
       :is="appearance.id === 'lunar' ? MoonDeck : PocketConsole"
       :index="index" @step="step" @pick="pick"
-      @create="emit('select', featured.game, 'create')" @join="emit('select', featured.game, 'join')"
+      @start="start" @join="emit('select', featured.game, 'join')"
       @library="emit('library')" @rooms="emit('rooms')"
     />
     <button type="button" class="motion" :aria-label="playing ? '暂停动效' : '播放动效'" @click="emit('toggle')">

@@ -29,7 +29,7 @@ const featured: Partial<Record<ArcadeGameKey, { painting: string; hue: number }>
 
 export function featuredArtwork(gameKey: ArcadeGameKey) {
   const edition = featured[gameKey]
-  if (appearance.value.id === 'console') {
+  if (appearance.value.id === 'console' && gameKey !== 'deepwild') {
     return {
       src: appearance.value.cover,
       style: { imageRendering: 'pixelated' as const, filter: `hue-rotate(${edition?.hue ?? 0}deg)` },

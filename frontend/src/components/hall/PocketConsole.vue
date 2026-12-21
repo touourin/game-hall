@@ -2,12 +2,13 @@
 import { computed } from 'vue'
 import { Play } from '@lucide/vue'
 import { featuredArtwork } from '../../roomArtwork'
-import { featuredGames, type FeaturedGameEvents } from './featuredGames'
+import { featuredGames, visibleEditions, type FeaturedGameEvents } from './featuredGames'
 import PixelTitle from './PixelTitle.vue'
 
 const props = defineProps<{ index: number }>()
 defineEmits<FeaturedGameEvents>()
 const featured = computed(() => featuredGames[props.index])
+const cartridges = computed(() => visibleEditions(props.index))
 </script>
 
 <template>
@@ -29,8 +30,8 @@ const featured = computed(() => featuredGames[props.index])
           <span class="serial">{{ featured.title }}</span>
           <h1 aria-live="polite"><PixelTitle :name="featured.game.name" /></h1>
           <div class="desc">{{ featured.category }} / {{ featured.game.players }}</div>
-          <button type="button" class="start startline" @click="$emit('create')">
-            <Play :size="14" fill="currentColor" />创建房间
+          <button type="button" class="start startline" @click="$emit('start')">
+            <Play :size="14" fill="currentColor" />{{ featured.startLabel }}
           </button>
         </div>
         <span class="chip">POWER</span><span class="stripe" />
@@ -38,7 +39,7 @@ const featured = computed(() => featuredGames[props.index])
       <div class="rightpad">
         <div class="buttonsAB">
           <button type="button" aria-label="B 凭码加入" @click="$emit('join')">B</button>
-          <button type="button" aria-label="A 创建房间" @click="$emit('create')">A</button>
+          <button type="button" :aria-label="'A ' + featured.startLabel" @click="$emit('start')">A</button>
         </div>
         <div class="vents"><i v-for="i in 6" :key="i" /></div>
       </div>
@@ -50,14 +51,14 @@ const featured = computed(() => featuredGames[props.index])
       </div>
       <div class="carts" role="group" aria-label="选择游戏卡带">
         <button
-          v-for="(edition, i) in featuredGames"
+          v-for="{ edition, slot, distance, label } in cartridges"
           :key="edition.key"
           type="button"
           class="cart"
-          :class="{ selected: index === i, long: edition.game.name.length > 4 }"
-          :aria-pressed="index === i"
-          :aria-label="index === i ? '创建' + edition.game.name + '房间' : '切换推荐到' + edition.game.name"
-          @click="$emit('pick', i)"
+          :class="{ selected: !distance, edge: distance === 2, long: edition.game.name.length > 4 }"
+          :aria-pressed="index === slot"
+          :aria-label="label"
+          @click="$emit('pick', slot)"
         >
           <span class="sticker" :style="{ backgroundColor: edition.color }">
             <img :src="edition.sticker" alt="" /><b>{{ edition.game.name }}</b>
@@ -624,8 +625,7 @@ const featured = computed(() => featuredGames[props.index])
   }
 }
 @container spotlight (width < 490px) {
-  .console-stage .cart:last-child:not(.selected),
-  .console-stage .cart:nth-child(4):has(+ .selected) {
+  .console-stage .cart.edge {
     display: none;
   }
 }

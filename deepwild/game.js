@@ -396,7 +396,10 @@ function collect(o,worker=false){
   sound(k==='tree'?'chop':'pick');drops(x+.5,y+.4,k==='tree'?'#c38952':'#becfbd');
   if(o.chip<hits)return;
   gain(gatherLoot[k],x+.5,y);if(!worker)learn(5);
-  if(['berry','mushroom','tree'].includes(k)){o.ready=s.elapsed+(o.alien?(k==='tree'?95:120):k==='tree'?420:170);o.chip=0;return}
+  if(['berry','mushroom','tree'].includes(k)){
+   o.ready=s.elapsed+Geology.regrowthDelay(w,o);
+   o.chip=0;return
+  }
  }
  w.props.splice(w.props.indexOf(o),1)
 }
@@ -636,6 +639,8 @@ function liveMob(m,dt){
  }
  if(d<2.7&&sees&&s.fox.bond>=1&&s.fox.cool<=0){harmMob(m,4+s.fox.bond*3);s.fox.cool=1.55}
 }
+const wildAnimalChance=.25;
+const nearLanding=(x,y)=>w.landing&&dist(x,y,w.landing.x+.5,w.landing.y+1)<11;
 function spawn(){
  let p=s.p;
  for(let o of w.props)if(o.kind==='relic'&&o.guard&&
@@ -644,11 +649,14 @@ function spawn(){
   summon('golem',o.x+.5,o.y+1,{x:o.x,y:o.y});tell('守卫苏醒 · 用弩炮塔保护矿道');sound('alert')
  }
  if(s.spawnIn>0||s.mobs.filter(m=>!m.origin).length>=Math.min(6,2+day()))return;
- if(w.landing&&dist(p.x,p.y,112.5,40)<11)return;
+ if(nearLanding(p.x,p.y))return;
  if(dep()<=7&&nightAt()<.34)return;
+ // Roll once per eligible encounter, never per frame or per candidate tile.
  s.spawnIn=(s.hard?10:14)+Math.random()*6;
+ if(Math.random()>=wildAnimalChance)return;
  for(let j=0;j<24;j++){
   let x=floor(p.x)+(Math.random()>.5?1:-1)*(5+floor(Math.random()*6)),y=dep()<=7?w.surface[x]:floor(p.y+Math.random()*8-4);
+  if(nearLanding(x+.5,y))continue;
   if(x<1||x>=w.w-1||block(x,y-1)||block(x,y-2)||wet(x,y-1))continue;
   if(dep()>7&&!canSee(p.x,p.y-.7,x+.5,y-.5))continue;
   summon(dep()>7?'bat':'wolf',x+.5,y);break

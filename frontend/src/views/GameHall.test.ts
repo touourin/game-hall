@@ -1,8 +1,11 @@
 import { createPinia } from 'pinia'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import deepwildSticker from '../assets/game-hall/stickers/deepwild.svg?url'
 import { COMMUNITY_GAME_REGISTRATIONS } from '../communityGameRegistry'
 import { GAME_CATALOG } from '../gameCatalog'
 import { useArcadeStore } from '../stores/arcade'
+import { initializeTheme } from '../theme'
+import type { GameCatalogItem } from '../types/arcade'
 import GameHall from './GameHall.vue'
 
 enableAutoUnmount(afterEach)
@@ -16,7 +19,10 @@ function readyPinia() {
 }
 
 describe('GameHall', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    initializeTheme()
+  })
 
   it('shows category modules before selecting a game from a category', async () => {
     const wrapper = mount(GameHall, {
@@ -34,8 +40,8 @@ describe('GameHall', () => {
     expect(wrapper.findAll('.game-category-card')).toHaveLength(6)
     expect(wrapper.findAll('.game-library-card')).toHaveLength(0)
     expect(wrapper.find('.hall-hub').exists()).toBe(true)
-    expect(wrapper.get('.hall-hub h1').text()).toBe('阿瓦隆')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/lunar/avalon')
+    expect(wrapper.get('.hall-hub h1').text()).toBe('深境纪元')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/lunar/deepwild')
     expect(wrapper.find('.lobby-room-panel').exists()).toBe(true)
     expect(wrapper.find('[aria-label="查看游戏分类"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="查找游戏"]').exists()).toBe(true)
@@ -168,7 +174,7 @@ describe('GameHall', () => {
     expect(seat.text()).toContain('阿瓦隆')
     expect(seat.text()).toContain('房间 AVLN')
     expect(seat.text()).toContain('返回房间')
-    expect(wrapper.get('.hall-hub-copy').text()).toContain('阿瓦隆')
+    expect(wrapper.get('.hall-hub-copy').text()).toContain('深境纪元')
 
     await seat.get('button').trigger('click')
     expect(wrapper.emitted('resumeRoom')).toHaveLength(1)
@@ -181,13 +187,13 @@ describe('GameHall', () => {
     })
     await wrapper.get('[aria-label="切换到像素掌机"]').trigger('click')
     expect(localStorage.getItem('game-hall:theme')).toBe('console')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('pixel-castle')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/console/deepwild')
     expect(wrapper.get('.shortcuts img').attributes('src')).toContain('/editions/console/gomoku.webp')
     await wrapper.get('[aria-label="个人中心"]').trigger('click')
     expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('像素掌机')
     await wrapper.get('.appearance [aria-pressed=false]').trigger('click')
     expect(wrapper.get('.appearance [aria-pressed=true]').text()).toBe('月蚀牌局')
-    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/lunar/avalon')
+    expect(wrapper.get('.hall-hub img').attributes('src')).toContain('launcher/lunar/deepwild')
     expect(wrapper.get('.shortcuts img').attributes('src')).toContain('/editions/lunar/gomoku.webp')
     expect(wrapper.emitted('select')).toBeUndefined()
   })
@@ -230,6 +236,44 @@ describe('GameHall', () => {
     expect(wrapper.get('.results button').text()).toContain('1–2 人 · 多人派对')
     await wrapper.get('.results button').trigger('click')
     expect(wrapper.emitted('select')).toMatchObject([[{ key: 'deepwild' }], [{ key: 'deepwild' }]])
+  })
+
+  it('opens the Deepwild mode picker from either theme and keeps the room-code shortcut', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()] },
+    })
+    const hero = wrapper.get('.hall-hub')
+    expect(hero.get('.start').text()).toBe('进入游戏')
+    expect(hero.get('.tarot.active img').attributes('src')).toContain('editions/lunar/deepwild')
+    await hero.get('.tarot.active').trigger('click')
+    await hero.get('.start').trigger('click')
+    await hero.get('.actions .ghost').trigger('click')
+    await wrapper.get('.theme-toggle').trigger('click')
+    expect(hero.get('.cart.selected img').attributes('src')).toBe(deepwildSticker)
+    await hero.get('[aria-label="A 进入游戏"]').trigger('click')
+    await hero.get('.cart.selected').trigger('click')
+    const selections = wrapper.emitted<[GameCatalogItem, string?]>('select')!
+    expect(selections.map(([game]) => game.key)).toEqual(Array(5).fill('deepwild'))
+    expect(selections.map(([, action]) => action)).toEqual([undefined, undefined, 'join', undefined, undefined])
+  })
+
+  it('keeps five visible cards while rotating through all six recommendations', async () => {
+    const wrapper = mount(GameHall, {
+      props: { account: { id: '1', username: 'tester', playerName: '玩家', createdAt: '' } },
+      global: { plugins: [readyPinia()] },
+    })
+    const hero = wrapper.get('.hall-hub')
+    for (const title of ['深境纪元', '阿瓦隆', '五子棋', '斗地主', '像素推推王', '一夜狼人']) {
+      expect(hero.findAll('.tarot')).toHaveLength(5)
+      expect(hero.findAll('.tarot')[2]?.classes()).toContain('active')
+      expect(hero.get('h1').text()).toBe(title)
+      await hero.get('.later').trigger('click')
+    }
+    expect(hero.get('h1').text()).toBe('深境纪元')
+    await hero.get('.prior').trigger('click')
+    expect(hero.get('h1').text()).toBe('一夜狼人')
+    expect(wrapper.emitted('select')).toBeUndefined()
   })
 
   it('shares the current game across the deck and console, with distinct create and join actions', async () => {
@@ -277,11 +321,11 @@ describe('GameHall', () => {
       await hero.trigger('touchend', { changedTouches: [{ clientX: 150 + dx, clientY: 100 + dy }] })
     }
     await swipe(-80, 110)
-    expect(hero.get('h1').text()).toBe('阿瓦隆')
+    expect(hero.get('h1').text()).toBe('深境纪元')
     await swipe(-80, 5)
-    expect(hero.get('h1').text()).toBe('五子棋')
-    await swipe(110, 10)
     expect(hero.get('h1').text()).toBe('阿瓦隆')
+    await swipe(110, 10)
+    expect(hero.get('h1').text()).toBe('深境纪元')
     expect(wrapper.emitted('select')).toBeUndefined()
   })
 

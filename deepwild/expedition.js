@@ -258,7 +258,7 @@ const Expedition=(()=>{
   }
  }
  function make(seed,id){
-  const z=Geology.generate((seed+id*198919)>>>0),W=z.w;
+  const z=Geology.generate((seed+id*198919)>>>0,{valleyTrails:false}),W=z.w;
   const roll=dice(z.seed,0x23b908cf);
   z.planet=id;z.landing={x:112,y:39};z.springReached=false;
   const tile=(x,y,v,water=0)=>{z.tiles[y*W+x]=v;z.water[y*W+x]=water};
@@ -318,8 +318,12 @@ const Expedition=(()=>{
   tile(sideX(122),39,4);
   lenses(z,roll);
   const deposits=typeof Liquid!=='undefined'?seedLiquids(z,mixedSeed):[];
-  for(let [x,y,kind] of [[106,39,'tree'],[109,39,'mushroom'],[117,39,'berry'],[119,39,'tree'],[sideX(124),39,'tree'],[sideX(east),39,'mushroom']])
-   z.props.push({x,y,kind,alien:true});
+  // Two trees cover the four-bed starter plan. Keep the first berry bush
+  // and spring-side timber available even on a barren seed.
+  for(const [x,kind] of [[106,'tree'],[117,'berry'],[119,'tree'],[sideX(124),'tree']])
+   z.props.push({x,y:39,kind,alien:true});
+  for(const x of [109,sideX(east)])if(Geology.wildPlant(z,x,39))
+   z.props.push({x,y:39,kind:'mushroom',alien:true});
   for(let o of z.props)if(o.kind==='relic')o.guard=true;
   Geology.refreshAir(z,[]);
   temperShells(z,deposits);

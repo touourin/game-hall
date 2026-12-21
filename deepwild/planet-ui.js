@@ -51,8 +51,8 @@ const Orbit=(()=>{
    light.push([x,y-19,o===w.landing?165:97,'93,245,231'])
   }
   const spring=w.springs[0],side=spring.x<w.landing.x?-1:1;
-  for(let [x,y,k] of [[103,40,0],[107,39,1],[108,39,2],[115,39,1],[118,39,0],
-   [spring.x-2*side,spring.y,2],[spring.x+side,spring.y,1],[120,45,0]]){
+  for(let [x,y,k] of [[108,39,2],[115,39,1],[spring.x-2*side,spring.y,2]]){
+   if(!Geology.wildPlant(w,x,y))continue;
    if(s.seen[y*w.w+x]&&!block(x,y)&&block(x,y+1)&&!at(x,y)&&!wet(x,y))SpaceArt.plant(ctx,id,px(x+.5),py(y+1),t,k)
   }
  }
