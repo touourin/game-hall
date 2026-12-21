@@ -335,8 +335,54 @@
     oval(.01,-6.58,1.97,1.96,null,'#c7fff3',.35);
     rim(-8.28,-11.17,13.65,1.36)
   }
-  const drawings={bed,kitchen,door,locker,mill,battery,lamp,desk};
-  const size={bed:[28,15],kitchen:[29,27],door:[16,32],locker:[26,26],mill:[29,26],battery:[20,26],lamp:[16,30],desk:[29,25]};
+  function ranch(){
+    // Cedar rafters, a scalloped copper roof and two straw-lined roosts.
+    box(-6.96,-23.98,13.92,23.64,.91,grad(0,-24,0,0,'#351f34','#794036','#542533'));
+    for(let x=-5;x<=5;x+=2.5)line('M'+x+' -22V-2','#341f30',.37);
+    for(const x of [-6.68,6.68]){
+      foot(x-.82,-24.54,1.64,24.38);
+      for(const y of [-21.85,-13.59,-3.83])rim(x-1,y,2,1.02)
+    }
+    for(const y of [-14,-2.4])local(0,y,0,1,1,()=>{
+      path('M-6.55 .43L-6.91 -1.56L-5.07 -.81L-4.76 -2.17L-2.83 -.84L-1.93 -1.55L-.04 -.47L1.34 -1.52L3.39 -.67L4.87 -2.05L5.19 -1L6.52 -1.64L6 .47Z',
+        grad(0,-2,0,.4,'#fff4a7','#e99326'),walnut,.29);
+      brace(-7.39,0,14.78,2.06)
+    });
+    path('M-7 -23V-25L0 -30L7 -25V-23Z',wood(-5,-30,0,7));
+    path('M-7.49 -23.75Q-5.48 -28.54 0 -31.4Q5.45 -28.6 7.49 -23.75Q5.28 -21.92 3.92 -23.72Q1.89 -21.96 0 -23.66Q-2.31 -21.92 -3.72 -23.72Q-5.91 -21.88 -7.49 -23.75Z',
+      grad(-4,-30,0,-22,'#ffe16f','#ef693a','#bd4136','#752636'));
+    line('M-6.9 -24.3Q-5.62 -27.19 -.21 -30.81M3.66 -27.64L5.58 -25.59','#ffe899',.42);
+    oval(0,-25.99,3.12,3.12,gild(-1,-29,2,6),ink,.52);
+    oval(0,-25.99,2.48,2.48,'#285363',walnut,.34);
+    oval(0,-25.14,1.23,.84,cream);
+    for(const d of [-1,0,1])oval(d*1.36,d?-26.54:-27.26,.49,.67,cream,null,0,d*.32)
+  }
+  function ranchLife(t,b){
+    const {species='puff',count=0,young=0}=b||{count:2,young:1};
+    if(!count){
+      // An unoccupied pen holds bait instead of a specimen animal.
+      local(0,-22.84,.14*sin(t*2),1,1,()=>{
+        line('M0 0V3','#f6c977',.31);
+        const stone=species==='beetle';
+        path('M-2.04 4.68L-1.09 2.54L.92 2.51L1.98 4.72L.75 6.01L-1 5.91Z',
+          stone?alloy(-2,2,3,4):gild(-2,2,3,4),ink,.38);
+        line('M-1.1 4.2L-.53 3.51H.27',cream,.42)
+      });
+      star(1.87,-20,.6+.2*sin(t*3));return
+    }
+    const draw=(x,y,scale,i)=>{
+      const juvenile=young>0&&i===count-1;
+      AgroArt.animal(c,species,x,y,scale*(juvenile ? .68:1),t+1.17*i);
+      if(juvenile)local(x+scale*58,y-scale*103,0,scale*19,scale*19,()=>{
+        path('M0 1Q-1.8 -.45 -.9 -1Q-.36 -1.45 0 -.75Q.45 -1.5 1 -1Q1.8 -.45 0 1Z','#ff9891',ink,.33)
+      })
+    };
+    draw(-.27,-2.42,.068,0);
+    if(count===2)draw(0,-14.07,.05,1);
+    if(count===3){draw(-3.18,-14.07,.037,1);draw(3.08,-14.07,.037,2)}
+  }
+  const drawings={bed,kitchen,door,locker,mill,battery,lamp,desk,ranch};
+  const size={bed:[28,15],kitchen:[29,27],door:[16,32],locker:[26,26],mill:[29,26],battery:[20,26],lamp:[16,30],desk:[29,25],ranch:[16,32]};
   function effects(kind,t,on,small) {
     if(kind==='mill')flywheel(t,on);
     if(kind==='battery')needle(t,on);
@@ -366,7 +412,7 @@
         break
     }
   }
-  function draw(ctx,kind,x,y,t,on,small) {
+  function draw(ctx,kind,x,y,t,on,small,building) {
     if(!Object.prototype.hasOwnProperty.call(drawings,kind))return;
     const m=ctx.getTransform(),zoom=Math.hypot(m.a,m.b);
     const scale=zoom<=4?5:zoom<=8?8:12,key=kind+':'+Number(on)+'@'+scale;
@@ -386,9 +432,13 @@
     }
     c.drawImage(sheet,-width*.5,2-height,width,height);
     effects(kind,t,on,small);
+    if(kind==='ranch')ranchLife(t,building);
     c.restore();c=null
   }
-  function prop(ctx,kind,x,y,t=0,stage=1){draw(ctx,kind,x,y,t,stage>0,false)}
-  function icon(ctx,kind,x,y){draw(ctx,kind,x,y,1.06,kind!=='door',true)}
+  function prop(ctx,kind,x,y,t=0,stage=1,building){draw(ctx,kind,x,y,t,stage>0,false,building)}
+  function icon(ctx,kind,x,y){
+    if(kind==='ranch')return InkIcons.icon(ctx,kind,x,y);
+    draw(ctx,kind,x,y,1.06,kind!=='door',true)
+  }
   window.FacilityArt={prop,icon}
 })();

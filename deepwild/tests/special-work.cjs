@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const fs=require('node:fs'),vm=require('node:vm');
-const modules=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game',
+const modules=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry',
  'expedition','residents','ore','colony','vision','survey','decisions'];
 const source=modules.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
 function scenario(body){

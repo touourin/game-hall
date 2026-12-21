@@ -110,6 +110,27 @@
  </aside>
  <aside class="frame planOnly geo" id="meter" hidden>
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
+  <div id="meterTabs" role="group" aria-label="切换监测内容" hidden>
+   <button id="agriTab" data-op="v-agri-show" aria-controls="agriPanel"></button>
+   <button id="surveyTab" data-op="v-agri-survey" aria-controls="surveyReadings">环境管线</button>
+  </div>
+  <section id="agriPanel" aria-labelledby="agriTab" hidden>
+   <div class="agriCurrent">
+    <div class="agriRow"><strong id="agriName"></strong><b id="agriStatus"></b></div>
+    <div class="agriRow"><span id="agriStage"></span><progress id="agriProgress" max="100" aria-labelledby="agriStage"></progress><b id="agriPercent"></b></div>
+    <div id="agriDetail"></div>
+    <button id="agriBreed" hidden></button>
+   </div>
+   <div id="agriChoices" role="group" aria-label="预览品种，确认后才更换"></div>
+   <div class="agriPreview">
+    <b id="agriPreviewName"></b>
+    <div id="agriNeeds"></div>
+    <div id="agriYield"></div>
+    <div id="agriNote"></div>
+    <button id="agriConfirm" data-op="v-agri-confirm" aria-describedby="agriNote" hidden></button>
+   </div>
+  </section>
+  <div id="surveyReadings">
   <div id="meterTemperature" hidden><span id="temperatureMaterial"></span><b id="temperatureValue"></b></div>
   <div id="meterConduction" hidden><span>导热系数</span><b id="conductivityValue"></b></div>
   <div id="waterReading" class="lineReading" hidden>
@@ -158,6 +179,7 @@
   <div id="pumpControls" hidden>
    <button data-op="v-pump-switch" id="pumpSwitch"></button>
    <button data-op="v-pump-fuel" id="pumpFuel">加煤</button>
+  </div>
   </div>
  </aside>
  <div id="planBar" class="planOnly"></div>

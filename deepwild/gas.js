@@ -427,6 +427,7 @@
   for(const spring of w.springs||[])oxygen(w,spring.y*W+spring.x,12);
   if(!(w.gasTick%6))for(const a of actors)exhale(w,floor(a.y)*W+floor(a.x),1);
   for(const b of buildings){
+   if(b.kind==='ranch'&&b.count&&w.gasTick%6===0)exhale(w,b.y*W+b.x,b.count);
    if(!grid?.network||b.kind!=='gasgen'&&b.kind!=='turbine')machinery(w,b,grid);
    if(b.active&&(b.kind==='fire'||b.kind==='torch'))igniteAt(w,b.y*W+b.x)
   }

@@ -67,10 +67,10 @@ test('second slot unlocks at five and rejects invalid, duplicate or excess skill
 
 function profiles(){
  const s={colony:{crew:[]},buildings:[]},items=[];
- const context={s,floor:Math.floor,nightAt:()=>1,block:()=>4,float(){},
+ const context={s,names:{},floor:Math.floor,nightAt:()=>1,block:()=>4,float(){},
   loot:{3:'coal',4:'copper',5:'gem',8:'gold'},gain:give=>items.push(copy(give))};
  context.window=context;
- const scripts=['liquid','gas','thermal','residents'].map(k=>readFileSync(__dirname+'/../'+k+'.js','utf8'));
+ const scripts=['liquid','gas','thermal','husbandry','residents'].map(k=>readFileSync(__dirname+'/../'+k+'.js','utf8'));
  const R=vm.runInNewContext(scripts.join('\n;\n')+'\nResidents',context);
  const crew=Array.from(R.roster,id=>R.settle(R.pioneer(id),id,id,0,0));
  s.colony.crew=crew;

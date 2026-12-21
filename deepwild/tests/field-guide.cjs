@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 
-const files=['liquid','gas','thermal','heat','ducts','plumbing','power','game',
+const files=['liquid','gas','thermal','heat','ducts','plumbing','power','game','husbandry',
  'residents','people-ui','resident-book','fluid-guide','strata-guide',
  'blueprints','facility-notes','facility-guide','field-guide'];
 const source=files.map(file=>readFileSync(__dirname+'/../'+file+'.js','utf8')).join('\n;\n');
@@ -17,7 +17,7 @@ function guide(){
  };
  env.window=env;
  return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,Thermal,LineStore,tiles,names,Residents,'+
-  'FacilityNotes,BlueprintGroups,plans,bundles,Power,world:()=>s,work:'+work.toString()+'})',env)
+  'FacilityNotes,BlueprintGroups,plans,bundles,Power,Husbandry,world:()=>s,work:'+work.toString()+'})',env)
 }
 
 test('all pages and related links work before choosing a planet or creating a save',()=>{
@@ -49,6 +49,63 @@ test('all pages and related links work before choosing a planet or creating a sa
     const selected=book.body().match(/data-op="book-entry-([^"]+)"\s+aria-pressed="true"/);
     assert.equal(selected?.[1],link)
    }
+  }
+ }
+ assert.equal(world(),null)
+});
+
+test('crop and animal entries expose live requirements, cycles and returns before launch',()=>{
+ const {FieldGuide:book,Husbandry,world,names}=guide();
+ const entries={...Husbandry.crops,...Husbandry.animals};
+ assert.equal(Object.keys(Husbandry.crops).length,6);
+ assert.equal(Object.keys(Husbandry.animals).length,3);
+ book.open('agri');
+ const cards=Array.from(book.body().matchAll(/data-op="book-entry-agri:([^"]+)"/g),m=>m[1]);
+ assert.deepEqual(cards,Object.keys(entries));
+ assert.match(book.body(),/农牧<b>9<\/b>/);
+ for(const [key,item] of Object.entries(entries)){
+  book.choose('book-entry-agri:'+key);
+  const article=book.body().split('<article')[1];
+  assert.doesNotMatch(article,/undefined|NaN|导热系数|地图颜色/);
+  const facility=Object.hasOwn(Husbandry.crops,key)?'farm':'ranch';
+  for(const text of [item.name,item.needs,item.yield,item.tip,item.min+'～'+item.max+'℃',item.seconds+' 秒',names[facility]]){
+   assert.ok(text&&article.includes(text),key+' '+text)
+  }
+  assert.ok(article.includes('book-link-facility:'+facility+'"'));
+  for(const [,id] of article.matchAll(/data-op="book-link-([^"]+)"/g)){
+   book.choose('book-link-'+id);
+   const selected=book.body().match(/data-op="book-entry-([^"]+)"\s+aria-pressed="true"/);
+   assert.equal(selected?.[1],id,key+' → '+id)
+  }
+ }
+ assert.equal(world(),null)
+});
+
+test('the planet farm and ranch explain worker controls and link to exactly their own varieties',()=>{
+ const {FieldGuide:book,Husbandry,BlueprintGroups,world}=guide();
+ assert.ok(!BlueprintGroups.valley.some(g=>g.keys.includes('ranch')));
+ for(const [key,source] of [['farm',Husbandry.crops],['ranch',Husbandry.animals]]){
+  book.choose('book-entry-facility:'+key);
+  const article=book.body().split('<article')[1];
+  assert.match(article,/按 B.*按 Q.*按 R.*自动备货.*农务/s);
+  if(key==='ranch'){
+   assert.match(article,/占地 1 格.*2 格净高.*诱捕.*喂养.*收取/s);
+   assert.ok(article.includes('最多养 '+Husbandry.capacity+' 只'));
+   for(const duration of ['mealTime','lureTime','gestation','juvenileTime']){
+    assert.ok(article.includes(Husbandry[duration]+' 秒'),duration)
+   }
+   assert.match(article,/施肥.*25%.*蜜翅鸟.*8 秒/)
+  }else{
+   assert.match(article,/灌溉.*1 份.*水管穿过田圃底格.*上下左右/s);
+   for(const k of ['mill','wire','lamp','pump','pipe','outlet']){
+    assert.ok(article.includes('book-link-facility:'+k+'"'),k)
+   }
+  }
+  const menu=Array.from(article.matchAll(/data-op="book-link-agri:([^"]+)"/g),m=>m[1]);
+  assert.deepEqual(menu,Object.keys(source));
+  for(const id of menu){
+   book.choose('book-link-agri:'+id);
+   assert.ok(book.body().split('<article')[1].includes('<strong>'+source[id].name+'</strong>'))
   }
  }
  assert.equal(world(),null)

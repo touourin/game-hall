@@ -29,7 +29,7 @@ MAX_PENDING_PER_SEAT = 12
 MAX_FAILURES = 3
 PLANS = frozenset(
     "camp ladder torch wall insulated cooler heatpipe radiator collector turbine "
-    "fire farm door bed kitchen locker wire heavywire "
+    "fire farm ranch door bed kitchen locker wire heavywire "
     "mill battery lamp desk bench vent scrubber gasgen "
     "gaspump duct insulatedduct radiantduct gasfilter gasout "
     "pump pipe insulatedpipe radiantpipe outlet turret beacon".split()
@@ -117,6 +117,15 @@ def _valid_command(command: dict[str, Any]) -> bool:
         )
     if not _integer(command.get("x"), 224) or not _integer(command.get("y"), 114):
         return False
+    if kind == "husbandry":
+        if fields != {"x", "y", "key", "value"}:
+            return False
+        if key == "breed":
+            return isinstance(value, bool)
+        return isinstance(value, str) and (
+            (key == "crop" and value in {"grain", "frost", "cap", "salt", "fodder", "ember"})
+            or (key == "species" and value in {"puff", "beetle", "glider"})
+        )
     if kind == "settemp":
         return (
             fields == {"x", "y", "value"}

@@ -5,7 +5,7 @@ const FacilitySpecimen=(()=>{
   // [longest side, centre height above the floor, optional horizontal offset]
   const frames={
     camp:[76,36],ladder:[18,8],torch:[29,14],fire:[39,13.5],
-    farm:[31,10.5],door:[32,16],bed:[28,7.5],kitchen:[40,19.5],
+    farm:[17,8],ranch:[32,16],door:[32,16],bed:[28,7.5],kitchen:[40,19.5],
     locker:[27,13.5],mill:[30,13],battery:[26,13],lamp:[32,16,-1],
     cooler:[25,12.5,1],radiator:[27,12.5],turbine:[36,18,-1],
     desk:[30,14],bench:[31,10.5],vent:[37,18],scrubber:[37,18,-4],

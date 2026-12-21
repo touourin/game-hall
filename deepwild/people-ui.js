@@ -2,7 +2,7 @@
 window.PeopleUI=(()=>{
  const tabs={profile:'居民档案',talents:'进阶技能',priority:'工作优先级',recruit:'招募'};
  const options={
-  auto:['自动备货','采集物资、收田、烹饪、发电和研究'],
+  auto:['自动备货','采集、种植、养殖、烹饪、发电和研究'],
   mining:['自动采矿','开采附近已探明、安全可达的矿物'],
   assist:['队长协挖','规划时队长协助完成身边的开挖工单']
  };
@@ -120,7 +120,7 @@ window.PeopleUI=(()=>{
     ${btn('learn-'+a.id,link,'pu-learn')}
     <div class="pu-line pu-skills-title"><b>技能训练</b><span>可用 ${a.points} 点</span></div>
     <div class="pu-skills">${skills}</div>
-    <div class="pu-note">每点技能提速 16%。采集含农务，后勤含烹饪、发电和研究。</div>
+    <div class="pu-note">每点技能提速 16%。采集含种植和养殖，后勤含烹饪、发电和研究。</div>
    </article>`
  }
  function talents(a){
@@ -168,7 +168,7 @@ window.PeopleUI=(()=>{
    <div class="pu-table" data-pu-scroll="priority"><table aria-label="居民工作优先级">
     <thead><tr><th scope="col">居民</th>${jobs.map(([,name])=>`<th scope="col">${name}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-   <div class="pu-note">自动备货包含采集、农务、烹饪、发电和研究。自动采矿只采已探明的安全矿脉。${Coop.live?'':'规划时队长可协挖附近工单。'}</div>`
+   <div class="pu-note">开启自动备货后，居民会按优先级采集、做农务、烹饪、发电和研究。农务包括收获、诱捕和喂养。按 Q 点田圃或牧场底格选择品种。自动采矿只采已探明的安全矿脉。${Coop.live?'':'规划时队长可协挖附近工单。'}</div>`
  }
  const remaining=c=>Math.ceil(Math.max(0,c.nextRecruit-s.elapsed));
  const dryBeds=()=>s.buildings.filter(b=>b.kind==='bed'&&!wet(b.x,b.y)).length;

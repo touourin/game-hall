@@ -4,17 +4,36 @@ const FieldGuide=(()=>{
  function fluids(category,keys,types){
   return keys.map(key=>{
    const {name,color,map,density}=types[key==='oxygen'?'air':key];
-   return {key,name:key==='oxygen'?'氧气':name,color,map,density,stat:'模拟密度 '+density,...FluidGuide[category][key]}
+   return {key,name:key==='oxygen'?'氧气':name,color,map,density,caption:'密度 '+density,
+    stat:'模拟密度 '+density,...FluidGuide[category][key]}
   }).sort((a,b)=>a.density-b.density)
+ }
+ function varieties(list,facility,tag,color){
+  return Object.entries(list).map(([key,item])=>{
+   const related=['facility:'+facility];
+   if(item.water)related.push('liquid:'+item.water,'facility:pump');
+   if(item.dark)related.push('gas:carbon');
+   else if(facility==='farm'&&!item.water)related.push('facility:lamp');
+   if(item.feed==='seed')related.push('agri:fodder');
+   if(item.feed==='stone')related.push('rock:2');
+   if(key==='fodder')related.push('facility:ranch');
+   return {key,name:item.name,tag,color,stat:'按 Q 点'+names[facility]+'底格',related,
+    caption:tag+' · '+item.min+'～'+item.max+'℃',summary:item.needs,interaction:item.yield,
+    advice:facility==='farm'?'种植建议':'饲养建议',tip:item.tip}
+  })
  }
  const pages={
   resident:{label:'居民',count:Residents.roster.length},
   facility:{label:'设施',count:Object.keys(plans).length,selected:'pump'},
+  agri:{label:'农牧',selected:'grain',caption:'田圃作物与牧场动物',production:'消耗与收获',entries:[
+   ...varieties(Husbandry.crops,'farm','作物','#c1e89c'),
+   ...varieties(Husbandry.animals,'ranch','动物','#ffd28b')
+  ]},
   gas:{label:'气体',entries:fluids('gas',Gas.species,Gas.types),selected:'oxygen'},
   liquid:{label:'液体',entries:fluids('liquid',Liquid.keys,Liquid.types),selected:'water'},
-  rock:{label:'岩石',entries:StrataGuide,selected:'4'}
+  rock:{label:'岩石',entries:StrataGuide,selected:'4',caption:'地层、墙体与地面资源',production:'基础产出',advice:'作业建议'}
  };
- const lookup=new Map();
+ const lookup=new Map(Object.keys(plans).map(key=>['facility:'+key,{name:names[key],color:'var(--teal)'}]));
  for(const [category,page] of Object.entries(pages)){
   for(const entry of page.entries||[])lookup.set(category+':'+entry.key,entry)
  }
@@ -31,9 +50,10 @@ const FieldGuide=(()=>{
    open(key);
    $('content').scrollTop=0
   }else if(type==='entry'||type==='link'){
-   const [category,id]=key.split(':');
+   const [category,id]=key.split(':'),changed=category!==current;
    pages[category].selected=id;
    open(category);
+   if(changed)$('content').scrollTop=0;
    op='book-entry-'+key
   }
   $('content').querySelector(`[data-op="${op}"]`)?.focus({preventScroll:true})
@@ -60,12 +80,12 @@ const FieldGuide=(()=>{
    <small>相邻格按较小的系数传热，热容量越大，升温越慢。${current==='rock'?'':'混合物按各成分占比计算，同格有液体时以液体为准。'}</small>
   </div>`
  }
- function specimens({entries,selected}){
-  const rock=current==='rock',item=lookup.get(current+':'+selected);
+ function specimens({entries,selected,caption='按模拟密度排列 · 从轻到重',production='物质交互',advice='处理与利用'}){
+  const item=lookup.get(current+':'+selected);
   const cards=entries.map(e=>`<button class="fg-card" data-op="book-entry-${current}:${e.key}"
     aria-pressed="${selected===e.key}" style="--tint:${e.color}">
     <canvas width="200" height="200" aria-hidden="true"></canvas>
-    <strong>${e.name}</strong><small>${rock?e.tag:'密度 '+e.density}</small>
+    <strong>${e.name}</strong><small>${e.caption??e.tag}</small>
    </button>`).join('');
   const links=item.related.map(id=>{
    const related=lookup.get(id);
@@ -73,7 +93,7 @@ const FieldGuide=(()=>{
   }).join('');
   return `<section class="fg-layout fg-${current}">
    <div class="fg-index">
-    <div class="fg-caption">${rock?'地层、墙体与地面资源':'按模拟密度排列 · 从轻到重'}</div>
+    <div class="fg-caption">${caption}</div>
     <div class="fg-cards">${cards}</div>
    </div>
    <article class="fg-detail" aria-live="polite" style="--tint:${item.color}">
@@ -83,14 +103,14 @@ const FieldGuide=(()=>{
       <strong>${item.name}</strong>
       <b>${item.tag}</b>
       <span>${item.stat}</span>
-      ${rock?'':`<small><i style="background:${item.map}"></i>地图颜色</small>`}
+      ${item.map?`<small><i style="background:${item.map}"></i>地图颜色</small>`:''}
      </div>
     </div>
-    ${conductivity(item.key)}
-    <p class="fg-intro">${item.summary}</p>
+    ${current==='agri'?`<div class="fg-conditions">${item.summary}</div>`:
+      conductivity(item.key)+`<p class="fg-intro">${item.summary}</p>`}
     <div class="fg-notes">
-     <div><strong>${rock?'基础产出':'物质交互'}</strong>${item.interaction}</div>
-     <div><strong>${rock?'作业建议':'处理与利用'}</strong>${item.tip}</div>
+     <div><strong>${production}</strong>${item.interaction}</div>
+     <div><strong>${item.advice||advice}</strong>${item.tip}</div>
     </div>
     <nav aria-label="关联条目" class="fg-links">${links}</nav>
    </article>
@@ -100,6 +120,7 @@ const FieldGuide=(()=>{
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,200,200);
   if(current==='facility')FacilitySpecimen.draw(ctx,key,t);
+  else if(current==='agri')AgroArt.sample(ctx,key,t);
   else if(current==='rock')StrataArt.draw(ctx,key,t);
   else FluidArt.draw(ctx,current,key,t)
  }

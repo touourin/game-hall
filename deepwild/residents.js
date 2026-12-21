@@ -80,7 +80,7 @@ const Residents=(()=>{
   strata:{dig:excavate},
   paper:{study:mentor},
   surge:{mill:1.5},
-  sprout:{tend(a,j,farm){farm.age=35}},
+  sprout:{tend(a,j,farm){Husbandry.advanceCrop(farm,35)}},
   rewild:{gather(o){
    if(o.ready>s.elapsed)o.ready=s.elapsed+(o.ready-s.elapsed)/2
   }},
@@ -129,7 +129,7 @@ const Residents=(()=>{
  function pollinate(a,j){
   for(const farm of s.buildings){
    if(farm.kind!=='farm'||!farm.active||!nearby(j,farm)||farm.x===j.x&&farm.y===j.y)continue;
-   farm.age=Math.min(95,farm.age+12)
+   Husbandry.advanceCrop(farm,12)
   }
  }
  // The position of each entry is a permanent save ID. New entries go at the end.

@@ -1,6 +1,6 @@
 #window:has(.fg-tabs){width:min(1040px,96vw)}
 #content:has(.fg-tabs){padding-block:14px 20px}
-.fg-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:15px;
+.fg-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-bottom:15px;
  background:#0c2128;padding:5px;border-radius:10px}
 .fg-tabs button{color:#d0dfdc;font-size:16px;font-weight:600;letter-spacing:.08em;min-height:39px;
  border:1px solid transparent;border-radius:7px;gap:10px}
@@ -11,7 +11,7 @@
 .fg-caption:before,.fg-caption:after{content:'';height:1px;background:#a1c5bc47;flex:1}
 .fg-cards{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:9px}
 .fg-gas{--columns:4}
-.fg-liquid{--columns:3}
+.fg-liquid,.fg-agri{--columns:3}
 .fg-rock{--columns:5}
 .fg-card{flex-direction:column;gap:1px;padding:7px 2px 9px;min-width:0;
  border-radius:12px;border:1px solid #72949358;background:#10262e;
@@ -42,6 +42,8 @@
 .fg-transfer i{height:6px;flex:1;border-radius:8px;min-width:16px;
  background:linear-gradient(90deg,var(--tint) var(--rate),#091d24 var(--rate))}
 .fg-transfer small{display:block;margin-top:4px;font-size:12px;color:#adbfbd}
+.fg-conditions{border-radius:8px;padding:10px 4px;text-align:center;background:#1a3438;color:var(--tint);
+ font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .fg-liquid .fg-name i{border-radius:60% 4% 60% 55%;transform:rotate(-45deg)}
 .fg-intro,.fg-notes{line-height:1.65;text-wrap:pretty}
 .fg-intro{padding:8px 0 13px;margin:0;border-bottom:1px solid #779b9c59}
@@ -91,11 +93,15 @@
  .fg-name{gap:5px 10px;grid-template-columns:auto auto;align-items:center}
  .fg-name b{font-size:13px;letter-spacing:0}
  .fg-name span,.fg-name small{font-size:12px}
+ .fg-conditions{padding-block:5px;font-size:12px}
  #content .fg-intro,.fg-notes{font-size:13px;line-height:1.55}
  .fg-intro{padding:4px 0 8px}
  .fg-notes{gap:6px;padding:6px 0 10px}
  .fg-notes strong{font-size:13px;display:inline;margin-right:7px}
  .fg-links button{flex:auto;font-size:12px;padding:5px}
+}
+@media(max-width:420px){
+ .fg-tabs button{flex-direction:column;gap:1px;font-size:13px;min-height:39px}
 }
 @media(max-width:370px){
  .fg-rock .fg-card strong{font-size:12px}

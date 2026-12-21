@@ -2,9 +2,9 @@ const fs = require('node:fs');
 const read = f => fs.readFileSync(__dirname+'/'+f,'utf8');
 const scripts = [
   'liquid','gas','thermal','heat','ducts','plumbing','power','world','actors','structures','icons','score','audio',
-  'space-art','paths','rooms','workers-art','facilities','game','expedition',
+  'space-art','paths','rooms','workers-art','agro-art','facilities','game','husbandry','expedition',
   'survey','residents','ore','colony','decisions','vision','landscape','power-view',
-  'render','gas-trial','power-trial','heat-trial','power-ui','planet-ui','people-ui','resident-book',
+  'render','gas-trial','power-trial','heat-trial','agri-trial','power-ui','planet-ui','people-ui','resident-book',
   'fluid-art','strata-art','fluid-guide','strata-guide','blueprints',
   'facility-art','facility-notes','facility-guide','field-guide','colony-ui','coop','ui',
 ];

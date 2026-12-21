@@ -72,6 +72,24 @@
         oval(11,54,3.1,3.2,'#c26532');
         flare(47,14,6,'#fff');
         break;
+      case 'milk':
+        shape('M23 15H41V24Q51 30 51 37V53Q51 59 45 59H19Q13 59 13 53V37Q13 30 23 24Z',
+          wash(13,17,51,55,'#99dae1','#eaefdb','#65b5d6'),3.8);
+        shape('M17 35Q24 39 32 35Q41 31 47 35V53Q47 55 44 55H20Q17 55 17 53Z',
+          wash(18,36,46,55,'#fffdda','#fff6cc','#e3b985'),1.5,'#387292');
+        shape('M21 6Q32 2 43 6L45 16Q32 20 19 16Z',wash(24,7,41,17,'#ffb358','#e64335','#942638'),3.5);
+        line('M25 9L31 8M28 21L28 25L21 32',2.8,chalk);
+        fill('M32 52Q20 46 27 41Q30 39 32 43Q37 37 39 43Q42 47 32 52','#ce5234');
+        flare(49,23,6);
+        break;
+      case 'egg':
+        shape('M9 40C10 24 22 5 32 5C47 5 57 31 55 43Q51 60 31 59Q10 58 9 40Z',
+          wash(16,11,43,55,'#ffffeb','#fff3c6','#ffc478','#be6b3d'),3.6);
+        for(const [u,v,r] of [[38,21,3],[19,44,3],[34,51,2],[29,40,2],[44,35,4],[35,28,1.8]])
+          oval(u,v,r,r*1.12,'#b75d39');
+        line('M19 31Q21 21 29 15',4.3,'#fff');
+        flare(49,16,7);
+        break;
       case 'food':
         shape('M30 23Q31 5 52 4Q50 22 30 23Z',jade());
         line('M33 20Q41 11 47 9',1.8,'#d3ed80');
@@ -364,6 +382,16 @@
         fill('M31 44Q19 40 21 28Q31 35 33 16Q44 23 37 33Q43 33 46 28Q46 42 31 44Z','#ffec59');
         fill('M31 43Q26 41 32 30Q42 42 31 43Z',chalk);
         flare(11,12,4,gold);flare(48,9,4,'#ff8a28');
+        break;
+      case 'ranch':
+        AgroArt.animal(c,'puff',31,54,.334,1.02);
+        shape('M6 42H58V52H6Z',bark(),3.2);
+        for(const x of [11,32,53]){
+          c.save();c.translate(x,0);
+          shape('M-5 39L0 34L5 39V58H-5Z',brass(),2.6);
+          oval(0,46,1.8,1.8,umber);
+          c.restore()
+        }
         break;
       case 'farm':
         shape('M5 36Q27 20 55 32L60 47L46 57L8 56Z',bark(),3.1);

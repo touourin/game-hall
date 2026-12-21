@@ -187,6 +187,47 @@ def test_liquid_modes_belong_to_pumps_and_outlets_in_both_seats():
         assert room.state.actions[-1] == [seat, {**command, "value": mode}]
 
 
+def test_husbandry_rejects_wrong_varieties_invalid_cells_and_client_supplied_stock():
+    _, manager, room, _ = expedition(listed=False, planet="moss")
+    command = {"type": "husbandry", "x": 106, "y": 35, "key": "crop", "value": "grain", "planet": 0}
+    for change in (
+        {"value": "puff"}, {"value": "wheat"}, {"value": True}, {"value": []},
+        {"key": "species", "value": "grain"}, {"key": "species", "value": "wolf"},
+        {"key": "breed", "value": 1}, {"key": "breed", "value": 0},
+        {"key": "breed", "value": "true"}, {"key": "breed", "value": None},
+        {"key": "feed"}, {"key": []}, {"seat": 1}, {"owner": 0},
+        {"age": 95}, {"count": 3}, {"feed": 90}, {"irrigated": True},
+        {"x": False}, {"x": -1}, {"x": 224}, {"y": 114}, {"planet": 3},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {**command, **change})
+    for missing in ("x", "y", "key", "value"):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", {k: v for k, v in command.items() if k != missing})
+    point = {"x": 106, "y": 39}
+    with pytest.raises(GameRuleError):
+        submit(manager, room, 1, "assign", key="ranch", count=1, **{"from": point, "to": point})
+    assert not room.state.actions
+
+
+@pytest.mark.parametrize("seat", [0, 1])
+def test_husbandry_and_ranch_construction_queue_for_each_seat(seat):
+    _, manager, room, _ = expedition(listed=False, planet="moss")
+    point = {"x": 106, "y": 39}
+    route = {"from": point, "to": point, "planet": 0}
+    submit(manager, room, seat, "assign", key="ranch", **route)
+    assert room.state.actions[-1] == [seat, {"type": "assign", "key": "ranch", **route}]
+    for key, values in (
+        ("crop", ("grain", "frost", "cap", "salt", "fodder", "ember")),
+        ("species", ("puff", "beetle", "glider")),
+        ("breed", (False, True)),
+    ):
+        for value in values:
+            params = {"x": 106, "y": 35 if key == "crop" else 39, "key": key, "value": value, "planet": 0}
+            submit(manager, room, seat, "husbandry", **params)
+            assert room.state.actions[-1] == [seat, {"type": "husbandry", **params}]
+
+
 def test_climate_blueprints_and_thermostat_allow_only_shared_controls():
     _, manager, room, _ = expedition(listed=False, planet="frost")
     command = {"type": "settemp", "x": 109, "y": 39, "value": 22, "planet": 2}

@@ -60,12 +60,12 @@ function waterTrial(){
  tell('水利演练 · 左侧即将进水，观察水位后点「启泵」',6)
 }
 const demoRoutes={
- '?demo=loop':loopTrial,'?demo=cryo':cryoTrial,'?demo=heat':heatTrial,
+ '?demo=agri':agriTrial,'?demo=loop':loopTrial,'?demo=cryo':cryoTrial,'?demo=heat':heatTrial,
  '?demo=power':powerTrial,'?demo=gas':gasTrial,'?demo=water':waterTrial
 };
 function showTitle(){
  if(inPractice()){
-  waterPractice=gasPractice=powerPractice=heatPractice=cryoPractice=loopPractice=false;
+  waterPractice=gasPractice=powerPractice=heatPractice=cryoPractice=loopPractice=agriPractice=false;
   if(Object.hasOwn(demoRoutes,location.search)&&location.protocol!=='file:')history.replaceState(null,'',location.pathname)
  }
  ColonyUI.cleanup();page='title';panel='';clearInput();$('overlay').hidden=true;$('hud').hidden=true;$('title').hidden=false;
@@ -187,16 +187,16 @@ function campPanel(o){
  (o.station?'<h3>矿车线路</h3><p>两站之间需要两格净高的干燥通道，竖井也能通行。</p>'+(connected||'<p>再建一座驿站就能往返运输。</p>'):
  '<h3>升级据点</h3>'+choice('camp','改造为驿站','两处驿站之间可沿挖好的通道往返，每 55 格消耗 1 份煤。','station',s.foundry?costLabel(stationCost):'建造工坊后解锁',!s.foundry||!!shortage(stationCost).length))
 }
-function thermalTrials(){
+function practiceChoices(){
  return row(button('heattrial','地热演练 · 不占存档')+button('cryotrial','深冷演练 · 不占存档')+
-  button('looptrial','水冷演练 · 不占存档'))
+  button('looptrial','水冷演练 · 不占存档'))+button('agritrial','农牧演练 · 不占存档','option wide')
 }
 function pauseMenu(){
  return '<p>第 '+day()+' 天 · '+(s.hard?'绝境':'险境')+'　存活 '+floor(s.elapsed/60)+' 分 '+floor(s.elapsed%60)+' 秒</p><p>世界种子 '+s.seed+'　最深 '+s.deep+' 格　倒下 '+s.deaths+' 次</p>'+
  button('back','继续游戏','go wide')+
  row(button('guide','生存手册')+button('air',mapMode?'关闭通风图':'打开通风图'))+
  row(button('out','缩小')+button('in','放大')+button('rescue','应急归还'))+
- (!inPractice()&&!saveProblem?thermalTrials():'')+
+ (!inPractice()&&!saveProblem?practiceChoices():'')+
  row(button('export','导出存档')+button('title',inPractice()?'退出演练':'保存并回到标题'))+
  (inPractice()?'<p>演练不会覆盖本机进度。可导出现场，稍后从新世界菜单导入。</p>':
  '<p style="margin-top:14px">'+(saveProblem?'浏览器无法保存，请先导出存档。':'每 9 秒自动保存在当前浏览器，换浏览器前请导出存档。')+'</p>')
@@ -221,7 +221,7 @@ function openPanel(k){
     '<h3>选择生存难度</h3>'+choice('camp','险境','倒下后损失约半数物资，可返回原处找回。','normal','',false,!formHard)+
     choice('sword','绝境','消耗更快，敌人更强。死亡后该世界终结。','hard','',false,formHard)+
     (readSave()?'<p class="bad">建立世界将替换本机进度，建议先导出原存档。</p>'+button('export','导出原存档','option wide'):'')+
-    button('create','选择星球','go wide')+thermalTrials()+button('powertrial','电力演练 · 不占存档','option wide')+button('gastrial','气路演练 · 不占存档','option wide')+button('watertrial','水利演练 · 不占存档','option wide')+button('outpost','接手苔海星据点 · 可直接起飞','option wide')+button('example','体验旧版山谷聚落','option wide')+button('import','从文件导入存档','option wide')+'<input type="file" accept=".json" hidden id="file">';
+    button('create','选择星球','go wide')+practiceChoices()+button('powertrial','电力演练 · 不占存档','option wide')+button('gastrial','气路演练 · 不占存档','option wide')+button('watertrial','水利演练 · 不占存档','option wide')+button('outpost','接手苔海星据点 · 可直接起飞','option wide')+button('example','体验旧版山谷聚落','option wide')+button('import','从文件导入存档','option wide')+'<input type="file" accept=".json" hidden id="file">';
    break;
   case 'planets':title='选择降落星球';pic='map';body=Orbit.chart(false);break;
   case 'chart':title='航行星图';pic='map';body=Orbit.chart(true);break;
@@ -303,7 +303,7 @@ function validatePlanet(data,buildings){
   if(b.condensate!==undefined&&![0,4,8].includes(b.condensate))throw Error();
   if(b.fuelKind!==undefined&&(b.kind==='turbine'?b.fuelKind!=='steam':!['methane','natural','hydrogen','steam','oil'].includes(b.fuelKind)))throw Error()
  }
- if(!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data,buildings)||
+ if(!buildings.every(Husbandry.valid)||!Power.valid(data,buildings)||!Ducts.valid(data,buildings)||!Plumbing.valid(data,buildings)||
     !Liquid.valid(data)||!Thermal.valid(data,buildings)||!Heat.valid(data,buildings))throw Error();
  if(!Array.isArray(data.water)||data.water.length!==length||data.water.some((v,i)=>!Number.isInteger(v)||v<0||v>8||v&&data.tiles[i]))throw Error()
 }
@@ -334,7 +334,8 @@ function cleanSave(z){
  if(![z.elapsed,z.seed,z.level,z.xp,z.p.x,z.p.y,z.p.hp,z.fox.bond,...packKeys.map(k=>z.inv[k])].every(Number.isFinite))throw Error();
  if(![z.buildings,z.w.props,z.mobs].every(a=>Array.isArray(a)&&a.length<=10000&&a.every(b=>Object.hasOwn(names,b.kind)&&Number.isFinite(b.x)&&Number.isFinite(b.y))))throw Error();
  if(![z.w.tiles,z.w.water].every(a=>Array.isArray(a)&&a.length===25536)||z.w.surface.length!==224)throw Error();
- if(!z.w.landing&&(!z.w.tiles.every(v=>Number.isInteger(v)&&v>=0&&v<=10)||!z.w.water.every(v=>Number.isInteger(v)&&v>=0&&v<=8)))throw Error();
+ if(!z.w.landing&&(!z.buildings.every(b=>b.kind!=='ranch'&&Husbandry.valid(b))||
+    !z.w.tiles.every(v=>Number.isInteger(v)&&v>=0&&v<=10)||!z.w.water.every(v=>Number.isInteger(v)&&v>=0&&v<=8)))throw Error();
  if(!z.skills||!z.gear||!Number.isFinite(z.well)||!Number.isFinite(z.p.food)||!Number.isFinite(z.p.air))throw Error();
  return z
 }
@@ -386,6 +387,7 @@ function act(op){
   case 'hallclose':window.DeepwildHall?.close();break;
   case 'continue':resumeGame();break;
   case 'cryotrial':if(!Coop.live)cryoTrial();break;
+  case 'agritrial':if(!Coop.live)agriTrial();break;
   case 'looptrial':if(!Coop.live)loopTrial();break;
   case 'heattrial':if(!Coop.live)heatTrial();break;
   case 'powertrial':powerTrial();break;

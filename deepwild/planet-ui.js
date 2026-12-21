@@ -15,7 +15,7 @@ const Orbit=(()=>{
    let goal=site?.seal?'✓ 已获得古印':site?.fieldwork?'连通氧泉即可取得古印':Expedition.goals[i];
    return '<button style="--planet:'+q.color+'" class="planet" data-op="orbit-'+i+'" '+(why?'disabled':'')+'><canvas width="400" height="300" data-world="'+i+'"></canvas><b>'+q.name+'</b><strong>'+q.type+'</strong><span>'+q.bio+'<small>勘探目标　'+goal+'</small></span><em>'+tag+'</em></button>'
   }).join('')+'</div>'+(travel?inventory():'<p>选好星球后，'+(dual?'两人各自挑选两名居民。':'挑选两名居民，也可以随机招募。')+'</p>')+
-   (!dual&&!travel?thermalTrials():'')
+   (!dual&&!travel?practiceChoices():'')
  }
  function select(i){
   if(page==='run'){
@@ -213,6 +213,16 @@ const Orbit=(()=>{
    if(px(x+1)<0||px(x)>cw||py(y+1)<0||py(y)>ch)continue;
    const text=faults.map(({layer,state})=>compact?state:(layer==='pipe'?'水管':'气管')+' · '+state);
    tag(x+.5,y-1,text.join(' / '),color,1.2*cell)
+  }
+  if(typeof agriPractice!=='undefined'&&agriPractice&&w.planet===0&&!ColonyUI.thermal){
+   for(const b of s.buildings){
+    if(!known(b.x,b.y)||!['farm','ranch'].includes(b.kind))continue;
+    const state=Husbandry.read(b),ranch=b.kind==='ranch';
+    const label=ranch?b.count+' 只':state.progress+'%';
+    tag(b.x+.5,b.y-(ranch?2.35:1.55),state.name+(compact?'':' · '+(state.blocked?state.status:label)),
+     state.blocked?'#ffb28c':ranch?'#ffdb90':'#a6f5bc',cell*.75)
+   }
+   c.restore();return
   }
   if(loopPractice&&w.planet===0){
    for(const [y,name] of [[39,'供水'],[35,'回水']]){

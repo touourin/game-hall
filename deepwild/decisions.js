@@ -50,6 +50,10 @@ const Decisions=(()=>{
     else break;
     o.active=false;Power.init(w,s.buildings);return ''
    }
+   case 'husbandry':{
+    if(!visibleCell(a.x,a.y))break;
+    return Husbandry.configure(at(a.x,a.y),k,a.value)
+   }
    case 'settemp':{
     const {x,y,value}=a;
     if(!visibleCell(x,y))break;

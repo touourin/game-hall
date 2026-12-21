@@ -1,6 +1,6 @@
 // Solo saves rebuild routes on load. Co-op checkpoints retain work in flight.
 const Colony=(()=>{
- const facilities=['bed','door','locker','kitchen','mill','battery','lamp','desk'];
+ const facilities=['bed','door','locker','kitchen','mill','battery','lamp','desk','ranch'];
  const {nameOf,skills:roles,jobs}=Residents;
  const action={dig:'开挖',gather:'采集',build:'施工',remove:'拆除',sleep:'睡觉',rest:'歇脚',eat:'吃饭',tend:'收获',cook:'做饭',power:'发电',study:'研习',escape:'撤离',yield:'让路'};
  const natural=['tree','fern','boulder','berry','mushroom','crystal','chest'];
@@ -97,6 +97,7 @@ const Colony=(()=>{
   if(!c.started){c.started=true;c.auto=true}
  }
  function jobName(j){
+  if(j.routine)return {harvest:'收获',collect:'收取畜产',feed:'喂养',bait:'放饵'}[j.routine];
   if(j.heatpipe)return '拆热管';
   if(j.wire)return '拆电线';
   if(j.duct)return '拆气管';
@@ -397,6 +398,9 @@ const Colony=(()=>{
   if(c.auto){
    let stores=s.buildings.filter(b=>b.kind==='locker'&&!wet(b.x,b.y)).length;
    let needs={wood:6+stores*3,stone:4+stores*3,food:4+stores*2,coal:1,seed:0};
+   for(const b of s.buildings){
+    if(b.kind==='ranch'&&eligible(a,b))needs[Husbandry.animals[b.species].feed]+=Math.max(1,b.count)
+   }
    for(const j of list){
     if(j.kind!=='build'||!eligible(a,j))continue;
     for(const [k,v] of Object.entries(plans[j.plan][0]))if(k in needs)needs[k]+=v/(bundles[j.plan]?.size||1)
@@ -404,14 +408,19 @@ const Colony=(()=>{
    for(let o of w.props){
     if(!s.seen[o.y*w.w+o.x]||o.ready>s.elapsed||!natural.includes(o.kind))continue;
     let k={tree:'wood',fern:'wood',berry:'food',mushroom:'food',boulder:'stone'}[o.kind];
-    if(!k||s.inv[k]>=needs[k]&&!(k==='stone'&&s.inv.coal<needs.coal)&&!(o.kind==='fern'&&s.inv.seed<needs.seed))continue;
+    const seeds=gatherLoot[o.kind]?.seed&&s.inv.seed<needs.seed;
+    if(!k||!seeds&&s.inv[k]>=needs[k]&&!(k==='stone'&&s.inv.coal<needs.coal))continue;
     if(Math.abs(o.x-a.x)>22||list.some(j=>j.kind==='gather'&&j.x===o.x&&j.y===o.y))continue;
-    consider({kind:'gather',x:o.x,y:o.y},s.inv[k]<2?-24:12)
+    consider({kind:'gather',x:o.x,y:o.y},seeds||s.inv[k]<2?-24:12)
    }
    for(let b of s.buildings){
     if(b.overheated||wet(b.x,b.y))continue;
     let kind,score=10;
-    if(b.kind==='farm'&&b.age>=95){kind='tend';score=-18}
+    if(b.kind==='farm'||b.kind==='ranch'){
+     const routine=Husbandry.task(b);
+     if(routine)consider({kind:'tend',routine,x:b.x,y:b.y,owner:b.owner},-18);
+     continue
+    }
     if(b.kind==='kitchen'&&s.inv.coal>=1&&s.inv.food>=3&&c.meals<3)kind='cook';
     if(b.kind==='mill'&&a.energy>34&&(w.landing?Power.needsWork(w,b):c.power<capacity()*.55&&s.buildings.some(o=>o.kind==='lamp'||o.fuel===0))){kind='power';score=-9}
     if(!pending&&b.kind==='desk'&&a.energy>44&&a.food>44&&a.level<10){kind='study';score=54}
@@ -511,7 +520,10 @@ const Colony=(()=>{
     skill.dig?.(a,j,ore);
     break
    }
-   case 'build':if(!place(plan,x,y,true))return;break;
+   case 'build':
+    if(!place(plan,x,y,true))return;
+    if(j.owner!=null&&(plan==='farm'||plan==='ranch'))at(x,y).owner=j.owner;
+    break;
    case 'remove':
     if(j.wire)unwire(x,y);
     else if(j.heatpipe)unheatpipe(x,y);
@@ -533,11 +545,8 @@ const Colony=(()=>{
     else if(s.inv.food){s.inv.food--;a.food=Math.min(100,a.food+45)}
     return;
    case 'tend':
-    if(o?.kind!=='farm'||o.age<95)return;
-    o.age=0;s.harvest++;
-    gain({food:Residents.harvest(a),seed:1+(skill.seed||0)},x,y);
-    skill.tend?.(a,j,o);
-    Expedition.record(0);break;
+    if(!o||!eligible(a,o)||!Husbandry.tend(o,a,j))return;
+    break;
    case 'cook':{
     if(o?.kind!=='kitchen'||!s.inv.coal||s.inv.food<2)return;
     const meals=3+(skill.meals||0);
@@ -700,7 +709,7 @@ const Colony=(()=>{
    }
   }else for(let a of c.crew)falling(a,active[a.id],dt)
   for(let o of s.buildings){
-   if(!facilities.includes(o.kind)||w.landing&&(o.kind==='lamp'||o.kind==='battery'))continue;
+   if(!facilities.includes(o.kind)||o.kind==='ranch'||w.landing&&(o.kind==='lamp'||o.kind==='battery'))continue;
    if(o.overheated){o.active=false;continue}
    if(w.landing&&o.kind==='mill'){
     o.active=!o.off&&!wet(o.x,o.y)&&!!operator(o);
@@ -746,7 +755,7 @@ const Colony=(()=>{
    const name=r.job.plan==='insulated'?'建隔热墙':'筑墙';
    return r.path.length?'前往'+name:name+' '+floor(r.progress*100)+'%'
   }
-  return r.path.length?'前往'+action[r.job.kind]:jobName(r.job)
+  return r.path.length?'前往'+(r.job.routine?jobName(r.job):action[r.job.kind]):jobName(r.job)
  }
  function receive(data){
   planning=true;obstacle=data.obstacle||'';active=data.active;

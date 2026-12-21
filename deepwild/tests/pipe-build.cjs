@@ -137,7 +137,7 @@ test('a planned port replaces just its own line order, preserving the other laye
 });
 
 test('solo saves restore material, stock and specialist bonuses, and dismantling clears flow readings',()=>{
- const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game',
+ const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry',
   'expedition','residents','ore','colony','vision','survey','decisions'];
  const source=files.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
  const noop=()=>{},env={assert,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},

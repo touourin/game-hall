@@ -466,6 +466,11 @@ function haze(left,top,right,bottom,night,depth,light,ax,ay){
  mask.drawImage(veil,left,top,right-left,bottom-top,px(left),py(top),16*(right-left),16*(bottom-top));
  ctx.drawImage(shade,0,0,cw,ch);
 }
+function produceMarker(kind,x,y,t){
+ ctx.save();ctx.translate(x,y+Math.sin(t*4)*.73);ctx.scale(.6,.6);
+ glow(ctx,0,0,13,'255,196,56',.47);
+ InkIcons.icon(ctx,kind,0,0);ctx.restore()
+}
 function render(t,dt){
  let p=s.p,night=nightAt(),d=dep(),fr=1-Math.exp(-dt*10);
  if(Colony.planning)ColonyUI.camera(dt);else{cam.x+=((p.x*16-cw*.5)-cam.x)*fr;cam.y+=((p.y*16-ch*(d<3?.56:.51))-cam.y)*fr;}
@@ -525,11 +530,19 @@ function render(t,dt){
    else Landscape.stump(ctx,u,v)
   }else{
    if(k==='mushroom'&&!stage)continue;
-   ColonyUI.prop(ctx,k,u,v,t,k==='farm'?o.age/95:stage);
+   if(k==='farm'){
+    const growth=o.age/Husbandry.ripe,crop=o.crop||'grain';
+    InkProps.prop(ctx,k,u,v,t+x,growth,true,crop);
+    if(crop==='cap'&&growth>.15)light.push([u,v-8,14+growth*19,'94,255,232']);
+    if(growth>=1)produceMarker(crop==='ember'?'coal':crop==='fodder'?'seed':'food',u,v-21,t)
+   }else if(k==='ranch'){
+    FacilityArt.prop(ctx,k,u,v,t+x,1,o);
+    if(o.batch)produceMarker(o.species==='beetle'?'coal':o.species==='glider'?'egg':'milk',u,v-37,t)
+   }else ColonyUI.prop(ctx,k,u,v,t,stage);
    if(k==='camp'&&o.station)station(u,v);
-   if(k==='farm'&&o.age>=95||o.fuel===0&&!o.active&&!Power.electrical(o)&&(!['pump','gaspump'].includes(k)||!w.landing||o.state==='power')){
+   if(o.fuel===0&&!o.active&&!Power.electrical(o)&&(!['pump','gaspump'].includes(k)||!w.landing||o.state==='power')){
     ctx.save();ctx.translate(u,v-24+Math.sin(t*4));ctx.scale(.72,.72);
-    InkIcons.icon(ctx,k==='farm'?'food':'coal',0,0);ctx.restore()
+    InkIcons.icon(ctx,'coal',0,0);ctx.restore()
    }
    if(['camp','torch','fire','beacon','lamp'].includes(k)&&stage)light.push([u,v-15,k==='camp'?125:94,'255,174,73']);
    if(k==='cooler'&&stage)light.push([u,v-8,45,'103,238,255']);

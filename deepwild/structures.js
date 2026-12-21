@@ -716,23 +716,22 @@
     brass(-2.94,-9.32,5.88,5.85);
     oval(0,-7.08,.83,.83,ink);pen('M0 -7.11V-5.12',ink,.83)
   }
-  function farm(stage) {
-    timber(-14.53,-7.17,29.21,4.85);
-    box(-14.26,-6.24,28.42,3.31,1.02,'#663328');
-    for(let i=0;i<5;i++){
-      const x=-11.48+i*5.67,h=stage*(8+3*(i%2));
-      if(h<.68){oval(x,-5.49,.87,.48,gold);continue}
-      const a=sin(i*7.1)*.96;
-      pen('M'+x+' -4.4q-.6 '+(-.5*h)+' '+a+' '+(-h),'#394b23',.97);
-      pen('M'+x+' -4.4q-.6 '+(-.5*h)+' '+a+' '+(-h),'#c4d459',.34);
-      for(let j=0;j<h*.4;j++)leaf(x+a*(2.31*j/h),-4.59-j*2.31,j%2?48:-52,.75-.035*j,j%2);
-      if(stage>=.9)for(let j=0;j<6;j++){
-        const d=j%2?1:-1;
-        oval(x+a+d*.65,-h-4.76-.85*j,.79,1.28,j%2?'#ffd863':'#ffb930','#7d4524',.26,d*.7)
-      }
+  function farm(_,stage,crop) {
+    // Adjacent beds can grow different crops, so keep the frame inside one tile.
+    timber(-7.47,-4.58,14.94,2.84);
+    box(-7.3,-4.04,14.6,1.78,.68,'#663328');
+    AgroArt.crop(c,crop,stage);
+    timber(-7.61,-2.92,15.22,2.78);
+    for(const x of [-5.87,5.87]){brass(x-.72,-3.53,1.44,3.38);rivet(x,-1.82)}
+  }
+  function pollen(crop,t,stage){
+    if(stage<.5)return;
+    if(crop==='cap')glow(0,-10,8.2,'99,255,226',stage*(.24+.08*sin(t*3)));
+    const color=crop==='cap'?'#94ffff':crop==='ember'?'#ffa442':crop==='frost'?'#ffffff':pale;
+    for(let i=0;i<3;i++){
+      const f=(t*.32+i/3)%1;
+      star(6.4*sin(i*2.64+t*.9),-4-stage*(6+6*f),(.15+.41*stage)*sin(f*Math.PI),color)
     }
-    timber(-14.83,-4.91,29.88,4.46);
-    for(let x=-12;x<15;x+=6){brass(x-.79,-5.89,1.57,5.94);rivet(x,-2.43)}
   }
   function steps(){
     for(const x of [-4.63,4.63])beam('M'+x+' -15.63L'+x+' -.37',1.78);
@@ -777,7 +776,7 @@
     wire:on=>wireSegment(on,false),heavywire:on=>wireSegment(on,true),
     relic:on=>shrine(on,false),beacon:on=>shrine(on,true),
     pump:on=>machine(false,on),vent:on=>machine(true,on),
-    fire:()=>logs(false),torch:()=>logs(true),ladder:steps,farm:(_,s)=>farm(s)
+    fire:()=>logs(false),torch:()=>logs(true),ladder:steps,farm
   };
   function effects(kind,t,on) {
     switch(kind){
@@ -902,7 +901,7 @@
       case 'torch':if(on)flame(-.24,-14.76,t,.69);break
     }
   }
-  function prop(ctx,kind,x,y,t=0,stage=1,active=true) {
+  function prop(ctx,kind,x,y,t=0,stage=1,active=true,crop='grain') {
     const draw=staticArt[kind];
     if(!draw)return;
     const line=Thermal.lineLayer(kind);
@@ -914,14 +913,15 @@
     const transform=ctx.getTransform();
     const zoom=Math.hypot(transform.a,transform.b);
     const scale=zoom<=4?5:zoom<=8?8:12;
-    const key=kind+':'+level+'/'+scale;
-    const width=big?62:36,height=big?61:kind==='relic'||kind==='beacon'?47:35;
+    const key=kind+':'+level+'/'+scale+(kind==='farm'?':'+crop:'');
+    const width=big?62:kind==='farm'?18:36;
+    const height=big?61:kind==='farm'?20:kind==='relic'||kind==='beacon'?47:35;
     let sheet=cache.get(key);
     if(!sheet){
       sheet=document.createElement('canvas');sheet.width=width*scale;sheet.height=height*scale;
       c=sheet.getContext('2d');
       c.setTransform(scale,0,0,scale,width*scale/2,(height-3)*scale);
-      c.lineJoin=c.lineCap='round';draw(on,level/12);cache.set(key,sheet)
+      c.lineJoin=c.lineCap='round';draw(on,level/12,crop);cache.set(key,sheet)
     }
     c=ctx;c.save();c.translate(x,y);c.lineJoin=c.lineCap='round';c.imageSmoothingEnabled=true;
     // Ports may be stacked without clearance, even on a vertical duct run.
@@ -930,6 +930,7 @@
     if(kind==='gasfilter')c.scale(1,.82);
     if(kind==='fern')c.transform(1,0,sin(t*1.73+x*.04)*.053,1,0,0);
     c.drawImage(sheet,-width/2,3-height,width,height);effects(line||kind,t,on);
+    if(kind==='farm')pollen(crop,t,stage);
     c.restore();c=null
   }
   window.InkProps={prop}

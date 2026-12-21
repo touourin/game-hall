@@ -6,6 +6,7 @@ const ColonyUI=(()=>{
  const heatTool=k=>k==='insulated'||Heat.isHeatTool(k);
  const powerPalette=()=>PowerUI.tool(tool)&&!(thermal&&heatPower(tool));
  const heatRate=rate=>Number(rate.toFixed(1))+' kW';
+ const inAgriTrial=()=>typeof agriPractice!=='undefined'&&agriPractice&&w.planet===0;
  const tools=[
   ['dig','开挖','pick'],['gather','采集','tree'],['build','设施','craft'],['ladder','铺梯','ladder'],
   ['wall','筑墙','wall'],['priority','优先','flag'],['erase','取消','×'],['pan','平移','✥'],['orders','工单','book']
@@ -170,6 +171,8 @@ const ColonyUI=(()=>{
    guide=rate===0?'空格启动 · 左侧氧气，右侧氢气 · 观察下方集液槽':'按 Q 点制冷机调温 · 按 P 可抽走液体';
   if(loopPractice&&w.planet===0&&(tool==='dig'||tool==='pump'))
    guide='水冷演练 · '+(rate===0?'点 1× 运行，':'')+'Q 看沿途水温 · 左侧冷池，右侧铜管吸热';
+  if(inAgriTrial()&&tool==='dig')
+   guide='农牧演练 · '+(rate===0?'点 1× 运行，':'')+'Q 查田圃与牧场 · R 安排农务';
   let count=c.orders.length,stuck=count&&!Colony.active.some(r=>r.job);
   $('context').textContent=(rate===0?'已暂停　':'')+(guide||'放置'+names[tool]+'蓝图 · '+Object.entries(plans[tool][0]).map(([k,v])=>names[k]+'×'+v).join('　'))+
     (stuck&&Colony.obstacle?'　·　'+Colony.obstacle:'');
@@ -221,6 +224,7 @@ const ColonyUI=(()=>{
   const fault=faultHint(i),o=at(x,y);
   if(fault)return fault;
   if(o?.overheated)return overheatHint(o);
+  if(isPlot(o))return names[o.kind]+' · '+Husbandry.read(o).status+' · 点选管理';
   if(Plumbing.has(w,x,y))return lineHint('pipe',i);
   if(Ducts.has(w,x,y))return lineHint('duct',i);
   if(Heat.device(o))return names[o.kind]+' · '+heatReadout(o);
@@ -252,6 +256,88 @@ const ColonyUI=(()=>{
   hint.textContent=burst?repairHint(layer,burst):v?.hint||(v?.state==='滞留'?'停流中，仍与环境换热':'');
   hint.hidden=!hint.textContent;
   return true
+ }
+ const isPlot=b=>b?.kind==='farm'||b?.kind==='ranch';
+ const varieties=b=>b.kind==='farm'?Husbandry.crops:Husbandry.animals;
+ const plotLocked=b=>b.kind==='farm'?b.age>=Husbandry.ripe:b.count>0;
+ function plotChoices(b,selected){
+  const root=$('agriChoices');
+  if(root.dataset.kind!==b.kind){
+   root.dataset.kind=b.kind;
+   root.replaceChildren();
+   for(const [key,entry] of Object.entries(varieties(b))){
+    const option=document.createElement('button'),canvas=document.createElement('canvas');
+    option.dataset.op='v-agri-pick-'+key;
+    option.dataset.key=key;
+    canvas.width=canvas.height=200;
+    canvas.setAttribute('aria-hidden','true');
+    AgroArt.sample(canvas.getContext('2d'),key,0);
+    option.append(canvas,entry.name);
+    root.append(option)
+   }
+  }
+  for(const option of root.children)option.setAttribute('aria-pressed',String(option.dataset.key===selected))
+ }
+ // A preview belongs to this pin only. Discard it when a teammate has
+ // already switched varieties, including on a fresh multiplayer snapshot.
+ function inspectPlot(b,i){
+  const pinned=!probe&&pin&&isPlot(b);
+  $('meterTabs').hidden=!pinned;
+  const manage=!!(pinned&&pin.manage);
+  $('surveyReadings').hidden=manage;
+  $('agriPanel').hidden=!manage;
+  if(!pinned)return;
+  $('agriTab').textContent=names[b.kind];
+  $('agriTab').setAttribute('aria-pressed',String(manage));
+  $('surveyTab').setAttribute('aria-pressed',String(!manage));
+  $('surveyTab').classList.toggle('fault',!!faultHint(i));
+  if(!manage)return;
+  const state=Husbandry.read(b),farm=b.kind==='farm';
+  if(pin.current!==state.key){pin.current=state.key;pin.preview=state.key}
+  const selected=varieties(b)[pin.preview],current=pin.preview===state.key;
+  $('agriName').textContent=state.name;
+  $('agriStatus').textContent=state.status;
+  $('agriStatus').classList.toggle('blocked',state.blocked);
+  $('agriStage').textContent=farm?'生长':b.count?'产出':'诱捕';
+  $('agriProgress').value=state.progress;
+  $('agriPercent').textContent=Math.floor(state.progress)+'%';
+  $('agriDetail').textContent=state.detail;
+  $('agriDetail').hidden=state.detail===varieties(b)[state.key].needs;
+  const breed=$('agriBreed');
+  breed.hidden=farm;
+  if(!farm){
+   breed.dataset.op='v-agri-breed-'+(state.breeding?'off':'on');
+   breed.textContent=state.breeding?'暂停自动繁殖':'开启自动繁殖'
+  }
+  plotChoices(b,pin.preview);
+  $('agriPreviewName').textContent=(current?'当前 · ':'预览 · ')+selected.name;
+  $('agriNeeds').textContent=selected.needs;
+  $('agriYield').textContent=selected.yield;
+  const note=$('agriNote'),confirm=$('agriConfirm');
+  confirm.hidden=current||plotLocked(b);
+  if(plotLocked(b))note.textContent=farm?'已成熟，等居民收获后可改种':'已有生物入住，不能更换物种';
+  else if(!current&&farm)note.textContent='改种清空进度，不扣种子。已用灌溉水不退';
+  else if(!current)note.textContent=b.lure?'换饵后退回 1 份旧饵':'居民将用库存诱捕首只';
+  else note.textContent=s.colony.auto?'点选其他品种查看需求和产出':'按 R 开启自动备货，安排农务';
+  if(!confirm.hidden)confirm.textContent=(farm?'确认改种':'改为诱捕')+selected.name
+ }
+ function plotCommand(action,arg){
+  if(probe||!pin||pin.planet!==w.planet)return;
+  const {x,y}=pin,b=at(x,y);
+  if(!isPlot(b))return;
+  if(action==='show'||action==='survey'){
+   pin.manage=action==='show';
+   $('meter').scrollTop=0
+  }else if(!pin.manage)return;
+  else if(action==='pick'&&Object.hasOwn(varieties(b),arg))pin.preview=arg;
+  else if(action==='breed'&&b.kind==='ranch'){
+   Coop.submit({type:'husbandry',x,y,key:'breed',value:arg==='on'})
+  }else if(action==='confirm'&&!plotLocked(b)){
+   const {preview,current}=pin;
+   if(preview!==current&&Object.hasOwn(varieties(b),preview)&&Husbandry.read(b).key===current)
+    Coop.submit({type:'husbandry',x,y,key:b.kind==='farm'?'crop':'species',value:preview})
+  }
+  updateHud()
  }
  function heatLine(i){
   const dir=w.heatFlow?.[i];
@@ -305,6 +391,7 @@ const ColonyUI=(()=>{
    $('temperatureValue').style.setProperty('--heat',Thermal.color(t))
   }
   const o=known&&at(x,y),pump=o?.kind==='pump'||o?.kind==='gaspump';
+  inspectPlot(o,i);
   $('depthLine').hidden=!known||!!w.tiles[i];
   $('liquidMix').hidden=true;
   if(!$('depthLine').hidden)liquidReadout(i);
@@ -394,6 +481,7 @@ const ColonyUI=(()=>{
     updateHud();return
    }
    case 'probe':probeMode(!probe);return;
+   case 'agri':return plotCommand(arg,role);
    case 'electric':if(w.landing)command('v-tool-'+(powerPalette()&&!panel?'dig':'wire'));return;
    case 'fault':{
     const points=Object.keys(w.circuits||{}).filter(i=>w.circuits[i].tripped);
@@ -471,6 +559,7 @@ const ColonyUI=(()=>{
   '<h3>防洪和液体分流 · P</h3><p>挖穿液池，液体会顺着矿道流向低处。石墙能阻拦液体，木门会渗漏。液位达到 5/8 时床和工坊等会停用。先建工坊，按 P 在池边放水泵，在目标池上方放出水口，再选输水管从泵拖到出口。遇岩层先挖通。1 石料可做 8 节普通管。拖过已有管道会保留原材质，换材质请先拆管回收。</p>'+
   '<p>按 Q 点水泵可启停、加煤或选择抽取的液体，接线后改用电网。点出水口设置接收种类，专用出口满了也不会混入自动出口。每台泵每秒最多送 6 份，8 份装满一格。没有可用出口时停机。</p>'+
   '<h3>管道检修 · Q</h3><p>点管道查看存量和温度。每节水管可存 1 份液体，气管可存 12 份气体。停泵后，留在管内的流体仍会和周围换热。遇到冰堵或冷凝堵塞，按监测框提示给管段升温。水管内的液体汽化会撑爆管段，待残气排出、温度安全后按 P 补铺。</p>'+
+  '<h3>田圃与牧场 · Q</h3><p>按 Q 点田圃或牧场底格，先看各品种的生境和收成，再确认选择。换种会清空生长进度，成熟的作物需先收获。牧场入住后不能换物种，可随时暂停自动繁殖。按 R 开启自动备货，给居民安排农务，他们会收田、诱捕和喂养。</p>'+
   '<h3>管理居民 · R</h3><p>每人独立积累经验、选择分工和加点。居民会自己吃饭、睡觉。备足床和口粮后可以招人。居民要有路、有氧气才能干活，按 V 看通风。按 O 检查工单，木梯能打通竖井，供氧机可延伸作业范围。可开启自动采矿，居民会采集能安全够到的裸露矿脉。</p>'
  }
  function roster(){return PeopleUI.roster()}
@@ -554,7 +643,7 @@ const ColonyUI=(()=>{
   if(probe&&dragging&&!dragging.pan&&e.type==='pointerup'){
    pointerPos(e);const {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();dragging=null;
    if(x<0||x>=w.w||y<0||y>=w.h||!s.seen[y*w.w+x])return tell(Survey.readout(w,s,x,y));
-   pin={x,y,planet:w.planet};probeMode(false);return
+   pin={x,y,planet:w.planet,manage:isPlot(at(x,y))};probeMode(false);return
   }
   if(dragging&&!dragging.pan&&e.type==='pointerup'){
    pointerPos(e);let [a,b]=area();
@@ -604,7 +693,7 @@ const ColonyUI=(()=>{
  function drawNames(label){
   let sx=innerWidth/cw,sy=innerHeight/ch;
   labels.save();labels.font='bold '+(innerWidth<700?10:12)+'px "PingFang SC",sans-serif';
-  const tutorial=heatPractice||cryoPractice||(loopPractice||gasPractice||powerPractice)&&w.planet===0;
+  const tutorial=heatPractice||cryoPractice||inAgriTrial()||(loopPractice||gasPractice||powerPractice)&&w.planet===0;
   if(Colony.planning&&!tutorial)for(let room of Habitat.rooms())if(room.built){
    let x=px(room.x)*sx,y=py(room.y-.85)*sy;
    let title=room.name+' · '+(room.flooded?'受淹 '+room.fill+'%':room.area+' 格');
@@ -713,7 +802,7 @@ const ColonyUI=(()=>{
    ellipse(ctx,x,y,1,1,'#fffaf4')
   }
   if(probe){
-   $('context').textContent='点管道查看存量、温度和堵塞情况 · 点设备调节';
+   $('context').textContent='点管道查存量和温度 · 点设备调节 · 点田圃或牧场底格管理';
    if(panel||!pointer.aim||dragging?.pan)return;
    const {x,y}=PowerUI.tool(tool)?PowerUI.socket(aimTile()):aimTile();
    hint.textContent=probeHint(x,y);hint.hidden=false;
@@ -735,7 +824,15 @@ const ColonyUI=(()=>{
    else prop(ctx,tool,px(x+.5),py(y+1),t,1);
    ctx.restore()
   }
-  let info=dragging?ww+' × '+hh+' 格':!explored?'尚未探索':o?names[o.kind]+(o.kind==='farm'?' · '+floor(o.age/95*100)+'%':o.fuel!==null?' · 燃料 '+Math.ceil(o.fuel)+' 秒':''):names[thing(x,y)?.kind]||tiles[block(x,y)];
+  let info;
+  if(dragging)info=ww+' × '+hh+' 格';
+  else if(!explored)info='尚未探索';
+  else if(isPlot(o)){
+   const state=Husbandry.read(o);
+   const progress=o.kind==='farm'?state.progress+'%':o.count+'/'+Husbandry.capacity+' 只';
+   info=[state.name,progress,state.status].join(' · ')+(w.landing?' · Q 查看':'')
+  }else if(o)info=names[o.kind]+(o.fuel!==null?' · 燃料 '+Math.ceil(o.fuel)+' 秒':'');
+  else info=names[thing(x,y)?.kind]||tiles[block(x,y)];
   if(w.landing&&!dragging){
    let target=thing(x,y);
    info=Expedition.protectedCell(x,y)?(w.springs.some(q=>q.x===x)?'天然氧泉':'着陆舱 · 供氧核心'):target?.alien&&target.kind==='tree'?'木珊瑚 · 采集木材':o||target?info:Survey.readout(w,s,x,y)

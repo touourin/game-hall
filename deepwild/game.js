@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',bench:'工坊',vent:'供氧机',
+const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',ranch:'牧场',bench:'工坊',vent:'供氧机',
  gaspump:'气泵',duct:'普通气管',insulatedduct:'隔热气管',radiantduct:'导热气管',gasfilter:'气体过滤器',gasout:'排气口',
  pump:'水泵',pipe:'普通输水管',insulatedpipe:'隔热水管',radiantpipe:'导热水管',outlet:'出水口',
  scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
@@ -25,7 +25,7 @@ function crossesWall(k){return Power.cable(k)||Thermal.lineLayer(k)==='duct'||k=
 function removesConduit(k){return ['unwire','unpipe','unduct','unheatpipe'].includes(k)}
 function planetPlan(k){
  return !!conduitLayer(k)||Ducts.kinds.includes(k)||
-  ['insulated','cooler','collector','radiator','turbine','scrubber','gasgen','outlet'].includes(k)
+  ['ranch','insulated','cooler','collector','radiator','turbine','scrubber','gasgen','outlet'].includes(k)
 }
 function needsFloor(k){
  return !wallPlanKind(k)&&!conduitLayer(k)&&!Ducts.kinds.includes(k)&&
@@ -38,7 +38,8 @@ const plans={
  wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用镐回收。'],
  insulated:[{stone:2,coal:1},'居民施工，阻隔气体和液体，减缓热量传递。用镐回收石料和煤炭。'],
  fire:[{wood:3,stone:3},'在火旁吃口粮，恢复更多体力和生命。明火可能引燃可燃气体。'],
- farm:[{wood:3,seed:1},'空气充足、光照良好的干地上，约 95 秒产出 3 份口粮。采完再长。'],
+ farm:[{wood:3,seed:1},'默认种穗谷，95 秒成熟。按 Q 换种，需水作物可从同格水管灌溉。'],
+ ranch:[{wood:4,stone:2},'按 Q 选动物。开启自动备货，居民会放饵、喂食、收取产物并给邻田施肥。'],
  door:[{wood:2},'占两格高。居民可自由穿过，隔出独立房间。门不挡水、气。'],
  bed:[{wood:3},'供一位居民睡觉。室内有床可成为寝室，休息加快 60%。'],
  kitchen:[{wood:3,stone:5},'居民消耗 1 煤、2 口粮煮出 3 份热餐。优先供居民食用。'],
@@ -83,8 +84,8 @@ const traits={miner:['矿工','pick','凿击间隔缩短 28%，采掘矿脉偶�
 const packKeys=['wood','stone','coal','copper','gem','gold','seed','food','flag'];
 let s=null,w=null,page='title',panel='',chosen='pick',keys={},pointer={x:0,y:0,down:false,aim:false},
  motes=[],numbers=[],toast='',toastTime=0,alertTimer=0,uiClock=0,saveClock=0,killCause='';
-let waterPractice=false,gasPractice=false,powerPractice=false,heatPractice=false,cryoPractice=false,loopPractice=false;
-const inPractice=()=>waterPractice||gasPractice||powerPractice||heatPractice||cryoPractice||loopPractice;
+let waterPractice=false,gasPractice=false,powerPractice=false,heatPractice=false,cryoPractice=false,loopPractice=false,agriPractice=false;
+const inPractice=()=>waterPractice||gasPractice||powerPractice||heatPractice||cryoPractice||loopPractice||agriPractice;
 let muted=false,zoom=1,latestSave='',saveProblem=false;
 function newGame(seed,hard,founders=[0,1],planet=null){
  w=Expedition.valid(planet)?Expedition.make(seed,planet):Geology.generate(seed);
@@ -276,6 +277,7 @@ function place(k,x,y,worker=false){
   if(k==='insulated')(w.insulation??={})[i]=1
  }else{
   let o={kind:k,x,y,active:true,age:0,fuel:['vent','pump','turret','scrubber','gaspump'].includes(k)?120:null,cd:0};
+  if(k==='farm'||k==='ranch')Husbandry.setup(o);
   if(Heat.device(o)){
    o.active=false;
    if(k==='cooler')o.target=22;
@@ -330,6 +332,7 @@ function unduct(x,y){return recoverLine('duct',x,y)}
 function unpipe(x,y){return recoverLine('pipe',x,y)}
 function remove(o){
  if(o.kind==='beacon')return tell('信标已经扎根');
+ if(o.kind==='ranch')Husbandry.refundBait(o);
  if(o.kind==='ladder')s.stock++;
  else for(let [k,v] of Object.entries(plans[o.kind][0]))s.inv[k]+=floor(v/2);
  s.buildings.splice(s.buildings.indexOf(o),1);
@@ -365,8 +368,9 @@ function use(o){
  }
  if(o.kind==='fire')return eat();
  if(o.kind==='farm'){
-  if(o.age<95)return tell(!o.active?'生长暂停 · 需要空气、光照与干燥地面':'距下一次收获约 '+Math.ceil(95-o.age)+' 秒');
-  o.age=0;s.harvest++;gain({food:s.skills.cook?4:3,seed:1},o.x,o.y);Expedition.record(0);learn(12);return
+  if(Husbandry.harvest(o)){learn(12);return}
+  const info=Husbandry.read(o);
+  return tell(info.name+' · '+info.status+' · '+info.progress+'%')
  }
  if(o.fuel!==null){
   if(o.fuel>120)return tell('燃料充足 · 可运行 '+Math.ceil(o.fuel)+' 秒');
@@ -696,6 +700,8 @@ function systems(dt){
   if(w.landing&&(Plumbing.port(o)||Ducts.port(o)))continue;
   if(o.overheated){o.active=false;continue}
   if(o.kind==='bench'){o.active=!wet(o.x,o.y);continue}
+  if(o.kind==='farm'){Husbandry.grow(o,dt);continue}
+  if(o.kind==='ranch'){Husbandry.rear(o,dt);continue}
   if(o.fuel!==null){
    if(w.landing&&(o.off||wet(o.x,o.y))){o.active=false;continue}
    if(!w.landing||!Power.electrical(o)){
@@ -705,11 +711,6 @@ function systems(dt){
     let m=s.mobs.find(m=>m.hp>0&&dist(o.x+.5,o.y,m.x,m.y)<8&&canSee(o.x+.5,o.y+.2,m.x,m.y-.5));
     if(m){harmMob(m,16);o.cd=1.15;motes.push({x:o.x+.5,y:o.y,to:m,a:.14,col:'#ffed88'})}
    }
-  }else if(o.kind==='farm'){
-   let lamp=s.buildings.some(a=>a.kind==='lamp'&&a.active&&dist(a.x,a.y,o.x,o.y)<=5);
-   let lit=lamp||w.landing&&dist(o.x,o.y,112,39)<=6||o.y<w.surface[o.x]&&nightAt()<.54||s.buildings.some(a=>['torch','camp','fire'].includes(a.kind)&&a.active&&dist(a.x,a.y,o.x,o.y)<=5);
-   o.active=lit&&Geology.freshAir(w,o.x,o.y)&&!wet(o.x,o.y);
-   if(o.active)o.age=Math.min(95,o.age+dt*(lamp?1.35:1)*(Habitat.benefit(o.x,o.y)==='garden'?1.5:1))
   }else if(['camp','fire','torch'].includes(o.kind))o.active=!wet(o.x,o.y)&&(!w.landing||o.kind!=='fire'||Geology.freshAir(w,o.x,o.y))
  }
  s.well+=dt;

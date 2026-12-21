@@ -36,6 +36,13 @@ const FacilityGuide=(()=>{
    ${key==='camp'?'<div><b>驿站升级</b>'+costs(stationCost)+'</div>':''}
   </div>`
  }
+ function varieties(key){
+  if(key!=='farm'&&key!=='ranch')return '';
+  const crops=key==='farm',list=crops?Husbandry.crops:Husbandry.animals;
+  const links=Object.entries(list).map(([id,item])=>
+   `<button data-op="book-link-agri:${id}">${item.name} <span aria-hidden="true">›</span></button>`).join('');
+  return `<nav class="fg-links fb-varieties" aria-label="${crops?'田圃作物':'牧场动物'}">${links}</nav>`
+ }
  function diagram(keys,key){
   const layer=keys.map(conduitLayer).find(Boolean);
   const label={duct:'气路',pipe:'水路',heatpipe:'热管',wire:'电路'}[layer];
@@ -51,7 +58,8 @@ const FacilityGuide=(()=>{
   // The deep-cooling settings exceed the limit of ordinary wire.
   const supply=electric?diagram(['mill',key==='cooler'?'heavywire':'wire',key],key):'';
   const cooling=key==='radiantpipe'?diagram(['cooler','heatpipe','radiator'],key):'';
-  return `<div class="fb-routes">${supply}${diagram(route,key)}${cooling}</div>`
+  const irrigation=key==='farm'?diagram(['pump','pipe','outlet'],key):'';
+  return `<div class="fb-routes">${supply}${diagram(route,key)}${cooling}${irrigation}</div>`
  }
  function lineComparison(key,group){
   const layer=Thermal.lineLayer(key);
@@ -107,9 +115,10 @@ const FacilityGuide=(()=>{
    (note?`<div class="fb-heat-note">${note}</div>`:'')
  }
  function body(key){
-  const {use,setup,tip,route}=FacilityNotes[key];
+  const {use,setup,tip,hint,route}=FacilityNotes[key];
   const group=groups.find(g=>g.keys.includes(key));
   const placement=needsFloor(key)?'需要地面':conduitLayer(key)?'拖动铺设':'可悬空';
+  const tipLabel=({radiantpipe:'冷水循环',farm:'灌溉',ranch:'喂食与繁殖'})[key]||'操作提示';
   return `<div class="fb-layout">
    ${index(key)}
    <article class="fb-detail" aria-live="polite">
@@ -126,7 +135,9 @@ const FacilityGuide=(()=>{
     <p class="fb-use">${use}</p>
     ${connections(key,route)}
     <div class="fb-notes"><strong>${route.length?'安装与连接':'建造与使用'}</strong>${setup}</div>
-    <div class="fb-notes"><strong>${key==='radiantpipe'?'冷水循环':'操作提示'}</strong>${tip}</div>
+    <div class="fb-notes"><strong>${tipLabel}</strong>${tip}</div>
+    ${hint?`<div class="fb-heat-note">${hint}</div>`:''}
+    ${varieties(key)}
     ${Thermal.lineLayer(key)?'<div class="fb-heat-note">按 Q 查存量、管温和堵塞位置。同类管道可混接。拖过旧管保留原材质，换管请先拆除。拆管会向周围排放存量，空间不足时需等待。</div>':''}
     ${Thermal.machine(key)?.stop!=null?'<div class="fb-heat-note">按 Q 点选设备底格，查看温度与发热。降温解除保护后，手动关闭的设备仍会保持关闭。</div>':''}
    </article>

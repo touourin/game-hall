@@ -91,7 +91,7 @@ test('a solo import lets all four residents take orders issued by one seat',()=>
  const env={visible:new Set(),redrawMap:false,startUI:noop,Sound:{play:noop,scene:noop},
   localStorage:{getItem:()=>data,setItem:noop}};
  env.window=env;
- const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game',
+ const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry',
   'expedition','residents','ore','colony','vision','survey','decisions'];
  const code=files.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
  const active=vm.runInNewContext(code+'\n;resumeGame();tick(1/60);Colony.active',env);
