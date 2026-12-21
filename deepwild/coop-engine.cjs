@@ -1,7 +1,6 @@
 // One isolated simulation per room. Browsers send orders, never inventories or world state.
-const fs=require('node:fs'),vm=require('node:vm');
-const sources=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry','expedition','survey','residents','ore','colony','vision','decisions'];
-const code=sources.map(k=>fs.readFileSync(__dirname+'/'+k+'.js','utf8')).join('\n;\n');
+const vm=require('node:vm');
+const code=require('./simulation.cjs').source();
 const simulation=new vm.Script(code+'\nfunction openPanel(k){if(k===\x27death\x27||k===\x27victory\x27)panel=k}function closePanel(){panel=\x27\x27}'+'\n;('+engine.toString()+')(roomSeed,hardMode)');
 function engine(seed,hard){
  let picks=[null,null,null,null],draft=Residents.draft(seed),speed=1,remainder=0,notification='',until=0;
@@ -54,7 +53,7 @@ function engine(seed,hard){
    // A legacy checkpoint may already be hot when a paused room receives its first order.
    Thermal.protect(w,s.buildings)
   }
-  Colony.resume(d);
+  Colony.resume(d);Wildlife.init();
   visible=new Set(d.visible);
   panel=d.panel;killCause=d.killCause;numbers=d.numbers;
   remainder=d.remainder||0;

@@ -3,8 +3,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const noop=()=>{},env={assert,console,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},startUI:noop,choose:noop,localStorage:{setItem:noop},
  waterExample:JSON.parse(fs.readFileSync(__dirname+'/../水利演练.json','utf8'))};
 env.window=env;
-const sources=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry','expedition','survey','residents','ore','colony','vision','decisions','gas-trial'];
-const code=sources.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+const {modules,source}=require('../simulation.cjs');
+const code=source([...modules,'gas-trial']);
 vm.runInNewContext(code+'\n;('+test.toString()+')()',env);
 function test(){
  const run=n=>{for(let k=0;k<60*n;k++)tick(1/60)};

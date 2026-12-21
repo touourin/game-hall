@@ -9,7 +9,8 @@ const Colony=(()=>{
  // Solo exports share all hands. Unowned legacy orders bind on first assignment.
  const eligible=(a,j)=>!duo()||j.owner==null||j.owner===a.owner;
  const hasOrders=a=>s.colony.orders.some(j=>eligible(a,j));
- const canTake=(a,j)=>eligible(a,j)&&a.priorities[Residents.task(j.kind)]!==0;
+ const canTake=(a,j)=>eligible(a,j)&&a.priorities[Residents.task(j.kind)]!==0&&
+  (j.kind!=='capture'||!j.carrying||j.carrier===a.id);
  let ores=[],leaderTimer=0,obstacle='',obstacleTimer=0;
  let active=[],planning=false,dirty=true,revision=0,scanTimer=0;
  // Old valley worlds grant seals at guarded relics. Planets use survey goals.
@@ -37,7 +38,14 @@ const Colony=(()=>{
   delete s.founders;Residents.migrate(s.colony,s.seed,!duo());
   ores=[];leaderTimer=0;obstacleTimer=0;obstacle='';
   s.colony.mining??=false;s.colony.assist??=true;
-  active=s.colony.crew.map(idle);planning=!!s.colony.planning;scanTimer=0;changed();scan()
+  active=s.colony.crew.map(idle);planning=!!s.colony.planning;scanTimer=0;changed();scan();
+  // Solo saves rebuild paths. A captured animal is already with this worker,
+  // so reserve their hands before any unrelated work can be assigned.
+  for(const j of [...s.colony.orders])if(j.kind==='capture'&&j.carrying){
+   const a=s.colony.crew[j.carrier],f=a&&search(a);
+   if(a&&canTake(a,j)&&!reason(j)&&Number.isFinite(preference(a,f,j)))startJob(a,f,j);
+   else{cancel(j);s.colony.orders.splice(s.colony.orders.indexOf(j),1)}
+  }
  }
  function validate(c){
   if(c===undefined)return true;
@@ -45,7 +53,9 @@ const Colony=(()=>{
   return c&&Number.isFinite(c.meals)&&Number.isFinite(c.power)&&typeof c.auto==='boolean'&&
    Array.isArray(c.crew)&&c.crew.length>=1&&c.crew.length<=224*114&&c.crew.every((a,i)=>inside(a)&&a.id===i&&Object.hasOwn(roles,a.focus)&&
     ['level','points','xp','food','energy','air','dir','completed',...Object.keys(roles)].every(k=>Number.isFinite(a[k])))&&
-   Residents.valid(c)&&Array.isArray(c.orders)&&c.orders.length<=MAX&&c.orders.every(o=>inside(o)&&(['dig','gather','remove'].includes(o.kind)||o.kind==='build'&&Object.hasOwn(plans,o.plan)))
+   Residents.valid(c)&&Array.isArray(c.orders)&&c.orders.length<=MAX&&c.orders.every(o=>inside(o)&&(
+    ['dig','gather','remove'].includes(o.kind)||o.kind==='build'&&Object.hasOwn(plans,o.plan)||
+    o.kind==='capture'&&WildCapture.valid(o,c.crew)))
  }
  function changed(){dirty=true;revision++}
  function scan(){if(dirty){Habitat.scan(w,s.buildings);dirty=false}}
@@ -97,6 +107,7 @@ const Colony=(()=>{
   if(!c.started){c.started=true;c.auto=true}
  }
  function jobName(j){
+  if(j.kind==='capture')return (j.carrying?'护送':'捕捉')+Husbandry.animals[j.species].name;
   if(j.routine)return {harvest:'收获',collect:'收取畜产',feed:'喂养',bait:'放饵'}[j.routine];
   if(j.heatpipe)return '拆热管';
   if(j.wire)return '拆电线';
@@ -106,6 +117,7 @@ const Colony=(()=>{
  }
  function reason(j){
   let {x,y,kind,plan}=j;
+  if(kind==='capture')return WildCapture.reason(j);
   if((j.pipe||j.duct)&&!LineStore.drain(w,j.pipe?'pipe':'duct',y*w.w+x))return '管内物质无处排放';
   if(kind==='gather'&&thing(x,y)?.guard)return '先用弩炮塔击败石碑守卫';
   if(kind==='dig'){
@@ -127,6 +139,7 @@ const Colony=(()=>{
  }
  function finished(j){
   let {x,y,kind}=j,o=thing(x,y);
+  if(kind==='capture')return WildCapture.stale(j);
   if(kind==='gather')return !o||!gatherable(o)||o.ready>s.elapsed;
   if(kind==='dig')return !block(x,y)||block(x,y)===7;
   if(j.wire)return !Power.has(w,x,y);
@@ -142,7 +155,10 @@ const Colony=(()=>{
   if(kind==='remove')return !at(x,y)||at(x,y).kind==='beacon';
   return false
  }
- function cancel(j){for(let r of active)if(r.job===j)reset(r)}
+ function cancel(j){
+  if(j.kind==='capture')WildCapture.release(j);
+  for(let r of active)if(r.job===j)reset(r)
+ }
  // A single order in the list is more specific than an erase rectangle.
  // Remove its preparation jobs, but leave independent utility layers alone.
  function drop(order){
@@ -154,7 +170,25 @@ const Colony=(()=>{
   });
   wakeWorkers();changed();sound('ui');save()
  }
- function reset(r){Object.assign(r,idle());r.wait=.08}
+ function reset(r){
+  // An evacuation, blocked return route or disabled priority interrupts the
+  // escort. The spent bait stays spent. Never reassign an animal mid-flight.
+  const j=r.job;
+  if(j?.kind==='capture'&&j.captive){
+   WildCapture.release(j);
+   const i=s.colony.orders.indexOf(j);
+   if(i>=0)s.colony.orders.splice(i,1)
+  }
+  Object.assign(r,idle());r.wait=.08
+ }
+ function capture(id,seat){
+  const list=s.colony.orders;
+  if(list.length>=MAX)return '工单已满，先完成或取消部分任务';
+  const job=WildCapture.plan(id,duo()?seat:undefined);
+  if(typeof job==='string')return job;
+  list.push(job);enable();wakeWorkers();sound('ui');save();
+  return ''
+ }
  function order(k,x,y,{priority=0,parent,owner}={}){
   let list=s.colony.orders;
   const removing=removesConduit(k);
@@ -307,6 +341,7 @@ const Colony=(()=>{
  }
  function role(j){return Residents.role(j.kind)}
  function effort(j){
+  if(j.kind==='capture')return j.carrying?.75:2;
   if(j.kind==='dig')return (.88+.48*toughness[block(j.x,j.y)])*(s.gear.axe?.65:1);
   if(j.kind==='build'){
    if(conduitLayer(j.plan))return .65;
@@ -316,13 +351,14 @@ const Colony=(()=>{
   return {remove:1.6,tend:1.5,eat:1.5,study:15,cook:4,power:6}[j.kind]||1
  }
  function range(j){
+  if(j.kind==='capture')return WildCapture.reach;
   return ['sleep','power','escape','yield'].includes(j.kind)?0:
    ['study','cook','tend','gather'].includes(j.kind)?1.75:2.68
  }
  function opts(j){return {avoidTarget:j.kind==='dig'||wallPlanKind(j.plan)}}
  function route(f,j){return CrewPaths.route(f,j.x,j.y,range(j),opts(j))}
  function claimed(j){
-  return active.some(r=>r.job&&(r.job===j||r.job.x===j.x&&r.job.y===j.y&&r.job.kind===j.kind))
+  return active.some(r=>r.job&&(r.job===j||j.kind!=='capture'&&r.job.x===j.x&&r.job.y===j.y&&r.job.kind===j.kind))
  }
  function freshCell(i){
   const x=i%w.w,y=floor(i/w.w)-1;
@@ -345,6 +381,7 @@ const Colony=(()=>{
  }
  function preference(a,f,j){
   if(!canTake(a,j))return Infinity;
+  if(j.kind==='capture'&&!WildCapture.canReturn(f,j))return Infinity;
   const task=Residents.task(j.kind),p=a.priorities[task];
   const d=CrewPaths.distance(f,j.x,j.y,range(j),opts(j));
   return d*.8-((p??3)-3)*1000-a[role(j)]*.4-(task===a.specialty?1.5:0)
@@ -435,6 +472,12 @@ const Colony=(()=>{
  function buildBudget(){
   const stock={...s.inv},parts={};
   function reserve(j,commit=true){
+   if(j.kind==='capture'&&!j.carrying){
+    const food=WildCapture.feed(j);
+    if(!stock[food])return false;
+    if(commit)stock[food]--;
+    return true
+   }
    if(j.kind!=='build')return true;
    const k=j.plan;
    parts[k]??=spareParts(k);
@@ -492,17 +535,18 @@ const Colony=(()=>{
   }
   if(offers.length){
    offers.sort((a,b)=>(b.j.priority||0)-(a.j.priority||0)||a.score-b.score);
-   // Each site takes one worker of a given kind, even if several
-   // independent pipe/wire layers are planned on the same tile.
+   // Each animal or work site takes one worker of a given kind. Separate
+   // pipe/wire layers may occupy the same tile.
    const assigned=new Map(),sites=new Set(),reserve=buildBudget();
    for(const order of offers){
-    const {j}=order,key=j.kind+':'+(j.y*w.w+j.x);
+    const {j}=order,key=j.kind+':'+(j.kind==='capture'?j.animal:j.y*w.w+j.x);
     if(sites.has(key)||!reserve(j,false)||!match(order,assigned,new Set()))continue;
     sites.add(key);reserve(j);
     if(assigned.size===workers.size)break
    }
    for(const [a,{j}] of assigned){
     if(duo())j.owner??=a.owner;
+    else if(j.kind==='capture')delete j.owner;
     startJob(a,workers.get(a),j)
    }
   }
@@ -528,7 +572,13 @@ const Colony=(()=>{
     if(j.wire)unwire(x,y);
     else if(j.heatpipe)unheatpipe(x,y);
     else if(j.duct||j.pipe){if(!recoverLine(j.pipe?'pipe':'duct',x,y))return}
-    else remove(o);
+    else{
+     remove(o);
+     if(o.kind==='ranch')c.orders=c.orders.filter(other=>{
+      if(other.kind!=='capture'||other.ranch!==y*w.w+x)return true;
+      cancel(other);return false
+     })
+    }
     break;
    case 'gather':{
     const resource=thing(x,y);
@@ -546,6 +596,9 @@ const Colony=(()=>{
     return;
    case 'tend':
     if(!o||!eligible(a,o)||!Husbandry.tend(o,a,j))return;
+    break;
+   case 'capture':
+    if(!WildCapture.deliver(a,j))return;
     break;
    case 'cook':{
     if(o?.kind!=='kitchen'||!s.inv.coal||s.inv.food<2)return;
@@ -593,6 +646,11 @@ const Colony=(()=>{
    if((r.wait-=dt)<=0)ready.push(a);
    return
   }
+  // Replan moving targets at tile boundaries without resetting a partial
+  // stride every time the animal advances.
+  if(kind==='capture'&&!r.dx&&!r.dy&&WildCapture.follow(j)){
+   r.rev=-1;r.progress=0
+  }
   if(r.rev!==revision||r.path.length&&r.dy===0&&r.dx===0){
    if(finished(j)||reason(j)){reset(r);return}
    let next=r.path[0];
@@ -638,6 +696,14 @@ const Colony=(()=>{
   if(a.sick)bonus*=.7;
   r.progress+=dt*bonus/r.effort*(a.food<12?.5:1);
   if(r.progress>=1){
+   if(kind==='capture'&&!j.carrying){
+    const path=WildCapture.pickup(a,j);
+    if(path){
+     r.path=path;r.progress=0;r.effort=effort(j);r.rev=revision;
+     return
+    }
+    reset(r);return
+   }
    if(kind==='eat'||CrewPaths.standable(w,s.buildings,a.x,a.y))complete(a,j);
    reset(r)
   }
@@ -686,7 +752,11 @@ const Colony=(()=>{
    const review=(scanTimer-=dt)<=0;
    if(review){
     scanTimer=.4;
-    c.orders=c.orders.filter(j=>{if(finished(j)){cancel(j);return false}return true});
+    c.orders=c.orders.filter(j=>{
+     if(finished(j)){cancel(j);return false}
+     if(j.kind==='capture'&&!claimed(j))WildCapture.follow(j);
+     return true
+    });
     // Regrowth during a long material shortage may cover a blueprint again.
     for(let j of c.orders)if(j.plan&&!conduitLayer(j.plan)||j.kind==='dig'){
      let y=j.plan?j.y:j.y-1,o=thing(j.x,y);
@@ -733,6 +803,7 @@ const Colony=(()=>{
   const reserve=buildBudget();
   let fields=s.colony.crew.map(a=>CrewPaths.field(w,s.buildings,a.x,a.y,{safe:true})),raw;
   const possible=(set,o)=>set.some((f,i)=>canTake(s.colony.crew[i],o)&&
+   (o.kind!=='capture'||WildCapture.canReturn(f,o))&&
    Number.isFinite(CrewPaths.distance(f,o.x,o.y,range(o),opts(o))));
   return o=>{
    const assigned=assignedStatus(o);
@@ -751,6 +822,7 @@ const Colony=(()=>{
   if(r.alarm)return r.alarm;
   if(a.sick)return '生病 · 效率 −30%';
   if(!r.job)return s.colony.started?'待命':'待派工';
+  if(r.job.kind==='capture')return jobName(r.job);
   if(wallPlanKind(r.job.plan)){
    const name=r.job.plan==='insulated'?'建隔热墙':'筑墙';
    return r.path.length?'前往'+name:name+' '+floor(r.progress*100)+'%'
@@ -778,6 +850,6 @@ const Colony=(()=>{
   }
   if(data.scheduler)({scanTimer,leaderTimer,obstacleTimer,ores}=data.scheduler)
  }
- return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,millRate,recruitCost,recruit,pass,priority,starter,assign,order,drop,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
+ return {init,changed,receive,scheduler,resume,setOption,get obstacle(){return obstacle},get revision(){return revision},scan,step,enable,assignedStatus,diagnostics,validate,occupied,drawPower,capacity,millRate,recruitCost,recruit,pass,priority,starter,capture,assign,order,drop,reason,jobName,claimed,nameOf,jobs,roles,action,facilities,required,status,
   get active(){return active},get planning(){return planning},set planning(on){planning=on}}
 })();

@@ -39,7 +39,7 @@ const plans={
  insulated:[{stone:2,coal:1},'居民施工，阻隔气体和液体，减缓热量传递。用镐回收石料和煤炭。'],
  fire:[{wood:3,stone:3},'在火旁吃口粮，恢复更多体力和生命。明火可能引燃可燃气体。'],
  farm:[{wood:3,seed:1},'默认种穗谷，95 秒成熟。按 Q 换种，需水作物可从同格水管灌溉。'],
- ranch:[{wood:4,stone:2},'按 Q 选动物。开启自动备货，居民会放饵、喂食、收取产物并给邻田施肥。'],
+ ranch:[{wood:4,stone:2},'按 Q 选品种，再点选对应野生成体下达捕捉工单。开启自动备货可让居民喂食、收取产物并给邻田施肥。'],
  door:[{wood:2},'占两格高。居民可自由穿过，隔出独立房间。门不挡水、气。'],
  bed:[{wood:3},'供一位居民睡觉。室内有床可成为寝室，休息加快 60%。'],
  kitchen:[{wood:3,stone:5},'居民消耗 1 煤、2 口粮煮出 3 份热餐。优先供居民食用。'],
@@ -101,7 +101,7 @@ function newGame(seed,hard,founders=[0,1],planet=null){
 }
 function begin(){
  page='run';panel='';chosen='pick';keys={};pointer.aim=pointer.down=false;motes=[];numbers=[];toastTime=0;alertTimer=0;saveClock=0;
- s.p.anim=0;s.p.cool=0;Colony.init();syncAir();startUI();save();
+ s.p.anim=0;s.p.cool=0;Colony.init();syncAir();Wildlife.init();startUI();save();
  if(s.p.hp<=0){killCause='重伤';openPanel('death')}
 }
 function save(){
@@ -611,7 +611,17 @@ function move(dt){
 function liveMob(m,dt){
  let p=s.p,d=dist(p.x,p.y-.7,m.x,m.y-.56);
  if(m.hp<=0)return;
- if(!m.origin&&(d>26||(m.kind==='wolf'&&nightAt()<.13))){m.hp=0;return}
+ if(!m.origin){
+  m.life=(m.life??180)-dt;
+  if(m.life<=0||m.kind==='wolf'&&nightAt()<.13){m.hp=0;return}
+  if(d>19){
+   // Patrol within the habitat even when the expedition is far away.
+   const x=m.x+m.dir*dt*.65;
+   if(block(x,m.y-.5)||wet(x,m.y-.5)||m.kind==='wolf'&&!block(x,m.y+.05))m.dir*=-1;
+   else m.x=x;
+   return
+  }
+ }
  if(m.origin&&dist(m.x,m.y,m.origin.x+.5,m.origin.y+1)>11){
   m.x=m.origin.x+.5;m.y=m.origin.y+1;m.cd=1;m.warning=0;return
  }
@@ -639,28 +649,13 @@ function liveMob(m,dt){
  }
  if(d<2.7&&sees&&s.fox.bond>=1&&s.fox.cool<=0){harmMob(m,4+s.fox.bond*3);s.fox.cool=1.55}
 }
-const wildAnimalChance=.25;
-const nearLanding=(x,y)=>w.landing&&dist(x,y,w.landing.x+.5,w.landing.y+1)<11;
 function spawn(){
- let p=s.p;
  for(let o of w.props)if(o.kind==='relic'&&o.guard&&
    (gap(o)<8||!w.landing&&Colony.planning&&s.colony.crew.some(a=>dist(a.x,a.y,o.x,o.y)<8))&&
    !s.mobs.some(m=>m.origin?.x===o.x)){
   summon('golem',o.x+.5,o.y+1,{x:o.x,y:o.y});tell('守卫苏醒 · 用弩炮塔保护矿道');sound('alert')
  }
- if(s.spawnIn>0||s.mobs.filter(m=>!m.origin).length>=Math.min(6,2+day()))return;
- if(nearLanding(p.x,p.y))return;
- if(dep()<=7&&nightAt()<.34)return;
- // Roll once per eligible encounter, never per frame or per candidate tile.
- s.spawnIn=(s.hard?10:14)+Math.random()*6;
- if(Math.random()>=wildAnimalChance)return;
- for(let j=0;j<24;j++){
-  let x=floor(p.x)+(Math.random()>.5?1:-1)*(5+floor(Math.random()*6)),y=dep()<=7?w.surface[x]:floor(p.y+Math.random()*8-4);
-  if(nearLanding(x+.5,y))continue;
-  if(x<1||x>=w.w-1||block(x,y-1)||block(x,y-2)||wet(x,y-1))continue;
-  if(dep()>7&&!canSee(p.x,p.y-.7,x+.5,y-.5))continue;
-  summon(dep()>7?'bat':'wolf',x+.5,y);break
- }
+ Wildlife.predators()
 }
 // Damage follows connected gas cells. Stone and deep water shield the crew.
 function blastDamage(playerCell){
@@ -737,7 +732,7 @@ function systems(dt){
    if(w.blasts?.length)blastDamage(fy*w.w+fx);
    if(panel)return
   }
-  reveal();Expedition.check();spawn();
+  reveal();Expedition.check();Wildlife.step(1/6);spawn();
   if(!w.landing&&phase()>=.46&&s.nightCount<day()){
    s.nightCount=day();tell('天快黑了 · 暮狼将出没，队长会自动防卫',4);sound('alert')
   }

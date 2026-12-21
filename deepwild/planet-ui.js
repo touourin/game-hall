@@ -214,9 +214,23 @@ const Orbit=(()=>{
    const text=faults.map(({layer,state})=>compact?state:(layer==='pipe'?'水管':'气管')+' · '+state);
    tag(x+.5,y-1,text.join(' / '),color,1.2*cell)
   }
-  if(typeof agriPractice!=='undefined'&&agriPractice&&w.planet===0&&!ColonyUI.thermal){
+  const agri=typeof agriPractice!=='undefined'&&agriPractice&&w.planet===0&&!ColonyUI.thermal;
+  if(w.wildlife&&(ColonyUI.probing||agri)){
+   // On a zoomed-out map keep the caption below the animal and leave
+   // its silhouette exposed for touch selection.
+   const gap=small?15:19;
+   for(const a of w.wildlife){
+    const p=wildPosition(a);
+    if(!p||px(p.x)<0||px(p.x)>cw||py(p.y)<0||py(p.y)>ch)continue;
+    if(s.colony.orders.some(j=>j.kind==='capture'&&j.animal===a.id))continue;
+    const name=Husbandry.animals[a.species].name;
+    tag(p.x,p.y+(compact?gap/cell:-1-gap/cell),a.young?name+' · 幼崽':'野生'+name,'#ffdb94',compact?-gap:gap)
+   }
+  }
+  if(agri){
    for(const b of s.buildings){
     if(!known(b.x,b.y)||!['farm','ranch'].includes(b.kind))continue;
+    if(compact&&w.wildlife?.some(a=>a.y===b.y&&Math.abs(a.x-b.x)<3&&known(a.x,a.y)))continue;
     const state=Husbandry.read(b),ranch=b.kind==='ranch';
     const label=ranch?b.count+' 只':state.progress+'%';
     tag(b.x+.5,b.y-(ranch?2.35:1.55),state.name+(compact?'':' · '+(state.blocked?state.status:label)),

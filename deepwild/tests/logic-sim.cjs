@@ -4,7 +4,8 @@ const context={window:{},console,process,assert,Math,JSON,localStorage:{getItem(
 context.window=context;
 {let val=+(process.env.FIXED||1); context.Math=Object.create(Math);context.Math.random=()=>((val=(Math.imul(val,1664525)+1013904223)>>>0)/4294967296)}
 vm.createContext(context);
-const body=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry','expedition','residents','ore','colony'].map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+const {modules,source}=require('../simulation.cjs');
+const body=source(modules.filter(name=>name!=='vision')); // Uses a stub reveal() for the valley journey.
 const extra=`
 function openPanel(k){panel=k}
 function closePanel(){panel=''}

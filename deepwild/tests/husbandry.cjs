@@ -6,7 +6,7 @@ const {create}=require('../coop-engine.cjs');
 const modules=['liquid','gas','thermal','heat','ducts','plumbing','power','world','game','husbandry','residents'];
 const src=modules.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
 function fixture(){
- const noop=()=>{},env={Sound:{play:noop},Expedition:{record:noop},Habitat:{benefit:noop}};
+ const noop=()=>{},env={WildCapture:{reserved:()=>0},Sound:{play:noop},Expedition:{record:noop},Habitat:{benefit:noop}};
  env.window=env;
  return vm.runInNewContext(src+'\n;('+setup.toString()+')()',env)
 }
@@ -76,15 +76,18 @@ test('a dark fungus needs carbon dioxide and returns breathable oxygen as it gro
  w.gasTick=6;Gas.machinery(w,b,{});assert.equal(Gas.amount(w.gas[i],1),12);
  assert.equal(Gas.amount(w.gas[i],0),51)
 });
-test('bait, feed, production, juvenile maturation, capacity, breeding pause and loss use real resources',()=>{
+test('capture, feed, production, juvenile maturation, capacity, breeding pause and loss use real resources',()=>{
  for(const key of ['puff','beetle','glider']){
   const {s,H,add}=fixture(),b=add('ranch',5),spec=H.animals[key];
   const work=()=>H.tend(b,null,{routine:H.task(b)});
   assert.equal(H.configure(b,'species',key),'');
-  assert.equal(H.task(b),'bait');work();
-  assert.equal(s.inv[spec.feed],9);
-  H.rear(b,17);assert.equal(b.count,0);
-  H.rear(b,1);assert.equal(b.count,1);
+  assert.equal(H.task(b),'');assert.ok(!work());
+  H.rear(b,180);assert.equal(b.count,0);
+  assert.equal(s.inv[spec.feed],10);
+  assert.equal(H.read(b).status,'等待捕捉');
+  assert.ok(!H.admit(b,{species:key,young:5}));
+  assert.ok(H.admit(b,{species:key,young:0}));
+  assert.equal(b.feed,H.mealTime);assert.equal(b.count,1);
   assert.ok(H.configure(b,'species',key==='puff'?'beetle':'puff'));
   H.configure(b,'breed',false);
   H.rear(b,spec.seconds);assert.equal(b.nest,0);
@@ -107,7 +110,7 @@ test('bait, feed, production, juvenile maturation, capacity, breeding pause and 
 });
 test('changing bait returns only the unused portion and impostor saves fail validation',()=>{
  const {s,H,add}=fixture(),b=add('ranch',5);
- H.tend(b,null,{routine:'bait'});assert.equal(s.inv.seed,9);
+ b.lure=H.lureTime;s.inv.seed--; // A legacy save with a paid lure.
  H.configure(b,'species','beetle');H.configure(b,'species','puff');
  assert.equal(s.inv.seed,10);assert.equal(b.lure,0);
  for(const patch of [{species:'bad'},{count:4},{feed:-1},{young:5},{batch:1},{batch:-1},{breed:1},{nest:Infinity}]){
@@ -121,13 +124,13 @@ test('a tended bird fertilises one plot, pollinates nearby plots and never reach
  const a=add('farm',6),c=add('farm',7),d=add('farm',9);
  for(const o of [a,c,d])o.active=true;
  w.tiles[cell(d)-1]=2;
- H.configure(b,'species','glider');H.tend(b,null,{});H.rear(b,H.lureTime);H.rear(b,55);
+ H.configure(b,'species','glider');H.admit(b,{species:'glider',young:0});H.rear(b,55);
  H.tend(b,null,{routine:'collect'});
  assert.equal(a.age,8);assert.equal(a.fertile,true);
  assert.equal(c.age,8);assert.ok(!c.fertile);assert.equal(d.age,0);
  H.grow(a,1);assert.equal(a.age,9.25)
 });
-test('co-op builders own stock care and reloading keeps an in-flight bait order and species',()=>{
+test('empty pens stay empty with auto care, while a paid lure from an older save still settles',()=>{
  const seed=900012,room=create(seed,false);
  function act(seat,a){assert.equal(room.act(seat,a),'')}
  for(let look=0;look<4;look++)act(look%2,{type:'pick',look});
@@ -149,8 +152,10 @@ test('co-op builders own stock care and reloading keeps an in-flight bait order 
  for(let n=0;n<50;n++)room.advance(.1);
  assert.equal(b.lure,0);
  act(1,{type:'priority',id:1,key:'tend',value:5});
- for(let n=0;n<60&&room.snapshot().active[1].job?.routine!=='bait';n++)room.advance(.1);
- assert.equal(room.snapshot().active[1].job?.routine,'bait');
+ for(let n=0;n<200;n++)room.advance(.1);
+ assert.equal(b.count,0);
+ assert.equal(s.inv.stone,28);
+ b.lure=12;s.inv.stone--;
  const resumed=create(seed,false);
  resumed.restore(JSON.parse(JSON.stringify(room.snapshot(true))));
  for(const r of [room,resumed])for(let n=0;n<250;n++)r.advance(.1);
@@ -183,8 +188,10 @@ test('an empty feeder triggers seed gathering even with full stores and returns 
  assign('ranch');
  act(1,{type:'option',key:'auto',value:true});
  const ranch=()=>s.buildings.find(b=>b.kind==='ranch');
- for(let n=0;n<300&&!ranch()?.lure;n++)room.advance(.1);
- assert.ok(ranch()?.lure>0);
+ for(let n=0;n<300&&(!ranch()||!s.inv.seed);n++)room.advance(.1);
+ assert.ok(ranch()&&s.inv.seed);
+ assert.equal(ranch().lure,0);
+ ranch().lure=18;s.inv.seed--; // A legacy save with unused bait.
  assert.equal(s.w.props.length,0);
  const stock=s.inv.seed;
  assign('remove');

@@ -9,17 +9,19 @@ const FieldGuide=(()=>{
   }).sort((a,b)=>a.density-b.density)
  }
  function varieties(list,facility,tag,color){
+  const ranch=facility==='ranch';
   return Object.entries(list).map(([key,item])=>{
    const related=['facility:'+facility];
    if(item.water)related.push('liquid:'+item.water,'facility:pump');
    if(item.dark)related.push('gas:carbon');
-   else if(facility==='farm'&&!item.water)related.push('facility:lamp');
+   else if(!ranch&&!item.water)related.push('facility:lamp');
    if(item.feed==='seed')related.push('agri:fodder');
    if(item.feed==='stone')related.push('rock:2');
    if(key==='fodder')related.push('facility:ranch');
-   return {key,name:item.name,tag,color,stat:'按 Q 点'+names[facility]+'底格',related,
+   const stat=ranch?'按 Q 点野外成体':'按 Q 点'+names[facility]+'底格';
+   return {key,name:item.name,tag,color,stat,related,wild:ranch,
     caption:tag+' · '+item.min+'～'+item.max+'℃',summary:item.needs,interaction:item.yield,
-    advice:facility==='farm'?'种植建议':'饲养建议',tip:item.tip}
+    advice:ranch?'饲养建议':'种植建议',tip:item.tip}
   })
  }
  const pages={
@@ -80,6 +82,11 @@ const FieldGuide=(()=>{
    <small>相邻格按较小的系数传热，热容量越大，升温越慢。${current==='rock'?'':'混合物按各成分占比计算，同格有液体时以液体为准。'}</small>
   </div>`
  }
+ function wildlifeNotes(){
+  const {interval,pairDistance,birthChance}=Wildlife;
+  return `<div><strong>捕捉与护送</strong>先给本队同种牧场留出空位。按 Q 选野外成体，点「捕捉回牧场」。本队居民会带上 1 份饲料去捕捉，亲自送回牧场。</div>
+   <div><strong>野外繁殖</strong>两只健康的同种成体相距 ${pairDistance} 格以内、视线相通时可以配对。生境适宜且有空位时，每对每 ${interval} 秒有 ${Math.round(birthChance*100)}% 的机会生下幼崽，之后休养 ${Husbandry.gestation} 秒。幼崽受保护，在适宜环境中长满 ${Husbandry.juvenileTime} 秒，成年才能捕捉。</div>`
+ }
  function specimens({entries,selected,caption='按模拟密度排列 · 从轻到重',production='物质交互',advice='处理与利用'}){
   const item=lookup.get(current+':'+selected);
   const cards=entries.map(e=>`<button class="fg-card" data-op="book-entry-${current}:${e.key}"
@@ -109,6 +116,7 @@ const FieldGuide=(()=>{
     ${current==='agri'?`<div class="fg-conditions">${item.summary}</div>`:
       conductivity(item.key)+`<p class="fg-intro">${item.summary}</p>`}
     <div class="fg-notes">
+     ${item.wild?wildlifeNotes():''}
      <div><strong>${production}</strong>${item.interaction}</div>
      <div><strong>${item.advice||advice}</strong>${item.tip}</div>
     </div>

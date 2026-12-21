@@ -45,6 +45,6 @@ function agriTrial(){
  ColonyUI.command('v-speed-0');
  zoomBy(cw/(16*(innerWidth<900?36:31)));
  ColonyUI.focus(111.5,37);
- tell('上层灌溉绒荚草，下层饲养动物 · 绒耳兽即将育幼',6);
+ tell('按 Q 点选野生成体，试试捕捉回牧场 · 下层绒耳兽即将育幼',7);
  updateHud()
 }

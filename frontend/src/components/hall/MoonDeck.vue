@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight, Rocket, Swords } from '@lucide/vue'
-import { gameCover } from '../../gameCover'
 import { featuredArtwork } from '../../roomArtwork'
 import { featuredGames, visibleEditions, type FeaturedGameEvents } from './featuredGames'
 
@@ -15,7 +14,7 @@ const hand = computed(() => visibleEditions(props.index))
 <template>
   <div class="moon-stage">
     <div class="scene" aria-hidden="true">
-      <img :key="featured.key" :class="{ deepwild: featured.key === 'deepwild' }" v-bind="covers[index]" fetchpriority="high" alt="" />
+      <img :key="featured.key" v-bind="covers[index]" fetchpriority="high" alt="" />
     </div>
     <div class="stars" aria-hidden="true">
       <i
@@ -63,8 +62,7 @@ const hand = computed(() => visibleEditions(props.index))
         }"
         @click="$emit('pick', slot)"
       >
-        <img v-if="edition.key === 'deepwild'" class="capsule" alt="" :src="gameCover(edition.key)" draggable="false" />
-        <img v-else alt="" v-bind="covers[slot]" draggable="false" />
+        <img alt="" v-bind="covers[slot]" draggable="false" />
         <span aria-hidden="true" class="edges">✦<span>✦</span></span>
         <b>{{ edition.game.name }}</b>
         <i class="jewel" />
@@ -318,9 +316,6 @@ const hand = computed(() => visibleEditions(props.index))
   left: 0;
   z-index: -2;
 }
-.moon-stage .tarot .capsule {
-  object-position: center;
-}
 .moon-stage .tarot:before {
   content: '';
   position: absolute;
@@ -480,11 +475,6 @@ const hand = computed(() => visibleEditions(props.index))
   .moon-stage .scene img {
     height: 63%;
     object-position: 79% 45%;
-  }
-  .moon-stage .scene img.deepwild {
-    height: 50%;
-    object-position: 84% center;
-    mask-image: linear-gradient(#000 62%, transparent 100%);
   }
   .moon-stage .scene:after {
     background:

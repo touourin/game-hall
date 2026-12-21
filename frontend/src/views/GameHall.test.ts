@@ -245,7 +245,7 @@ describe('GameHall', () => {
     })
     const hero = wrapper.get('.hall-hub')
     expect(hero.get('.start').text()).toBe('进入游戏')
-    expect(hero.get('.tarot.active img').attributes('src')).toContain('editions/lunar/deepwild')
+    expect(hero.get('.tarot.active img').attributes('src')).toContain('launcher/lunar/deepwild')
     await hero.get('.tarot.active').trigger('click')
     await hero.get('.start').trigger('click')
     await hero.get('.actions .ghost').trigger('click')

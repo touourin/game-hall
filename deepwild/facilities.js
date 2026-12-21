@@ -360,15 +360,18 @@
   function ranchLife(t,b){
     const {species='puff',count=0,young=0}=b||{count:2,young:1};
     if(!count){
-      // An unoccupied pen holds bait instead of a specimen animal.
-      local(0,-22.84,.14*sin(t*2),1,1,()=>{
-        line('M0 0V3','#f6c977',.31);
-        const stone=species==='beetle';
-        path('M-2.04 4.68L-1.09 2.54L.92 2.51L1.98 4.72L.75 6.01L-1 5.91Z',
-          stone?alloy(-2,2,3,4):gild(-2,2,3,4),ink,.38);
-        line('M-1.1 4.2L-.53 3.51H.27',cream,.42)
+      // The open roost has a vacancy sign and an empty straw nest.
+      local(0,-22.84,.057*sin(t*2),1,1,()=>{
+        line('M-2.64 0V2.75M2.64 0V2.75',brass,.4);
+        box(-4.97,1.68,9.94,6.24,.8,'#194c4e',brass,.54);
+        oval(-2.24,5.63,1.53,1.04,cream);
+        for(const d of [-1,0,1])oval(-2.24+d*1.42,d?4:3.32,.55,.73,cream,null,0,d*.34);
+        line('M2.45 3.24V6.31M.91 4.77H3.98',sea,1.08)
       });
-      star(1.87,-20,.6+.2*sin(t*3));return
+      path('M-4.81 -5.61Q0 -4.26 4.81 -5.61L3.54 -2.86Q0 -1.75 -3.54 -2.86Z',wood(0,-5,0,3));
+      oval(0,-5.53,4.73,1.35,'#593431','#f8bb59',.75);
+      line('M-4.26 -5.26L-5.11 -6.75M-3.4 -4.42L-3.13 -5.69M2.85 -4.62L4.88 -6.99',cream,.46);
+      return
     }
     const draw=(x,y,scale,i)=>{
       const juvenile=young>0&&i===count-1;

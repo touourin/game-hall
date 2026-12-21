@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 
-const files=['liquid','gas','thermal','heat','ducts','plumbing','power','game','husbandry',
+const files=['liquid','gas','thermal','heat','ducts','plumbing','power','game','husbandry','wildlife',
  'residents','people-ui','resident-book','fluid-guide','strata-guide',
  'blueprints','facility-notes','facility-guide','field-guide'];
 const source=files.map(file=>readFileSync(__dirname+'/../'+file+'.js','utf8')).join('\n;\n');
@@ -17,7 +17,7 @@ function guide(){
  };
  env.window=env;
  return vm.runInNewContext(source+'\n;({FieldGuide,FluidGuide,StrataGuide,Gas,Liquid,Thermal,LineStore,tiles,names,Residents,'+
-  'FacilityNotes,BlueprintGroups,plans,bundles,Power,Husbandry,world:()=>s,work:'+work.toString()+'})',env)
+  'FacilityNotes,BlueprintGroups,plans,bundles,Power,Husbandry,Wildlife,world:()=>s,work:'+work.toString()+'})',env)
 }
 
 test('all pages and related links work before choosing a planet or creating a save',()=>{
@@ -55,7 +55,7 @@ test('all pages and related links work before choosing a planet or creating a sa
 });
 
 test('crop and animal entries expose live requirements, cycles and returns before launch',()=>{
- const {FieldGuide:book,Husbandry,world,names}=guide();
+ const {FieldGuide:book,Husbandry,Wildlife,world,names}=guide();
  const entries={...Husbandry.crops,...Husbandry.animals};
  assert.equal(Object.keys(Husbandry.crops).length,6);
  assert.equal(Object.keys(Husbandry.animals).length,3);
@@ -72,6 +72,15 @@ test('crop and animal entries expose live requirements, cycles and returns befor
    assert.ok(text&&article.includes(text),key+' '+text)
   }
   assert.ok(article.includes('book-link-facility:'+facility+'"'));
+  if(facility==='ranch'){
+   assert.match(article,/本队同种牧场.*空位.*按 Q.*野外成体.*捕捉回牧场.*本队居民.*1 份饲料.*亲自送回/s);
+   assert.match(article,/同种成体.*视线相通.*幼崽受保护.*成年才能捕捉/s);
+   for(const detail of [Wildlife.pairDistance+' 格',Wildlife.interval+' 秒',Math.round(Wildlife.birthChance*100)+'%',
+    Husbandry.juvenileTime+' 秒','1 份'+names[item.feed]]){
+    assert.ok(article.includes(detail),key+' '+detail)
+   }
+   assert.doesNotMatch(article,/诱饵|诱捕|作饵/)
+  }else assert.doesNotMatch(article,/捕捉回牧场|野外繁殖/);
   for(const [,id] of article.matchAll(/data-op="book-link-([^"]+)"/g)){
    book.choose('book-link-'+id);
    const selected=book.body().match(/data-op="book-entry-([^"]+)"\s+aria-pressed="true"/);
@@ -89,9 +98,10 @@ test('the planet farm and ranch explain worker controls and link to exactly thei
   const article=book.body().split('<article')[1];
   assert.match(article,/按 B.*按 Q.*按 R.*自动备货.*农务/s);
   if(key==='ranch'){
-   assert.match(article,/占地 1 格.*2 格净高.*诱捕.*喂养.*收取/s);
-   assert.ok(article.includes('最多养 '+Husbandry.capacity+' 只'));
-   for(const duration of ['mealTime','lureTime','gestation','juvenileTime']){
+   assert.match(article,/占地 1 格.*2 格净高.*野外成体.*捕捉回牧场.*幼崽受保护.*预留.*本队居民.*1 份饲料.*亲自送回.*喂养.*收取/s);
+   assert.doesNotMatch(article,/诱饵|诱捕|作饵/);
+   assert.ok(article.includes('最多养 '+Husbandry.capacity+' 只同种动物'));
+   for(const duration of ['mealTime','gestation','juvenileTime']){
     assert.ok(article.includes(Husbandry[duration]+' 秒'),duration)
    }
    assert.match(article,/施肥.*25%.*蜜翅鸟.*8 秒/)

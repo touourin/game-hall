@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const fs=require('node:fs'),vm=require('node:vm');
+const vm=require('node:vm');
 const {create}=require('../coop-engine.cjs');
 
 const seed=900012;
@@ -113,9 +113,7 @@ test('solo walls wait for stone and an accessible worksite',()=>{
  const noop=()=>{},env={assert,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},
    startUI:noop,localStorage:{setItem:noop}};
  env.window=env;
- const modules=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry','expedition',
-  'residents','ore','colony','vision','survey','decisions'];
- const code=modules.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+ const code=require('../simulation.cjs').source();
  vm.runInNewContext(code+'\n;('+solo.toString()+')()',env);
 });
 function solo(){

@@ -111,9 +111,22 @@
  <aside class="frame planOnly geo" id="meter" hidden>
   <header><strong id="meterTitle"></strong><button aria-label="结束探测" data-op="v-unpin">×</button></header>
   <div id="meterTabs" role="group" aria-label="切换监测内容" hidden>
+   <button id="wildTab" data-op="v-agri-wild" aria-controls="wildPanel" hidden>动物</button>
    <button id="agriTab" data-op="v-agri-show" aria-controls="agriPanel"></button>
    <button id="surveyTab" data-op="v-agri-survey" aria-controls="surveyReadings">环境管线</button>
   </div>
+  <section id="wildPanel" aria-labelledby="wildTab" hidden>
+   <div class="wildPortrait">
+    <canvas id="wildPortrait" width="200" height="200" aria-hidden="true"></canvas>
+    <div><strong id="wildName"></strong><div id="wildStage"></div><span id="wildHealth"></span></div>
+   </div>
+   <div id="wildNeeds"></div>
+   <div id="wildHint" role="status"></div>
+   <div class="wildActions">
+    <button id="wildFocus" data-op="v-wild-focus">定位</button>
+    <button id="wildCapture" data-op="v-wild-capture" aria-describedby="wildHint">捕捉回牧场</button>
+   </div>
+  </section>
   <section id="agriPanel" aria-labelledby="agriTab" hidden>
    <div class="agriCurrent">
     <div class="agriRow"><strong id="agriName"></strong><b id="agriStatus"></b></div>

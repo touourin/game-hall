@@ -20,11 +20,11 @@ const Husbandry=(()=>{
  };
  function animal(name,min,max,seconds,feed,product,units,goods,tip){
   const needs=min+'～'+max+'℃ · 可呼吸 · 干地';
-  const yieldText='诱捕和补食各用 1 份'+names[feed]+' · 每只成体 '+seconds+' 秒产'+product+'（'+names[goods]+' ×'+units+'）';
+  const yieldText='捕捉和补食各用 1 份'+names[feed]+' · 每只成体 '+seconds+' 秒产'+product+'（'+names[goods]+' ×'+units+'）';
   return {name,min,max,seconds,feed,product,units,goods,needs,yield:yieldText,tip}
  }
  const animals={
-  puff:animal('绒耳兽',-10,32,68,'seed','鲜奶',3,'food','耐寒怕热。先留出种子作饵，鲜奶随收取计入口粮。收获时的粪肥可促进邻田生长。'),
+  puff:animal('绒耳兽',-10,32,68,'seed','鲜奶',3,'food','耐寒怕热。捕捉前先留出种子，鲜奶随收取计入口粮。收获时的粪肥可促进邻田生长。'),
   beetle:animal('岩甲虫',12,52,86,'stone','煤粒',2,'coal','耐热的食石甲虫。提前在仓库储备石料，防止与建筑工单争抢原料。'),
   glider:animal('蜜翅鸟',8,38,55,'seed','鸟蛋',2,'food','适合搭配绒荚草。收蛋时为附近所有田圃授粉，额外推进生长。')
  };
@@ -57,7 +57,8 @@ const Husbandry=(()=>{
   if(key==='breed'&&typeof value==='boolean'){b.breed=value;return ''}
   if(key==='species'&&typeof value==='string'&&Object.hasOwn(animals,value)){
    if(keyOf(b)===value)return '';
-   if(b.count)return '牧场已有动物，不能更换诱饵';
+   if(b.count)return '牧场已有动物，不能更换品种';
+   if(WildCapture.reserved(b))return '有捕捉工单预留栏位，请先取消工单';
    refundBait(b);
    b.species=value;
    return ''
@@ -72,7 +73,7 @@ const Husbandry=(()=>{
      s.buildings.some(o=>['torch','camp','fire'].includes(o.kind)&&close(o)))return 1;
   return 0
  }
- function stress(b,spec,lit){
+ function stress(b,spec=trait(b),lit){
   if(wet(b.x,b.y))return '已淹水';
   if(w.landing){
    const t=Thermal.at(w,slot(b));
@@ -136,7 +137,7 @@ const Husbandry=(()=>{
   const spec=trait(b);
   if(b.batch)return 'collect';
   if(!s.inv[spec.feed]||stress(b,spec))return '';
-  if(!b.count)return b.lure?'':'bait';
+  if(!b.count)return '';
   return b.feed<=12*b.count?'feed':''
  }
  function fertilize(b){
@@ -159,16 +160,23 @@ const Husbandry=(()=>{
    b.age=0;b.batch=0;fertilize(b)
   }else{
    s.inv[spec.feed]--;
-   if(action==='bait')b.lure=lureTime;
-   else b.feed+=mealTime;
-   float(b.x,b.y,action==='bait'?'已放诱饵':'已补食')
+   b.feed+=mealTime;
+   float(b.x,b.y,'已补食')
   }
+  return true
+ }
+ // The resident paid for one meal at pickup. Only delivery fills the slot.
+ function admit(b,animal){
+  if(b.kind!=='ranch'||b.species!==animal.species||animal.young||b.count>=capacity||b.lure||stress(b))return false;
+  b.count++;b.feed+=mealTime;
+  float(b.x,b.y,trait(b).name+' 入住');
   return true
  }
  function rear(b,dt){
   const spec=trait(b),safe=!stress(b,spec);
   b.active=false;
   if(!b.count){
+   // Finish bait already paid for in older saves. New pens wait for a capture.
    if(safe&&b.lure>0){
     b.lure=Math.max(0,b.lure-dt);
     if(!b.lure){
@@ -190,7 +198,7 @@ const Husbandry=(()=>{
   b.active=true;b.health=Math.min(100,b.health+dt*.5);
   b.feed=Math.max(0,b.feed-dt*b.count);
   if(b.young>0)b.young=Math.max(0,b.young-dt);
-  else if(b.breed&&b.count<capacity){
+  else if(b.breed&&b.count+WildCapture.reserved(b)<capacity){
    b.nest+=dt;
    if(b.nest>=gestation){
     b.count++;b.young=juvenileTime;b.nest=0;
@@ -222,15 +230,16 @@ const Husbandry=(()=>{
    return {key,name,status,progress:Math.floor(100*b.age/ripe),blocked:!mature&&!!(reason||dry),
     detail:detail.join(' · ')||spec.needs}
   }
-  const feed=names[spec.feed],breeding=b.breed;
+  const feed=names[spec.feed],breeding=b.breed,reserved=WildCapture.reserved(b);
   if(!b.count){
-   const status=reason||(b.lure?'诱捕中':s.inv[spec.feed]?'待放诱饵':'缺'+feed);
-   return {key,name,breeding,status,progress:b.lure?Math.floor(100*(1-b.lure/lureTime)):0,
-    blocked:!!reason||(!b.lure&&!s.inv[spec.feed]),detail:b.lure?'还需 '+Math.ceil(b.lure)+' 秒':'农务放饵需 1 份'+feed+' · 开启自动备货'}
+   const status=reason||(b.lure?'诱捕中':reserved?'捕捉中':'等待捕捉');
+   const detail=b.lure?'还需 '+Math.ceil(b.lure)+' 秒':reserved?'已预留 '+reserved+' 个栏位':
+    '按 Q 点选野生'+name+'成体 · 需 1 份'+feed;
+   return {key,name,breeding,status,progress:b.lure?Math.floor(100*(1-b.lure/lureTime)):0,blocked:!!reason,detail}
   }
   const hunger=!b.feed?'断粮 · 需'+feed:'';
   const status=reason||hunger||(b.batch?'待收'+spec.product+' ×'+b.batch*spec.units:'饲养中');
-  const young=b.young?'幼崽 '+Math.ceil(b.young)+' 秒长大':b.count>=capacity?'已满栏':
+  const young=b.young?'幼崽 '+Math.ceil(b.young)+' 秒长大':b.count>=capacity?'已满栏':reserved?'已预留 '+reserved+' 个栏位':
    breeding?'繁殖还需 '+Math.ceil(gestation-b.nest)+' 秒':'繁殖已暂停';
   const detail=b.count+'/'+capacity+' 只 · 健康 '+Math.ceil(b.health)+' · 余粮 '+Math.ceil(b.feed/b.count)+' 秒 · '+young;
   return {key,name,breeding,status,progress:Math.floor(100*b.age/spec.seconds),blocked:!!(reason||hunger),detail}
@@ -248,10 +257,10 @@ const Husbandry=(()=>{
   const spec=trait(b);
   return range(b.age,spec.seconds)&&typeof b.breed==='boolean'&&
    Number.isInteger(b.batch)&&range(b.batch,adults(b))&&(b.batch>0)===(b.age===spec.seconds)&&
-   range(b.health,100)&&range(b.feed,mealTime+12*capacity)&&range(b.nest,gestation)&&
+   range(b.health,100)&&range(b.feed,(mealTime+12)*b.count)&&range(b.nest,gestation)&&
    range(b.young,juvenileTime)&&range(b.lure,lureTime)&&(!b.young||b.count>=2)&&
    (!b.count||!b.lure)&&(b.count||!b.age&&!b.nest&&!b.feed)
  }
  return {crops,animals,ripe,capacity,mealTime,lureTime,gestation,juvenileTime,setup,read,valid,configure,
-  refundBait,advanceCrop,grow,rear,task,tend,harvest}
+  refundBait,stress,admit,advanceCrop,grow,rear,task,tend,harvest}
 })();

@@ -2,7 +2,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
+const vm=require('node:vm');
 const {create}=require('../coop-engine.cjs');
 const seed=900012,cell=(x,y=39)=>y*224+x;
 const assign=(key,x,end=x,y=39)=>({type:'assign',key,from:{x,y},to:{x:end,y}});
@@ -137,9 +137,7 @@ test('a planned port replaces just its own line order, preserving the other laye
 });
 
 test('solo saves restore material, stock and specialist bonuses, and dismantling clears flow readings',()=>{
- const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry',
-  'expedition','residents','ore','colony','vision','survey','decisions'];
- const source=files.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+ const source=require('../simulation.cjs').source();
  const noop=()=>{},env={assert,visible:new Set(),redrawMap:false,Sound:{play:noop,scene:noop},
   startUI:noop,localStorage:{setItem:noop}};
  env.window=env;

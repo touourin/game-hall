@@ -282,7 +282,7 @@ ENV ENABLE_PIKAFISH_AI=${ENABLE_PIKAFISH_AI} \
     ENABLE_DOUZERO_AI=${ENABLE_DOUZERO_AI}
 
 COPY --from=deepwild-node /usr/local/bin/node /usr/local/bin/node
-COPY deepwild/*.js deepwild/coop-engine.cjs deepwild/worker.cjs ./deepwild/
+COPY deepwild/*.js deepwild/simulation.cjs deepwild/coop-engine.cjs deepwild/worker.cjs ./deepwild/
 RUN node -e "require('./deepwild/coop-engine.cjs').create(3, false)"
 COPY backend/ ./backend/
 RUN if [ "$ENABLE_DOUZERO_AI" = "1" ]; then \

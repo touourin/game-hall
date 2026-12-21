@@ -222,8 +222,8 @@ const Residents=(()=>{
   const n=a.look-originalCount,lap=floor(n/(first.length*last.length));
   return first[n%first.length]+last[(n*13+floor(n/first.length))%last.length]+(lap?'·'+(lap+1):'')
  }
- function role(k){return ['build','remove'].includes(k)?'build':k==='tend'?'gather':skills[k]?k:'service'}
- function task(k){return k==='remove'?'build':k}
+ function role(k){return ['build','remove'].includes(k)?'build':task(k)==='tend'?'gather':skills[k]?k:'service'}
+ function task(k){return k==='capture'?'tend':k==='remove'?'build':k}
  function preset(specialty){
   return Object.fromEntries(Object.keys(jobs).map(k=>[k,k===specialty?4:k==='study'?2:3]))
  }
@@ -367,7 +367,7 @@ const Residents=(()=>{
   if(j.kind==='build')for(const b of s.colony.crew){
    if(b!==a&&nearby(a,b))support=Math.max(support,signature(b).constructionAura||1)
   }
-  const talent={dig:'miner',build:'mason',gather:'botany',tend:'botany'}[j.kind];
+  const talent={dig:'miner',build:'mason',gather:'botany',tend:'botany',capture:'botany'}[j.kind];
   const trained=equipped(a,talent)?(talent==='botany'?1.2:1.15):1;
   return speed(a,j)*personal*trained*support
  }
@@ -395,12 +395,12 @@ const Residents=(()=>{
    case 'mechanic':return j.kind!=='build'?1:fluidLine(j.plan)||['wire','heavywire'].includes(j.plan)?1.6:1.3;
    case 'glacier':return j.kind==='dig'?1.5:1;
    case 'artisan':return task(j.kind)==='build'?1.5:1;
-   case 'feast':return ['cook','tend'].includes(j.kind)?1.4:1;
+   case 'feast':return ['cook','tend'].includes(task(j.kind))?1.4:1;
    case 'forager':return j.kind==='gather'?1.35:1;
    case 'pepper':return j.kind==='cook'?1.45:1;
    case 'fossil':return j.kind==='dig'?1.2:1;
    case 'origami':return j.kind==='study'?1.4:1;
-   case 'sunroot':return j.kind==='tend'?1.5:1;
+   case 'sunroot':return task(j.kind)==='tend'?1.5:1;
    case 'nocturne':return j.kind==='gather'?1.45:1;
    case 'meteor':return j.kind==='dig'&&[5,6,8].includes(block(j.x,j.y))?1.8:1;
    case 'sonar':return j.kind==='study'?1.55:1;
@@ -409,7 +409,7 @@ const Residents=(()=>{
    case 'early':return nightAt()>.4?.88:1.18;
    case 'owl':return nightAt()>.4?1.30:.94;
    case 'ambitious':return j.priority?1.4:1;
-   case 'hearty':return ['tend','cook','power'].includes(j.kind)?1.25:1;
+   case 'hearty':return ['tend','cook','power'].includes(task(j.kind))?1.25:1;
    default:return 1
   }
  }

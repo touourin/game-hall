@@ -350,6 +350,7 @@ const Expedition=(()=>{
  }
  function lock(id){
   if(!valid(id)||!w.landing||id===w.planet)return '正在此处';
+  if(s.colony.orders.some(j=>j.kind==='capture'&&j.carrying))return '居民正在护送动物，请先送达或取消捕捉工单';
   if(s.outposts[id])return '';
   if(!w.springReached)return '先'+(w.springSide===-1?'向左':'向右')+'挖通铜壁，连通氧泉';
   if(!s.foundry)return '先建造工坊';
@@ -375,7 +376,7 @@ const Expedition=(()=>{
     if(CrewPaths.standable(w,s.buildings,x,39,{safe:true})){a.x=x;break}
    }
   }
-  Colony.init();Colony.planning=true;reveal();save();tell('抵达'+worlds[id].name+' · 全队已着陆');return ''
+  Colony.init();Wildlife.init();Colony.planning=true;reveal();save();tell('抵达'+worlds[id].name+' · 全队已着陆');return ''
  }
  return {worlds,goals,valid,make,seedGas,protectedCell,start,brief,lock,travel,record,check,surveyed}
 })();

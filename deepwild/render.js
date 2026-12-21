@@ -471,6 +471,26 @@ function produceMarker(kind,x,y,t){
  glow(ctx,0,0,13,'255,196,56',.47);
  InkIcons.icon(ctx,kind,0,0);ctx.restore()
 }
+// Use the same foot position for the sprite, Q hit testing and the order
+// badge. An animal coming out of fog first appears in its visible cell.
+function wildPosition(a){
+ if(!a||!s.seen[a.y*w.w+a.x])return null;
+ // The ecology ticks six times a second. Include the fractional time
+ // since the last tick so the half-second step is smooth in solo play.
+ const move=a.move<1&&s.seen[a.fromY*w.w+a.fromX]?Math.min(1,a.move+(s.well||0)*2):1;
+ if(move===1)return {x:a.x+.5,y:a.y+1,move};
+ return {x:a.fromX+.5+(a.x-a.fromX)*move,y:a.fromY+1+(a.y-a.fromY)*move,move}
+}
+function drawWildlife(t){
+ if(!w.wildlife?.length)return;
+ for(const a of w.wildlife){
+  const point=wildPosition(a);
+  if(!point)continue;
+  const x=px(point.x),y=py(point.y);
+  if(x<-16||x>cw+16||y<-5||y>ch+24)continue;
+  AgroArt.wild(ctx,a.species,x,y,t+a.id*.79,a.dir,a.young>0,point.move)
+ }
+}
 function render(t,dt){
  let p=s.p,night=nightAt(),d=dep(),fr=1-Math.exp(-dt*10);
  if(Colony.planning)ColonyUI.camera(dt);else{cam.x+=((p.x*16-cw*.5)-cam.x)*fr;cam.y+=((p.y*16-ch*(d<3?.56:.51))-cam.y)*fr;}
@@ -551,6 +571,7 @@ function render(t,dt){
    if(['mushroom','relic','crystal'].includes(k))light.push([u,v-11,k==='relic'?68:36,'77,252,227'])
   }
  }
+ drawWildlife(t);
  ColonyUI.actors(t,light);
  let ax=px(p.x),ay=py(p.y);
  for(let m of s.mobs){
@@ -717,6 +738,9 @@ function drawMap(el,full=false){
   else if(['camp','vent','ladder','torch','beacon'].includes(b.kind))mark(b.x,b.y,b.kind==='camp'?'#ffb33d':b.kind==='vent'?'#71f4dc':'#e9ca91',b.kind==='camp'?e:1.9,b.kind==='camp')
  }
  if(w.landing)for(const {i,color} of Orbit.lineAlerts.values())mark(i%w.w,floor(i/w.w),color,full?3.7:2.3);
+ if(w.wildlife&&(full||ColonyUI.probing)){
+  for(const a of w.wildlife)if(s.seen[a.y*w.w+a.x])mark(a.x,a.y,'#f6bd83',full?3:2)
+ }
  if(w.landing)for(const {x,y} of w.springs)if(s.seen[y*w.w+x]){
   c.save();c.translate(u+(x+.5)*z,v+(y+.5)*z);c.scale(e,e);
   brush(c,'M0 -1.3L1 0L0 1.3L-1 0Z','#89ffde','#112935',.32);c.restore()

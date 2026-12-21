@@ -228,6 +228,50 @@ def test_husbandry_and_ranch_construction_queue_for_each_seat(seat):
             assert room.state.actions[-1] == [seat, {"type": "husbandry", **params}]
 
 
+@pytest.mark.parametrize("seat", [0, 1])
+def test_capture_and_order_controls_preserve_seat_and_wildlife_id(seat):
+    _, manager, room, _ = expedition(listed=False, planet="frost")
+    target = {"id": 2**31 - 1, "planet": 2}
+    order = {**target, "key": "capture", "x": 106, "y": 39}
+    commands = [
+        {"type": "capture", "id": 1},
+        {"type": "capture", **target},
+        {"type": "boost", **order, "value": True},
+        {"type": "boost", **order, "value": False},
+        {"type": "drop", **order, "value": True},
+        {"type": "drop", **order},
+    ]
+    for command in commands:
+        manager.act(room, room.players[seat].id, "command", command)
+    assert room.state.actions == [[seat, command] for command in commands]
+
+
+def test_capture_requires_an_id_and_rejects_client_supplied_simulation_state():
+    _, manager, room, _ = expedition(listed=False)
+    point = {"x": 106, "y": 39}
+    capture = {"type": "capture"}
+    drop = {"type": "drop", "key": "capture", **point}
+    boost = {**drop, "type": "boost", "value": True}
+    for command in (capture, drop, boost):
+        for change in (
+            {}, {"id": 0}, {"id": -1}, {"id": 2**31}, {"id": True}, {"id": 1.0},
+            {"id": "1"}, {"id": []}, {"id": 1, "planet": 3}, {"id": 1, "owner": 1},
+            {"id": 1, "plan": "ranch"}, {"id": 1, "species": "puff"}, {"id": 1, "ranch": 99},
+        ):
+            with pytest.raises(GameRuleError):
+                manager.act(room, room.host.id, "command", {**command, **change})
+    for command in (
+        {**capture, "id": 1, **point}, {**capture, "id": 1, "value": True},
+        {**drop, "id": 1, "x": -1}, {**boost, "id": 1, "y": 114},
+        {**drop, "id": 1, "type": "boost"}, {**boost, "id": 1, "value": 1},
+        {**drop, "id": 1, "key": "dig"}, {**boost, "id": 1, "key": "build", "plan": "ranch"},
+        {"type": "assign", "key": "capture", "from": point, "to": point},
+    ):
+        with pytest.raises(GameRuleError):
+            manager.act(room, room.host.id, "command", command)
+    assert not room.state.actions
+
+
 def test_climate_blueprints_and_thermostat_allow_only_shared_controls():
     _, manager, room, _ = expedition(listed=False, planet="frost")
     command = {"type": "settemp", "x": 109, "y": 39, "value": 22, "planet": 2}

@@ -48,6 +48,10 @@ def _integer(value: Any, upper: int) -> bool:
     return type(value) is int and 0 <= value < upper
 
 
+def _wildlife_id(value: Any) -> bool:
+    return type(value) is int and 0 < value < 2**31
+
+
 def _point(value: Any) -> bool:
     return (
         isinstance(value, dict)
@@ -80,6 +84,8 @@ def _valid_command(command: dict[str, Any]) -> bool:
         return fields == {"value"} and _integer(value, 3)
     if kind == "travel":
         return fields == {"id"} and _integer(command["id"], len(PLANETS))
+    if kind == "capture":
+        return fields == {"id"} and _wildlife_id(command["id"])
     if kind == "gear":
         return fields == {"key"} and key in {"axe", "tank", "blade", "coat", "compass"}
     if kind == "trait":
@@ -148,6 +154,10 @@ def _valid_command(command: dict[str, Any]) -> bool:
             if not isinstance(plan, str) or plan not in PLANS:
                 return False
             fields.remove("plan")
+        elif key == "capture":
+            if not _wildlife_id(command.get("id")):
+                return False
+            fields.remove("id")
         elif key not in {"dig", "gather", "remove"}:
             return False
         return fields <= {"x", "y", "key", "value"}

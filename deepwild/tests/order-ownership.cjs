@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const fs=require('node:fs'),vm=require('node:vm');
+const vm=require('node:vm');
 const {create}=require('../coop-engine.cjs');
 
 const seed=900012;
@@ -91,9 +91,7 @@ test('a solo import lets all four residents take orders issued by one seat',()=>
  const env={visible:new Set(),redrawMap:false,startUI:noop,Sound:{play:noop,scene:noop},
   localStorage:{getItem:()=>data,setItem:noop}};
  env.window=env;
- const files=['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry',
-  'expedition','residents','ore','colony','vision','survey','decisions'];
- const code=files.map(k=>fs.readFileSync(__dirname+'/../'+k+'.js','utf8')).join('\n;\n');
+ const code=require('../simulation.cjs').source();
  const active=vm.runInNewContext(code+'\n;resumeGame();tick(1/60);Colony.active',env);
  assert.deepEqual(Array.from(active.filter(r=>r.job?.plan==='wall'),r=>r.job.x).sort(),[115,116,117,118])
 });

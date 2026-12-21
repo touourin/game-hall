@@ -208,10 +208,10 @@ const AgroArt=(()=>{
     oval(x-.32*r,y-.37*r,.35*r,.38*r,white);
     oval(x+.3*r,y+.31*r,.14*r,.14*r,white)
   }
-  function puff(t){
+  function puff(t,hop=0){
     const coat=tint(-109,-10,white,'#fff1cd','#f0bc86','#b76045');
     for(const x of [-34,-13,21,42]){
-      local(x,-8,0,1,()=>{
+      local(x-8*hop,-8-5*hop,.35*hop,1,()=>{
         stroke('M-8 -21Q-17 -3 -9 4Q-5 8 7 5Q12 2 7 -5L6 -22Z',coat);
         line('M-5 1L-4 4M1 1L2 4','#a9613c',1.7)
       })
@@ -245,10 +245,11 @@ const AgroArt=(()=>{
       })
     })
   }
-  function beetle(t){
+  function beetle(t,lift=0,step=1){
     const shell=tint(-121,-27,'#c9f3d6','#5bafb0','#4a5186','#29263f');
     for(let j=-1;j<=1;j++){
-      local(j*35-6,-9-.9*sin(t*4+j),.12*j,1,()=>{
+      const stride=(j===0?-1:1)*lift*sin(2*PI*step);
+      local(j*35-6+9*stride,-9-.9*sin(t*4+j)-8*Math.max(0,stride),.12*j-.24*stride,1,()=>{
         stroke('M-7 -34L11 -32L8 -12L17 1L10 5L-11 4L-15 -12Z',tint(-30,7,'#85989a','#4b4768','#312642'));
         line('M-9 -12L6 -13','#eb9c5b',4);
         line('M-6 0L-3 -4M2 0L4 -4','#98e8ce',2.8)
@@ -284,9 +285,9 @@ const AgroArt=(()=>{
       })
     })
   }
-  function glider(t){
+  function glider(t,lift=0){
     const wing=tint(-80,10,'#ecffc7','#56e3c9','#3182a9','#443668');
-    const flap=.44*sin(t*10)+.09*cos(t*20);
+    const flap=(.44+.2*lift)*sin(t*10)+.09*cos(t*20);
     local(8,-71+sin(t*3)*4,.035*sin(t*2),.85,()=>{
       function fan(x,y,a,s){
         local(x,y,a,s,()=>{
@@ -367,5 +368,51 @@ const AgroArt=(()=>{
   function animal(ctx,key,x,y,scale,t){
     draw(ctx,x,y,scale,()=>Object.hasOwn(animals,key)?animals[key](t):puff(t))
   }
-  return {sample,crop,animal}
+  // The simulation interpolates the feet. Keep hops and wing beats local
+  // to the body so the contact shadow and the selectable cell stay fixed.
+  function wild(ctx,key,x,y,t,dir,juvenile,step=1){
+    const lift=4*step*(1-step),size=juvenile ? .7:1;
+    const height=key==='puff'?lift*2.1:key==='glider'?lift+.45+.36*sin(t*4):0;
+    draw(ctx,x,y,size,()=>{
+      oval(0,-.4,6.4-height*.72,.97,'#120f2575');
+      c.scale(dir<0?-1:1,1);
+      local(0,-height,lift*(step-.5)*.4,.09,()=>animals[key](t,lift,step));
+      if(juvenile)local(-6,-15.2-height+.36*sin(t*4),-.12,2.05,()=>{
+        stroke('M0 1.25C-2.8 -.3 -1 -2.16 0 -.94C1 -2.16 2.8 -.3 0 1.25Z','#ff8a94',ink,.4);
+        oval(-.68,-.62,.32,.22,ivory)
+      })
+    })
+  }
+  function carrier(ctx,key,x,y,t,dir){
+    draw(ctx,x,y,1,()=>{
+      c.scale(dir<0?-1:1,1);
+      // Suspend the basket from the near wrist, clear of the resident's face.
+      local(3.3,-6.6,.044*sin(7*t),1,()=>{
+        line('M-1 0Q4 -6 9.7 1',ink,1.32);
+        line('M-1 0Q4 -6 9.7 1',gold,.68);
+        oval(5.1,.72,4.83,1.47,'#6c3635',ink,.59);
+        local(5,1.8,0,.048,()=>animals[key](t));
+        stroke('M.38 .71Q5 2.21 9.82 .71L9 4Q5.2 5.4 1.27 4Z',tint(1,4.5,'#ffdd87','#d78b40','#884536'),ink,.59);
+        line('M2.43 1.8L3.1 4M7.7 1.8L7 4M1.1 2.62Q5 3.78 9.22 2.59','#87442e',.39);
+        line('M.32 .68Q5 2.21 9.85 .68','#ffe196',.57);
+        oval(5.1,2.8,.98,1.1,'#6af3cb',ink,.39)
+      })
+    })
+  }
+  function captureMark(ctx,x,y,t,priority,carrying){
+    const rim=priority?'#ff9166':carrying?'#7bffd1':gold;
+    draw(ctx,x,y+.35*sin(4*t),1,()=>{
+      oval(0,0,4.4,4.4,ink,ink,1);
+      oval(0,0,4,4,carrying?'#104741':'#563732',rim,.87);
+      if(carrying){
+        line('M-2.7 0L0 -2.45L2.7 0',ivory,1);
+        wash('M-2 -.27L0 -1.99L2 -.27V2.13H.63V.5H-.63V2.13H-2Z',ivory)
+      }else{
+        oval(0,-1.81,.79,1,ivory);
+        for(const d of [-1,1])oval(d*1.94,-.91,.73,.95,ivory,null,0,d*.43);
+        wash('M-1.8 .92Q0 -1.99 1.8 .92Q2.98 3.19 0 2.13Q-2.98 3.19 -1.8 .92Z',ivory)
+      }
+    })
+  }
+  return {sample,crop,animal,wild,carrier,captureMark}
 })();

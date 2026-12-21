@@ -318,7 +318,8 @@ function cleanSave(z){
    if(typeof v==='number'&&(!Number.isFinite(v)||Math.abs(v)>1e10))throw Error()
   }
  }
- inspect(z);if(!Colony.validate(z.colony))throw Error();
+ inspect(z);if(!Colony.validate(z.colony)||!Wildlife.valid(z.w,z.colony?.orders))throw Error();
+ if(!WildCapture.validOrders(z.w,z.buildings,z.colony?.orders||[],z.colony?.crew||[]))throw Error();
  if(z.w.landing){
   if(!Array.isArray(z.outposts)||z.outposts.length!==3)throw Error();
   validatePlanet(z.w,z.buildings);
@@ -328,6 +329,8 @@ function cleanSave(z){
   }
   for(let [i,site] of z.outposts.entries())if(site){
    validatePlanet(site.w,site.buildings);
+   if(!Wildlife.valid(site.w,site.orders)||!WildCapture.validOrders(site.w,site.buildings,site.orders,z.colony.crew)||
+      site.orders.some(j=>j.carrying))throw Error();
    if(site.w.planet!==i||!Array.isArray(site.orders)||!Array.isArray(site.mobs)||![site.w.tiles,site.w.water,site.seen].every(v=>Array.isArray(v)&&v.length===25536))throw Error()
   }
  }

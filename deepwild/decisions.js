@@ -14,6 +14,9 @@ const Decisions=(()=>{
   const c=s.colony,k=a.key;
   const who=Number.isInteger(a.id)?c.crew[a.id]:null;
   switch(a.type){
+   case 'capture':
+    if(!Number.isSafeInteger(a.id)||a.id<=0||Object.keys(a).some(k=>!['type','id','planet'].includes(k)))break;
+    return Colony.capture(a.id,seat);
    case 'travel':return Expedition.travel(a.id);
    case 'priority':
     if(who&&typeof k==='string'&&Colony.priority(a.id,k,a.value))return '';
@@ -95,7 +98,8 @@ const Decisions=(()=>{
     return Colony.assign(k,a.from,a.to,seat)?'':'没有可标记的目标，检查迷雾或已有工单'
    }
    case 'drop':case 'boost':{
-    let j=c.orders.find(j=>j.x===a.x&&j.y===a.y&&j.kind===k&&j.plan===a.plan);
+    const j=k==='capture'?c.orders.find(j=>j.kind===k&&j.animal===a.id):
+     c.orders.find(j=>j.x===a.x&&j.y===a.y&&j.kind===k&&j.plan===a.plan);
     if(!j)return '工单已变更';
     if(a.type==='drop')Colony.drop(j);
     else j.priority=a.value?1:0;

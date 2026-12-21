@@ -12,8 +12,7 @@ const env={
 };
 env.window=env;
 vm.createContext(env);
-for(const name of ['liquid','gas','thermal','heat','ducts','plumbing','power','world','paths','rooms','game','husbandry','expedition',
-                   'residents','ore','colony','vision','survey','decisions']){
+for(const name of require('../simulation.cjs').modules){
   vm.runInContext(fs.readFileSync(__dirname+'/../'+name+'.js','utf8'),env,{filename:name+'.js'});
 }
 vm.runInContext('('+settlement.toString()+')()',env,{filename:'wiring.cjs'});
