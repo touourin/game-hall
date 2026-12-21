@@ -51,6 +51,24 @@ function launch(duo: boolean) {
 }
 
 describe('Deepwild hall scene', () => {
+  it.each([false, true])('removes the slow loading overlay on a late ready message (duo %s)', async duo => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { send, iframe } = launch(duo)
+      await vi.advanceTimersByTimeAsync(21000)
+      expect(document.querySelector('.flight-loading button')).not.toBeNull()
+      send('ready')
+      await flushPromises()
+      expect(document.querySelector('.flight-loading')).toBeNull()
+      expect(document.querySelector('iframe')).toBe(iframe)
+      send('failed')
+      await flushPromises()
+      expect(document.querySelector('.flight-loading')?.textContent).toContain('载入失败')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('saves solo against the selected account and never uses the current multiplayer seat', () => {
     const { wrapper, iframe, child, post, send, submit } = launch(false)
     const save = vi.fn().mockReturnValue(true)

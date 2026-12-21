@@ -11,8 +11,8 @@ const props = defineProps<{ accountId?: string; snapshot?: ArcadeSnapshot }>()
 const emit = defineEmits<{ close: [] }>()
 const arcade = useArcadeStore()
 const iframe = ref<HTMLIFrameElement>()
-const ready = ref(false)
-const failed = ref(false)
+const loadState = ref<'loading' | 'slow' | 'ready' | 'failed'>('loading')
+const ready = computed(() => loadState.value === 'ready')
 const retry = ref(0)
 const url = computed(() => scene + '#' + new URLSearchParams(props.snapshot
   ? { mode: 'duo' }
@@ -87,12 +87,13 @@ async function receive(event: MessageEvent) {
     || event.data?.source !== 'deepwild') return
   const { type, action } = event.data
   if (type === 'ready') {
-    ready.value = true
+    clearTimeout(timer)
+    loadState.value = 'ready'
     sendTheme()
     sendFrame()
     iframe.value?.focus()
   } else if (type === 'failed') {
-    failed.value = true
+    loadState.value = 'failed'
   } else if (type === 'close') {
     close()
   } else if (type === 'command' && props.snapshot && props.snapshot.phase === 'playing'
@@ -107,10 +108,12 @@ watch(currentTheme, sendTheme)
 let timer: ReturnType<typeof setTimeout>
 function monitorLoad() {
   clearTimeout(timer)
-  timer = setTimeout(() => { if (!ready.value) failed.value = true }, 20000)
+  timer = setTimeout(() => {
+    if (loadState.value === 'loading') loadState.value = 'slow'
+  }, 20000)
 }
 function reload() {
-  ready.value = failed.value = false
+  loadState.value = 'loading'
   retry.value++
   monitorLoad()
 }
@@ -156,9 +159,10 @@ onBeforeUnmount(() => {
         <div v-if="notice || checkpoint?.error" class="save-notice" role="status"
           :class="{ problem: notice ? saveFailed : true }">{{ notice || checkpoint?.error }}</div>
         <iframe :key="retry" ref="iframe" :src="url" title="深境纪元 · 群星远征" allow="autoplay" />
-        <div v-if="failed || !ready" class="flight-loading" role="status">
-          <template v-if="failed">
-            <p>星球画面载入失败，请使用新版浏览器重试。</p>
+        <div v-if="!ready" class="flight-loading" role="status">
+          <template v-if="loadState !== 'loading'">
+            <p v-if="loadState === 'slow'">星球还在载入，可以继续等待或重新加载。</p>
+            <p v-else>星球画面载入失败，请重新加载。</p>
             <button type="button" @click="reload">重新加载</button>
           </template>
           <template v-else>正在载入星球…</template>
