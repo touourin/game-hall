@@ -1,7 +1,7 @@
 // One device clock for both independent buses. Never drive music from a
 // simulation tick: co-op receives snapshots, and the player can change speed.
 (() => {
-  let ctx, noise, master, wind, hollow, enabled = false, away = false;
+  let ctx, noise, laser, master, wind, hollow, enabled = false, away = false;
   let nextNature, lastScene, guard, score, volume = 0;
   const sources = new Set(), last = new Map();
   const random = (a, b) => a + Math.random() * (b - a);
@@ -12,7 +12,7 @@
     sources.add(node);
     node.onended = () => sources.delete(node);
     node.connect(dest);
-    if (node.buffer) node.start(start, random(0, 1));
+    if (node.loop) node.start(start, random(0, 1));
     else node.start(start);
     if (stop) node.stop(stop);
   }
@@ -47,6 +47,8 @@
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if (!ctx) {
       try { ctx = new Audio({latencyHint: 'interactive'}); } catch { return; }
+      const sample = Uint8Array.from(atob(laserSample), c => c.charCodeAt(0));
+      ctx.decodeAudioData(sample.buffer).then(buffer => { laser = buffer; }).catch(() => {});
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = random(-1, 1);
@@ -143,11 +145,18 @@
   function play(event) {
     if (!master || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    const cooldown = event === 'alert' ? 2 : event === 'hurt' ? .32 : .067;
+    const cooldown = event === 'alert' ? 2 : event === 'laser' ? .4 : event === 'hurt' ? .32 : .067;
     if (last.has(event) && now - last.get(event) < cooldown) return;
     last.set(event, now);
     const f = random(.94, 1.06);
     switch (event) {
+      case 'laser': {
+        if (!laser) return;
+        const pulse = ctx.createBufferSource();
+        pulse.buffer = laser;
+        source(pulse, master, now);
+        break;
+      }
       case 'pick':
         rustle(1300,.1,.23); tone(1207*f,988*f,.15,.05); tone(190,75,.082,.12); break;
       case 'dig':

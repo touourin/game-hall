@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),floor=Math.floor,
  dist=(x,y,a,b)=>Math.hypot(x-a,y-b),sound=k=>Sound.play(k),DAY=200,
  saveKey=window.DeepwildHall?.slot||'deepwild.valley.1';
-const names={pick:'挖掘',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',ranch:'牧场',bench:'工坊',vent:'供氧机',
+const names={pick:'激光开挖',sword:'挥剑',wood:'木材',stone:'石料',coal:'煤炭',copper:'铜矿',gem:'晶石',gold:'金矿',food:'口粮',seed:'种子',flag:'古印',tree:'老杉树',fern:'蕨草',berry:'野莓丛',boulder:'散落岩块',mushroom:'荧光菇',crystal:'晶簇',relic:'远古石碑',chest:'遗失的背包',camp:'据点木屋',ladder:'木梯',wall:'石墙',insulated:'隔热墙',cooler:'制冷机',heatpipe:'热管',collector:'集热器',radiator:'散热器',turbine:'蒸汽轮机',torch:'长明灯',fire:'篝火',farm:'田圃',ranch:'牧场',bench:'工坊',vent:'供氧机',
  gaspump:'气泵',duct:'普通气管',insulatedduct:'隔热气管',radiantduct:'导热气管',gasfilter:'气体过滤器',gasout:'排气口',
  pump:'水泵',pipe:'普通输水管',insulatedpipe:'隔热水管',radiantpipe:'导热水管',outlet:'出水口',
  scrubber:'空气净化器',gasgen:'多燃料机',turret:'弩炮塔',beacon:'天穹信标',bat:'洞窟蝠',wolf:'暮狼',golem:'遗迹守卫',pet:'小雪',bed:'木床',door:'木门',locker:'储物柜',kitchen:'灶台',wire:'普通电线',heavywire:'重载电线',mill:'踏轮发电机',battery:'蓄电池',lamp:'生长灯',desk:'研究台'};
@@ -13,7 +13,7 @@ const gatherLoot={
  tree:{wood:5,seed:1},berry:{food:2,seed:1},fern:{seed:1,wood:1},mushroom:{food:2},
  boulder:{stone:4,coal:1},crystal:{gem:2}
 };
-function needsCopperPick(id){return id===5||id===6||id===8}
+function needsLaserUpgrade(id){return id===5||id===6||id===8}
 function baseYield(id){return id===3||id===4?2:loot[id]?1:0}
 function wallPlanKind(k){return k==='wall'||k==='insulated'}
 // A grid cell can carry one order per conduit layer in addition to a building.
@@ -35,8 +35,8 @@ const plans={
  camp:[{wood:6,stone:4},'照明、休养和重生。落成后成为新的归还点，地表地下均可建。'],
  ladder:[{wood:1},'每份木材做 4 节。竖向拖动，居民会逐格开挖、铺梯。'],
  torch:[{wood:1,coal:1},'照亮暗处，拓宽视野。明火可能引燃可燃气体。'],
- wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用镐回收。'],
- insulated:[{stone:2,coal:1},'居民施工，阻隔气体和液体，减缓热量传递。用镐回收石料和煤炭。'],
+ wall:[{stone:1},'安排居民施工，完工后隔水隔气，也能搭桥、垫脚。用激光回收。'],
+ insulated:[{stone:2,coal:1},'居民施工，阻隔气体和液体，减缓热量传递。用激光回收石料和煤炭。'],
  fire:[{wood:3,stone:3},'在火旁吃口粮，恢复更多体力和生命。明火可能引燃可燃气体。'],
  farm:[{wood:3,seed:1},'默认种穗谷，95 秒成熟。按 Q 换种，需水作物可从同格水管灌溉。'],
  ranch:[{wood:4,stone:2},'按 Q 选品种，再点选对应野生成体下达捕捉工单。开启自动备货可让居民喂食、收取产物并给邻田施肥。'],
@@ -55,7 +55,7 @@ const plans={
  collector:[{copper:2,stone:2},'紧贴 120℃ 及以上的岩浆或热岩，接热管将热量送往散热器。',1],
  turbine:[{copper:4,stone:3},'吸入通路 4 格内温度达到 100℃ 的蒸汽。发电 6 kW，储电 20 kJ，满电停机。机身侧面留空排水。',1],
  desk:[{wood:4,copper:2},'居民在此研习建造与勘探，持续积累个人经验。',1],
- bench:[{wood:5,stone:5,copper:2},'在背包中制作铜镐、气瓶等装备，解锁机械建筑。'],
+ bench:[{wood:5,stone:5,copper:2},'在背包中制作铜芯激光器、气瓶等装备，解锁机械建筑。'],
  vent:[{stone:4,copper:3,coal:1},'向通路补充氧气，自带 120 秒燃料。接线后用电 2 kW。',1],
  scrubber:[{stone:3,copper:2,coal:1},'净化 3 格内的污染氧，清除氯气、二氧化碳、硫化氢和氨气。需 2 kW 电力或燃煤。',1],
  gasgen:[{stone:4,copper:3},'用氢气、甲烷、天然气或相邻的石油与氧气发电。也可用蒸汽发电并排出淡水。6 kW，储电 20 kJ，满电停机。',1],
@@ -74,13 +74,13 @@ const plans={
  beacon:[{copper:8,gem:5,gold:3,flag:3},'建在任意据点附近。需要地表、地下各一座木屋和三枚古印。',1]
 };
 const gears={
- axe:[{wood:3,copper:5},'铜芯镐','pick','能凿开玄武岩和深层矿脉，挖掘伤害翻倍。'],
+ axe:[{wood:3,copper:5},'铜芯激光器','pick','射程从 5.5 格提升至 7.5 格，加快开采并解锁玄武岩、晶矿和金脉。'],
  tank:[{copper:5,gem:2},'双气瓶','air','储氧上限增加 65，制作时立即补满。'],
  blade:[{copper:4,gem:2},'晶刃','sword','每次挥击多造成 14 点伤害。'],
  coat:[{gem:3,coal:4,copper:2},'隔热衣','heart','抵御环境高温和严寒，蒸汽烫伤降低 80%，受到的攻击减少 25%。'],
  compass:[{copper:3,gem:1},'寻迹仪','map','在地图和视野边缘指引最近的远古石碑。']
 };
-const traits={miner:['矿工','pick','凿击间隔缩短 28%，采掘矿脉偶尔多得 1 份。'],cook:['炊事员','food','饥饿速度减慢 23%，收获田圃多得 1 份。'],scout:['斥候','air','视野扩大 2 格，移动速度提高 18%。'],guard:['守护者','sword','生命上限增加 35，挥击伤害提高 6。']};
+const traits={miner:['矿工','pick','激光脉冲间隔缩短 28%，采掘矿脉偶尔多得 1 份。'],cook:['炊事员','food','饥饿速度减慢 23%，收获田圃多得 1 份。'],scout:['斥候','air','视野扩大 2 格，移动速度提高 18%。'],guard:['守护者','sword','生命上限增加 35，挥击伤害提高 6。']};
 const packKeys=['wood','stone','coal','copper','gem','gold','seed','food','flag'];
 let s=null,w=null,page='title',panel='',chosen='pick',keys={},pointer={x:0,y:0,down:false,aim:false},
  motes=[],numbers=[],toast='',toastTime=0,alertTimer=0,uiClock=0,saveClock=0,killCause='';
@@ -101,7 +101,7 @@ function newGame(seed,hard,founders=[0,1],planet=null){
 }
 function begin(){
  page='run';panel='';chosen='pick';keys={};pointer.aim=pointer.down=false;motes=[];numbers=[];toastTime=0;alertTimer=0;saveClock=0;
- s.p.anim=0;s.p.cool=0;Colony.init();syncAir();Wildlife.init();startUI();save();
+ s.p.anim=0;s.p.cool=0;delete s.p.laser;Colony.init();syncAir();Wildlife.init();startUI();save();
  if(s.p.hp<=0){killCause='重伤';openPanel('death')}
 }
 function save(){
@@ -178,7 +178,7 @@ function objective(){
  if(!hasCamp())return ['安家山谷',s.inv.wood>=6&&s.inv.stone>=4?'按 B，选择平地建造木屋':'采集木材 '+Math.min(6,s.inv.wood)+'/6  ·  石料 '+Math.min(4,s.inv.stone)+'/4'];
  if(!s.foundry)return ['点亮工坊',s.inv.copper<2?'挖橙色铜矿 '+s.inv.copper+'/2  ·  按 3 铺梯返程':'按 B 建工坊  ·  木材 '+Math.min(5,s.inv.wood)+'/5  石料 '+Math.min(5,s.inv.stone)+'/5'];
  if(!hasCamp(true))return ['开辟地下据点','在深度 12 格以下建一座木屋'];
- if(!s.gear.axe)return ['突破岩层','按 C 制作铜芯镐'];
+ if(!s.gear.axe)return ['突破岩层','按 C 制作铜芯激光器'];
  if(!s.gear.compass&&s.inv.flag<3)return ['循迹而下','按 C 制作寻迹仪'];
  if(s.inv.flag<3&&!s.won)return ['寻回三枚古印','用弩炮塔守卫矿道，按 2 采集石碑  ·  '+s.inv.flag+'/3'];
  return ['点亮信标','带齐材料，在据点附近建造天穹信标']
@@ -191,6 +191,9 @@ function canSee(x,y,a,b){
   if(block(xx,yy))return false
  }
  return true
+}
+function laserReach(x,y){
+ return CrewPaths.inBeam(w,s.p.x,s.p.y-1,x,y,s.gear.axe)
 }
 function canReach(x,y,r=4.45){
  const p=s.p;return dist(p.x,p.y-.8,x+.5,y+.5)<=r&&
@@ -408,15 +411,19 @@ function mine(x,y,worker=false){
  if(!id)return;
  if(Expedition.protectedCell(x,y))return tell('这里支撑着着陆舱或氧泉');
  if(id===7)return tell('基岩无法挖穿');
- if(needsCopperPick(id)&&!s.gear.axe)return tell('需要铜芯镐 · 按 C 制作');
+ if(needsLaserUpgrade(id)&&!s.gear.axe)return tell('需要铜芯激光器 · 按 C 制作');
  let o=at(x,y-1);
  if(o&&needsFloor(o.kind))return tell('这是建筑地基 · 按住 X 点击建筑拆除');
  let above=thing(x,y-1);
  if(above&&!(above.ready>s.elapsed))return tell('请先收取上方的'+names[above.kind]);
 
- let step=s.gear.axe?2:1;
- if(!worker){if(s.chip?.i!==i)s.chip={i,n:0};s.chip.n+=step}
- sound('pick');drops(x+.5,y+.5,['#b5805a','#d2ba90','#c7d4eb'][id%3]);
+ if(!worker){
+  s.p.laser={x,y};
+  sound('laser');
+  if(s.chip?.i!==i)s.chip={i,n:0};
+  s.chip.n+=s.gear.axe?2:1
+ }
+ drops(x+.5,y+.5,['#b5805a','#d2ba90','#c7d4eb'][id%3]);
  if(!worker&&s.chip.n<toughness[id])return;
  if(above)w.props.splice(w.props.indexOf(above),1);
  if(s.chip?.i===i)s.chip=null;
@@ -487,9 +494,14 @@ function hit(x,y,auto=false,secondary=false){
   }
   if(plans[chosen]){p.cool=.18;place(chosen,x,y);return}
  }
- if(!canReach(x,y)){p.cool=.15;return tell(gap({x,y})>4.5?'走近目标再动手':'先挖开挡路的岩层',1.2)}
+ const mining=!o&&!keys.KeyX&&block(x,y);
+ if(mining?!laserReach(x,y):!canReach(x,y)){
+  p.cool=.15;
+  if(mining)return tell('激光射程 '+CrewPaths.miningRange(s.gear.axe)+' 格 · 需要直视矿面',1.2);
+  return tell(gap({x,y})>4.5?'走近目标再动手':'先挖开挡路的岩层',1.2)
+ }
  if(Math.abs(x+.5-p.x)>.2)p.f=x+.5>p.x?1:-1;
- p.cool=s.skills.miner?.202:.282;p.anim=.24;
+ p.cool=s.skills.miner?.202:.282;p.anim=.24;delete p.laser;
  if(o&&s.buildings.includes(o)){
   p.cool=.28;
   if(keys.KeyX)return remove(o);
@@ -558,7 +570,7 @@ function harmMob(m,damage){
 }
 function strike(){
  let p=s.p;if(p.cool>0)return;
- p.cool=.415;p.anim=.24;p.sword=.23;sound('swing');
+ p.cool=.415;p.anim=.24;p.sword=.23;delete p.laser;sound('swing');
  let targets=s.mobs.filter(m=>m.hp>0&&dist(m.x,m.y-.55,p.x,p.y-.85)<2.8&&canSee(p.x,p.y-.8,m.x,m.y-.5));
  for(let m of targets){
   p.f=m.x>p.x?1:-1;harmMob(m,16+(s.gear.blade?14:0)+(s.skills.guard?6:0))
@@ -743,6 +755,7 @@ function tick(dt){
  s.elapsed+=dt;saveClock+=dt;
  let p=s.p;
  p.anim=Math.max(0,p.anim-dt);p.cool-=dt;p.sword=Math.max(0,(p.sword||0)-dt);p.ifr-=dt;s.fox.cool-=dt;
+ if(!p.anim&&p.laser)delete p.laser;
  toastTime-=dt;alertTimer-=dt;
  if(Colony.planning){
   let held=keys;keys={};move(dt);keys=held;

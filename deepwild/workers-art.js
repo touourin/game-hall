@@ -1016,6 +1016,7 @@
     line('M-15 -9 Q0 -5 26 -8',3,black);line('M8 -21 L16 -18 M6 -16 L14 -13',2.3,'#f1b25a')
   }
   function gear(type) {
+    if(type===0)return LaserArt.emitter(g);
     if(type===4){ // brass telescope
       stroke('M-33 -9 L-11 -9 L14 -12 L14 -15 L57 -16 L57 -20 L88 -20 L88 20 L57 20 L57 16 L14 15 L14 12 L-11 9 L-33 9Z',
         wash(6,-16,6,18,'#fffaa6','#e89831','#8c3f29'),black,4.7);
@@ -1032,11 +1033,7 @@
       line('M73 6 Q81 14 95 6',2.8,'#ffbb72');return
     }
     const steel=wash(72,-24,96,25,'#f6f6da','#81a1ac','#3c536c','#d8eee0');
-    if(type===0) {
-      stroke('M77 -44 Q115 1 72 47 Q80 15 73 6 L73 -7 L57 -27Z',steel,black,5);
-      line('M65 -26 L76 -37 M87 -20 L89 -14 M85 22 L81 30',3,'#fffdea');
-      stroke('M69 -10 L93 -11 L93 10 L69 10Z','#f29926',ink,4);rivet(81,-1,4)
-    }else if(type===1){
+    if(type===1){
       stroke('M63 -21 L66 -35 L94 -34 L98 -21 L92 -18 L94 10 L87 19 L69 17 L62 11 L67 -18 Z',steel,black,5);
       stroke('M65 9 Q47 18 55 36 L64 26 L77 24 L84 33 L80 42 Q100 34 95 17 L89 8Z',steel,black,4);
       line('M71 -28 L89 -28 M72 0 L87 -1',2.7,'#fffde8')
@@ -1055,7 +1052,7 @@
     stroke('M7 -31 Q9 -47 23 -47 Q23 -33 7 -31Z','#96c73d',ink,3);
     line('M6 -32 Q6 -41 2 -43 M-10 -26 L-5 -30',3,butter)
   }
-  function arm(id,x,y,back,tool,angle) {
+  function arm(id,x,y,back,tool,angle,shot=null) {
     const d=uniform(id),u=back?27:-26,v=-85;
     const reach=Math.hypot(x-u,y-v),dir=Math.atan2(y-v,x-u);
     layer(u,v,dir,()=>{
@@ -1065,7 +1062,8 @@
       stroke('M36 -11 L47 -14 L53 9 L41 14Z',id%4===2?'#ffeac0':'#eba848',ink,3.2)
     },Math.max(.4,reach/56),id%4===3?1.18:1);
     layer(x,y,0,()=>{
-      if(tool==='snack')snack();
+      if(shot)layer(0,0,angle,()=>LaserArt.emitter(g,shot));
+      else if(tool==='snack')snack();
       else if(tool!==null)layer(0,0,angle,()=>gear(tool));
       stroke('M-11 -7 Q-8 -19 0 -13 Q11 -18 13 -8 Q19 2 10 9 Q1 15 -10 11 Q-18 7 -11 -7Z',
         back?'#905138':wash(0,-13,1,12,'#ffb664','#a05025'),black,4);
@@ -1084,18 +1082,18 @@
       },.6+.64*u)
     }
   }
-  function pose(id,t,moving,job,p){
+  function pose(id,t,moving,job,p,shot){
     const sleep=job==='sleep',climb=job==='climb',eat=job==='eat',collect=job==='gather';
-    const work=job==='dig'||job==='build',build=job==='build';
+    const work=job==='dig'||job==='build';
     const walk=!climb&&!sleep&&(job==='walk'||moving&&!work&&!collect&&!eat);
     const step=climb?p*tau:t*12.4+(id%211)*1.1,cycle=sin(step),lift=cos(step),breath=sin(t*3.8+id%211);
     const swing=(ease(p/.28)-ease((p-.27)/.34)),strike=ease((p-.29)/.29)-ease((p-.63)/.37);
-    const bend=sleep?27:collect?20+8*sin(p*tau):work?strike*8:0;
-    const tilt=sleep?.19:climb?-.055:walk?.13:work?.07+strike*.21:collect?.18+.06*sin(p*tau):.013;
+    const bend=sleep?27:collect?20+8*sin(p*tau):shot?3:work?strike*8:0;
+    const tilt=sleep?.19:climb?-.055:walk?.13:shot?.045:work?.07+strike*.21:collect?.18+.06*sin(p*tau):.013;
     const bob=walk?-Math.abs(lift)*7:climb?cycle*4:1.55*breath;
     if(!climb){dot(0,-2,52,8,'#24192256');dot(0,-1,33,4,'#21162a51')}
     for(const side of [1,-1]){
-      const dx=side*(walk?24*cycle:0),h=climb?19+17*side*cycle:walk?Math.max(0,lift*side)*13:0;
+      const dx=side*(walk?24*cycle:shot?6:0),h=climb?19+17*side*cycle:walk?Math.max(0,lift*side)*13:0;
       if(sleep||collect){
         layer(side*16+38,-8,-1.06,()=>boot(id,side<0),1,.87)
       }else{
@@ -1112,13 +1110,14 @@
       if(climb)arm(id,70,-113+cycle*46,true,null,0);
       else if(eat)arm(id,44,-87,true,null,0);
       else if(walk)arm(id,39-cycle*21,-57,true,null,0);
+      else if(shot)arm(id,shot.x+17,shot.y+12,true,null,0);
       else if(!sleep)arm(id,43,-57,true,null,0);
       layer(0,0,0,()=>torso(id),id%4===3?1.19:1,1);
-      const nod=sleep?.44+.034*breath:collect?.135:work?.05*strike:walk?lift*.05:.021*breath;
+      const nod=sleep?.44+.034*breath:collect?.135:shot?shot.angle*.10:work?.05*strike:walk?lift*.05:.021*breath;
       layer(sleep?8:1,-166+(sleep?16:0)+2*breath,nod,()=>head(id,t,job,p));
-      if(work){
-        const high=build?-.99:-1.15,low=build?.02:-.03;
-        arm(id,45+35*swing+32*strike,-68-30*swing-11*strike,false,build?1:0,-.50+(high+.50)*swing+(low+.50)*strike)
+      if(shot)return;
+      if(job==='build'){
+        arm(id,45+35*swing+32*strike,-68-30*swing-11*strike,false,1,-.50-.49*swing+.52*strike)
       }else if(climb){
         arm(id,71,-114-49*cycle,false,null,0)
       }else if(eat){
@@ -1134,12 +1133,14 @@
         arm(id,-19,-61+2.5*breath,false,null,0)
       }
     });
+    // The shot is expressed at the feet, independent of the breathing torso.
+    if(shot)arm(id,shot.x,shot.y,false,null,shot.angle,shot);
     if(sleep)zzz(t)
   }
   const pickId=n=>Number.isFinite(+n)?Math.max(0,Math.floor(+n)):0;
-  function actor(ctx,id,x,y,t=0,dir=1,move=false,job='idle',phase=0) {
+  function actor(ctx,id,x,y,t=0,dir=1,move=false,job='idle',phase=0,shot=null) {
     g=ctx;g.save();g.translate(x,y);g.scale(dir<0?-.1:.1,.1);g.lineJoin=g.lineCap='round';
-    pose(pickId(id),t,!!move,job,clamp(phase||0));
+    pose(pickId(id),t,!!move,job,clamp(phase||0),shot);
     g.restore();g=null
   }
   function portrait(ctx,id,x,y,size){

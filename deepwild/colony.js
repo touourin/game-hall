@@ -123,7 +123,7 @@ const Colony=(()=>{
   if(kind==='dig'){
    let b=block(x,y),o=at(x,y-1),a=thing(x,y-1);
    if(!b||b===7)return '已清空';
-   if(needsCopperPick(b)&&!s.gear.axe)return '需要铜芯镐';
+   if(needsLaserUpgrade(b)&&!s.gear.axe)return '需要铜芯激光器';
    if(o&&needsFloor(o.kind))return '先拆除上方建筑';
    if(a&&!(a.ready>s.elapsed))return '先采集上方资源';
    // A descending shaft needs the upper rung before removing its floor.
@@ -351,6 +351,7 @@ const Colony=(()=>{
   return {remove:1.6,tend:1.5,eat:1.5,study:15,cook:4,power:6}[j.kind]||1
  }
  function range(j){
+  if(j.kind==='dig')return CrewPaths.miningRange(s.gear.axe);
   if(j.kind==='capture')return WildCapture.reach;
   return ['sleep','power','escape','yield'].includes(j.kind)?0:
    ['study','cook','tend','gather'].includes(j.kind)?1.75:2.68
@@ -671,6 +672,8 @@ const Colony=(()=>{
    return
   }
   let {x,y}=j;
+  // A wall, a loss of footing or a restored route can invalidate a shot.
+  if(kind==='dig'&&!CrewPaths.canMine(w,s.buildings,a.x,a.y,x,y,s.gear.axe)){reset(r);return}
   if(['cook','study','tend'].includes(kind)&&wet(x,y)){reset(r);return}
   if(x!==a.x)a.dir=Math.sign(x-a.x);
   if(kind==='escape'||kind==='yield'){reset(r);return}
@@ -713,7 +716,7 @@ const Colony=(()=>{
   if(duo()||!planning||!c.assist||p.cool>0||p.air<32||p.food<=0||p.hp<20)return;
   let pick,score=Infinity;
   for(let j of c.orders){
-   if(j.kind!=='dig'||!block(j.x,j.y)||!canReach(j.x,j.y)||claimed(j)||reason(j))continue;
+   if(j.kind!=='dig'||!block(j.x,j.y)||!laserReach(j.x,j.y)||claimed(j)||reason(j))continue;
    if(j.y===floor(p.y)&&Math.abs(p.x-j.x-.5)<.85||c.crew.some(a=>a.x===j.x&&a.y===j.y-1))continue;
    if([0,-w.w,-1,1].some(i=>w.water[j.y*w.w+j.x+i]>=5))continue;
    let d=gap(j)-(j.priority?10:0)-(s.chip?.i===j.y*w.w+j.x?5:0);
@@ -813,7 +816,7 @@ const Colony=(()=>{
    if(!reserve(o,false))return '材料已分给其他工单';
    if(possible(fields,o))return '等待空闲居民';
    raw??=s.colony.crew.map(a=>CrewPaths.field(w,s.buildings,a.x,a.y));
-   if(!possible(raw,o))return '无通路 · 铺梯或打通两格高的路';
+   if(!possible(raw,o))return o.kind==='dig'?'无通路 · 激光需直视矿面，先清障或铺梯':'无通路 · 铺梯或打通两格高的路';
    return w.landing?'沿途缺氧或温度异常 · 按 Q 探测':'沿途缺氧 · 接续供氧机'
   }
  }

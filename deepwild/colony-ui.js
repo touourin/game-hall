@@ -130,7 +130,8 @@ const ColonyUI=(()=>{
   ordersButton.querySelector('b').textContent=c.orders.length?countAssigned+'/'+c.orders.length:'0';
   ordersButton.title='工单 · 已分配 '+countAssigned+' / 共 '+c.orders.length+' 单';
   const side=w.springs?.[0]?.x<w.landing?.x?'左':'右';
-  let guide=({dig:w.landing&&!w.springReached?'拖框开挖'+side+'侧铜壁底部 · 留两格高的通道':'拖框开挖 · 记得给竖井铺梯',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
+  const digHint=w.landing&&!w.springReached?'拖框开挖'+side+'侧铜壁底部':'拖框开挖 · 先清除遮挡';
+  let guide=({dig:digHint+' · 激光射程 '+CrewPaths.miningRange(s.gear.axe)+' 格',gather:'框选树木、石块或果丛',ladder:'拖出一列木梯 · 遇到岩层会先开挖',wall:'拖框放置蓝图 · 居民施工 · 每格 1 石料',
    priority:'框选工单，优先执行',erase:'框选撤销未完工的指令',remove:'框选建筑，派居民拆除',pan:'拖动地图 · 点居民头像定位'})[tool];
   if(tool==='insulated')guide='拖框规划隔热墙 · 居民施工 · 每格 2 石料、1 煤炭';
   if(!$('thermalTools').hidden){
@@ -633,6 +634,7 @@ const ColonyUI=(()=>{
  }
  function guide(){
   return '<h3>聚落规划</h3><p>开局每人选择两名居民。双人时，谁招募的居民就只接谁下的工单。居民默认分头执行工单，每人同时接一单。缺路、缺氧或缺料的工单会等待，其他工单照常进行。空闲时居民会自动备货。按 R 调整各人的工作优先级。右键拖动或用 WASD 移动画面，空格暂停排单。规划时队长原地防御、饥饿时进食，危险仍会发生。</p>'+
+  '<h3>激光开挖 · 1</h3><p>拖框标记矿面，居民会寻找能直视目标的落脚点。基础射程 '+CrewPaths.miningRange(false)+' 格，建好工坊后按 C 制作铜芯激光器，射程提升至 '+CrewPaths.miningRange(true)+' 格。光束会被岩石和墙挡住，深井要铺梯。</p>'+
   '<h3>筑墙 · 4</h3><p>在已探索的空格拖框。虚线代表蓝图，居民到场后会显示金色施工进度，完工才扣 1 石料并隔水隔气。按 R 设置建造优先级，按 O 查看工人和施工受阻的原因。</p>'+
   '<h3>亲手规划房间</h3><p>用「铺梯」从平地向下拖出竖井，再用「开挖」拖出房间。至少留两格高的通路。门洞高两格，按 B 选木门，点门洞底格。岩石或石墙围出 4 至 128 格的封闭空间，摆床变寝室，田圃变花园，工坊或研究台变工坊，灶台变餐室。先试试「规划寝室」。</p>'+
   '<h3>温度控制 · Y</h3><p>先建工坊。按 Y 在室内建制冷机，在室外装散热器。选「热管」，从制冷机底格一直拖到散热器所在格，按 K 给制冷机接电。热管可穿人工石墙和隔热墙，1 铜矿可制 8 节。拆热管可以回收管节。按 Q 点设备查看排热情况。</p>'+
@@ -768,13 +770,21 @@ const ColonyUI=(()=>{
  function actors(t,light){
   for(let a of s.colony.crew){
    let r=Colony.active[a.id],u=px(a.x+.5+r.dx),v=py(a.y+1+r.dy);
-   if(u<-30||v<-10||u>cw+30||v>ch+45)continue;
    let moving=r.path.length>0,k=r.job?.kind;
-   let pose=moving?r.path[0].x===a.x?'climb':'walk':({rest:'sleep',sleep:'sleep',dig:'dig',gather:'gather',tend:'gather',capture:'gather',build:'build',remove:'dig',power:'walk',cook:'build',study:'build',eat:'eat'})[k]||'idle';
+   const mining=LaserArt.firing(r);
+   const reach=mining?16*CrewPaths.miningRange(s.gear.axe):0;
+   if(u<-30-reach||v<-10-reach||u>cw+30+reach||v>ch+45+reach)continue;
+   let pose=moving?r.path[0].x===a.x?'climb':'walk':({rest:'sleep',sleep:'sleep',gather:'gather',tend:'gather',capture:'gather',build:'build',remove:'build',power:'walk',cook:'build',study:'build',eat:'eat'})[k]||'idle';
    let same=s.colony.crew.filter(q=>q.x===a.x&&q.y===a.y);
    if(same.length>1)u+=(same.indexOf(a)-(same.length-1)/2)*10;
    if(s.p.x===a.x+.5&&Math.abs(s.p.y-a.y-1)<.25)u+=a.dir*10;
-   CrewArt.actor(ctx,Residents.art(a),u,v,t+a.id*.73,a.dir,moving||pose==='walk',pose,(t*1.75+a.id*.33)%1);
+   let shot=null;
+   if(mining&&CrewPaths.canMine(w,s.buildings,a.x,a.y,r.job.x,r.job.y,s.gear.axe)){
+    const tx=px(r.job.x+.5),ty=py(r.job.y+.5);
+    shot=LaserArt.aim(u,v,tx,ty,a.dir,t+a.id*.73,s.gear.axe);
+    pose='dig';light.push([tx,ty,32,'54,231,255'])
+   }
+   CrewArt.actor(ctx,Residents.art(a),u,v,t+a.id*.73,shot?.dir||a.dir,moving||pose==='walk',pose,(t*1.75+a.id*.33)%1,shot);
    if(r.job?.carrying&&s.seen[a.y*w.w+a.x])AgroArt.carrier(ctx,r.job.species,u,v,t,a.dir);
    if(s.colony.started)light.push([u,v-13,70,'255,191,104']);
    if(r.job&&!moving&&r.progress>0&&!wallPlanKind(r.job.plan)){
@@ -829,8 +839,11 @@ const ColonyUI=(()=>{
  }
  function drawOrders(t){
   if(!s.colony.orders.length)return;
-  const ghosts=new Set(),building=new Map();
-  for(const r of Colony.active)if(wallPlanKind(r.job?.plan))building.set(r.job,r.progress);
+  const ghosts=new Set(),building=new Map(),firing=new Set();
+  for(const r of Colony.active){
+   if(wallPlanKind(r.job?.plan))building.set(r.job,r.progress);
+   if(LaserArt.firing(r))firing.add(r.job.y*w.w+r.job.x)
+  }
   if(Colony.planning)for(const j of s.colony.orders)if(j.plan)ghosts.add(j.y*w.w+j.x);
   for(let j of s.colony.orders){
    if(j.kind==='capture'){
@@ -849,7 +862,7 @@ const ColonyUI=(()=>{
     continue
    }
    if(!Colony.planning)continue;
-   let color=j.priority?'#ff9264':j.plan?'#8bf6ed':'#ffdc83';
+   let color=j.priority?'#ff9264':j.plan||j.kind==='dig'?'#8bf6ed':'#ffdc83';
    ctx.save();ctx.translate(u,v);
    let box=new Path2D();box.roundRect(.8,.8,14.4,14.4,2);
    if(j.plan){
@@ -857,10 +870,14 @@ const ColonyUI=(()=>{
     prop(ctx,j.plan,8,16,t,1)
    }else{
     brush(ctx,box,color+'32',color,.46);
-    if(!ghosts.has(j.y*w.w+j.x)){
+    const cell=j.y*w.w+j.x;
+    if(!ghosts.has(cell)&&!firing.has(cell)){
      if(j.kind==='remove')brush(ctx,'M4 4L12 12M12 4L4 12',null,'#ff937c',1.8);
      else if(j.kind==='gather')InkIcons.icon(ctx,'wood',8,8);
-     else{brush(ctx,'M5 11L10 5M6.5 4Q10 3 12 8',null,'#38241d',2.4);brush(ctx,'M5 11L10 5M6.5 4Q10 3 12 8',null,color,1.18)}
+     else if(j.kind==='dig'){
+      const sight='M4 6V4H6M10 4H12V6M12 10V12H10M6 12H4V10M7.4 8H8.6';
+      brush(ctx,sight,null,'#143349',2.2);brush(ctx,sight,null,color,1.1)
+     }
     }
    }
    ctx.restore()

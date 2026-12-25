@@ -3,7 +3,7 @@ window.PeopleUI=(()=>{
  const tabs={profile:'居民档案',talents:'进阶技能',priority:'工作优先级',recruit:'招募'};
  const options={
   auto:['自动备货','采集、种植、养殖、烹饪、发电和研究'],
-  mining:['自动采矿','开采附近已探明、安全可达的矿物'],
+  mining:['自动采矿','用激光开采已探明的安全矿面'],
   assist:['队长协挖','规划时队长协助完成身边的开挖工单']
  };
  let tab,selected,editing,passing,scroll,focusOp,timer;

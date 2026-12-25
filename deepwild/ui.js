@@ -157,7 +157,7 @@ function book(){
  '<h3>新气室</h3><p>氮气会稀释氧气，占比达到一半能抑制燃爆。硫化氢达到 4 份、氨气达到 8 份时会中毒。净化器能处理这两种气体。氨气能吸收二氧化碳，遇淡水会使水变污。硫化氢遇氧气和淡水可形成硫酸。</p>'+
  '<h3>腐蚀与冶炼</h3><p>硫酸接触淡水会放热并产生污水，遇氨气可转化成盐水，还会腐蚀裸露的铜脉。液态金属遇水放出蒸汽，冷却到 650℃ 及以下可在空闲格凝成铜脉。</p>'+
  '<h3>地下液池</h3><p>每格能装 8 份液体，石油浮在水面，盐水更重。涨到 6 份时会挤压周围气体，密室要预留排气口。按 Q 查看液体成分。按 P 铺管，再按 Q 分别设置水泵的抽取种类和排口的专用种类。专用排口堵塞时，该液体暂停输送。</p>'+
- '<h3>提纯与冷却</h3><p>污水接触氧气会产生污染氧，氯气能净化污水。盐水加热至 103℃ 后会蒸发，可收集蒸汽冷凝出淡水。岩浆遇到水、污水或盐水会放出蒸汽，在空格冷却成玄武岩。用铜芯镐开采，注意高压和灼伤。</p>'+
+ '<h3>提纯与冷却</h3><p>污水接触氧气会产生污染氧，氯气能净化污水。盐水加热至 103℃ 后会蒸发，可收集蒸汽冷凝出淡水。岩浆遇到水、污水或盐水会放出蒸汽，在空格冷却成玄武岩。用铜芯激光器开采，注意高压和灼伤。</p>'+
  '<h3>石油与供电</h3><p>石油遇上明火或岩浆，有氧时会燃爆并释放二氧化碳和蒸汽。可用水泵把石油送到多燃料机相邻的格子，补氧发电。把排气口留在低处，及时抽走废气。</p>'+
  '<h3>明火与蒸汽</h3><p>氢气、天然气或甲烷混入氧气后，靠近长明灯或篝火可能燃爆。密闭区优先使用电力驱动的生长灯。冷水能帮助蒸汽降温凝结，隔热衣可减轻烫伤。多燃料机可用蒸汽直接发电并排水，或消耗氧气燃烧可燃气体。按 L 分流，按 Q 设置过滤器，按 P 抽水。</p>'+
  '<h3>守卫与远征</h3><p>安排居民建造弩炮塔防守。险境下队长倒下会在据点重生，绝境下阵亡将终结本局。在同一颗星球的地表和深度 12 格以下各建至少一座木屋，集齐三枚古印，让居民在据点旁建造天穹信标。胜利后可以继续经营。</p>'+
@@ -493,8 +493,25 @@ window.addEventListener('blur',blurPause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)blurPause()});
 window.addEventListener('pagehide',()=>{if(page==='run')save()});
 window.addEventListener('resize',()=>zoomBy(1));
+// Co-op replaces job objects on every snapshot. Key the sound by target
+// so one continuous shot stays quiet between updates and during pauses.
+const laserTargets=[];
+function miningAudio(){
+ const active=Colony.active;
+ laserTargets.length=active.length;
+ for(let i=0;i<active.length;i++){
+  const r=active[i],j=r.job;
+  const target=LaserArt.firing(r)?j.y*w.w+j.x:null;
+  if(target!==null&&target!==laserTargets[i]){
+   const x=px(j.x+.5),y=py(j.y+.5);
+   if(x>=0&&x<cw&&y>=0&&y<ch)Sound.play('laser')
+  }
+  laserTargets[i]=target
+ }
+}
 function scoreScene(){
  if(page!=='run')return Sound.scene(0,0,false,Orbit.selected,false);
+ miningAudio();
  const p=s.p;
  const x=Colony.planning?(cam.x+cw/2)/16:p.x;
  const y=Colony.planning?(cam.y+ch/2)/16:p.y;

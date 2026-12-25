@@ -169,7 +169,7 @@
     if(id){
       const name=id===9&&w.insulation?.[i]?'隔热墙':(typeof tiles==='undefined'?fallback:tiles)[id]||'岩层';
       const hint=id===7?'不可开挖':id===9?'可回收':id===11?'凿开化水':
-        ((id===5||id===6||id===8)&&!s.gear?.axe)?'需铜芯镐':'可开挖';
+        ((id===5||id===6||id===8)&&!s.gear?.axe)?'需铜芯激光器':'可开挖';
       const amount=id===11?' · '+w.ice[i]+'/8':'';
       return name+(details?amount+' · '+temp:'')+' · '+hint;
     }

@@ -172,31 +172,22 @@
     wash('M-61 -9 Q-52 -8 -45 -12 Q-55 -5 -54 5Z M-38 -13 L-30 -14 L-39 0Z M-18 -16 L-4 -16 L-16 -7Z','#aa5531');
     ink('M-70 19 Q-73 26 -66 30 M-76 6 L-81 12 M-36 3 L-33 12 M-10 -9 L-6 -14',2.5,'#be6732')
   }
-  function tool(angle,sword) {
+  function tool(angle,sword,shot) {
     layer(0,0,angle,()=>{
+      if(!sword)return LaserArt.emitter(c,shot);
       shape('M-34 -5 Q1 -4 96 -6 L96 6 Q22 3 -32 7 Q-39 0 -34 -5Z',
         grad(0,-6,0,7,'#f8c064','#9d5524','#743323'),umber,4.1);
       ink('M25 -2 L78 -3 M-29 -2 L-15 -2',1.9,'#ffcf76');
-      if(sword) {
-        shape('M22 -12 L116 -9 L145 0 L117 11 L23 12Z',
-          grad(0,-12,0,11,'#fffef0','#74ffff','#137a9b','#75dada'),deep,5.2);
-        wash('M30 -6 L115 -6 L139 0 L94 1 L74 5Z','#bbfeff');
-        ink('M35 1 L118 0 M107 -5 L97 7 M92 -5 L87 3',2,'#4598ad');
-        shape('M35 -31 Q29 -19 29 -1 Q28 17 38 29 Q20 25 17 2 Q17 -22 35 -31Z',
-          '#fdad35',umber,4.5);
-        oval(24,0,8,9,'#31cbc8',umber,3);glint(111,-6,.66)
-      }else{
-        shape('M90 -51 Q108 -32 106 -2 Q104 40 85 55 Q91 27 81 7 L81 -10 L65 -27Z',
-          grad(105,-33,77,30,'#f2fcf3','#76889a','#acc7d1','#537282'),umber,5.2);
-        wash('M89 -43 Q108 -16 100 16 Q98 -10 91 -34 L70 -27Z','#f4ffed');
-        ink('M70 -27 L91 -44 M90 42 Q98 19 96 9',3.6,'#f1f9df');
-        ink('M94 -17 L92 -21 M96 -24 L93 -28 M97 13 L91 21 M97 19 L93 26',2.2,'#354354');
-        shape('M78 -11 L102 -12 L103 9 L77 10Z','#d78223',umber,3.8);
-        ink('M81 -7 L99 -8 M81 0 L80 5',2.7,'#ffeb8a');stud(93,-1,3.5)
-      }
+      shape('M22 -12 L116 -9 L145 0 L117 11 L23 12Z',
+        grad(0,-12,0,11,'#fffef0','#74ffff','#137a9b','#75dada'),deep,5.2);
+      wash('M30 -6 L115 -6 L139 0 L94 1 L74 5Z','#bbfeff');
+      ink('M35 1 L118 0 M107 -5 L97 7 M92 -5 L87 3',2,'#4598ad');
+      shape('M35 -31 Q29 -19 29 -1 Q28 17 38 29 Q20 25 17 2 Q17 -22 35 -31Z',
+        '#fdad35',umber,4.5);
+      oval(24,0,8,9,'#31cbc8',umber,3);glint(111,-6,.66)
     })
   }
-  function hand(ax,ay,angle,sword) {
+  function hand(ax,ay,angle,sword,shot=null) {
     // Absolute elbow and relative cuff orientation keep the hand on the haft.
     const armDir=Math.atan2(ay+97,ax+26),length=Math.hypot(ax+26,ay+97);
     layer(-26,-97,armDir,()=>{
@@ -208,16 +199,16 @@
       ink('M54 -10 L60 8',2.2,'#fff69c')
     },length/79,1);
     layer(ax,ay,0,()=>{
-      tool(angle,sword);
+      tool(angle,sword,shot);
       shape('M-15 -8 Q-18 -19 -8 -17 Q-3 -17 -2 -13 Q8 -21 13 -11 Q19 -6 13 4 Q11 14 -4 13 Q-13 13 -17 6Z',
         grad(-6,-19,9,14,'#e39148','#974325','#683126'),umber,4.3);
       ink('M-5 -12 Q1 -12 2 -4 M7 -8 L13 -5 M8 -2 L14 1 M5 5 L12 6',2.6,'#5c2d22');
       ink('M-11 -10 Q-12 -17 -7 -14 M3 -12 L8 -12',2.1,'#ffd174')
     })
   }
-  function explorer(t,running,action,sword,rung=null) {
+  function explorer(t,running,action,sword,rung,shot) {
     const a=t*12.6,breathe=sin(t*3.65),onLadder=rung!==null,phase=onLadder?sin(rung*Math.PI*4):running?sin(a):0;
-    const strike=action?Math.sin(action*Math.PI):0,lean=running?.12:.01;
+    const strike=action&&!shot?Math.sin(action*Math.PI):0,lean=shot?.04:running?.12:.01;
     const bob=running?-6*Math.abs(cos(a)):-1.75*breathe;
     if(!onLadder)shade(54);
     for(const side of [1,-1]){
@@ -235,13 +226,14 @@
       jacket();
       scarf(t,running);
       collar();
-      layer(2+strike*4,-203+(running?sin(a)*2:breathe),.028*sin(t*3.5)+strike*.055,()=>{
-        face(t,action>.38&&action<.84);helmet(t)
+      layer(2+strike*4,-203+(running?sin(a)*2:breathe),shot?shot.angle*.11:.028*sin(t*3.5)+strike*.055,()=>{
+        face(t,!!shot||action>.38&&action<.84);helmet(t)
       });
+      if(shot)return;
       const wind=Math.min(1,action/.33),release=Math.min(1,Math.max(0,(action-.31)/.49)),drop=Math.min(1,Math.max(0,(action-.8)/.2));
       const ease=u=>u*u*(3-2*u);
-      const rest=sword?-.86:-.53;
-      const angle=rest-(1.10+rest)*ease(wind)+1.43*ease(release)-(0.33-rest)*ease(drop);
+      const rest=sword?-.86:-.28;
+      const angle=sword?rest-(1.10+rest)*ease(wind)+1.43*ease(release)-(0.33-rest)*ease(drop):rest;
       if(onLadder&&!action){
         // Alternating grips are locked to the rung spacing, so resting on a ladder stays still.
         layer(0,-94,phase*.49-.3,()=>{
@@ -251,7 +243,8 @@
           ink('M40 -18L55 -12 M39 -11L52 -5',2.2,'#ebad62')
         });
       }else hand(47+10*phase*(1-strike)+strike*35,-72+2.2*breathe-8*phase-24*strike+32*strike*release,angle,sword)
-    })
+    });
+    if(shot)hand(shot.x,shot.y,shot.angle,false,shot)
   }
 
   // --- Hearth fox ----------------------------------------------------------
@@ -436,12 +429,12 @@
       })
     });
   }
-  function actor(context,type,x,y,t=0,dir=1,move=0,action=0,weapon='pick',rung=null){
+  function actor(context,type,x,y,t=0,dir=1,move=0,action=0,weapon='laser',rung=null,shot=null){
     c=context;c.save();
     c.translate(x,y);c.scale(dir<0?-.1:.1,.1);c.lineJoin=c.lineCap='round';
     const run=!!move,k=Math.max(0,Math.min(1,action||0));
     switch(type){
-      case 'hero':explorer(t,run,k,weapon==='sword',rung);break;
+      case 'hero':explorer(t,run,k,weapon==='sword',rung,shot);break;
       case 'pet':fox(t,run);break;
       case 'wolf':wolf(t,run,k);break;
       case 'bat':bat(t);break;

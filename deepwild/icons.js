@@ -43,19 +43,12 @@
     const jade=()=>wash(12,9,29,45,'#dcfc8a','#69c678','#21867b','#144755');
     switch(kind){
       case 'pick':
-        shape('M7 51L43 8Q47 4 52 11L14 60Q3 61 7 51Z',bark(),3.6);
-        line('M11 50L37 19',2.8,'#ffcf89');
-        line('M9 48l7 6m-3-11l7 6m-4-10l7 6',2.6,umber);
-        shape('M5 15Q21-5 44 12Q63 27 57 52Q51 35 35 24Q19 12 5 15Z',steel(),3.7);
-        fill('M10 13Q30-2 49 21L39 16L32 16L26 11Z','#fbffef');
-        fill('M42 24Q52 30 56 42Q50 34 42 30Z','#466c89');
-        line('M49 21Q55 28 56 36',2.3,'#bedde1');
-        line('M20 14l5-3m0 5l3-2m20 13l5-1m-3 5l5 0',1.3,'#486184');
-        shape('M39 7L50 15L39 30L28 21Z',brass(),2.6);
-        line('M32 20l8-10',2.4,chalk);
-        oval(39,18,3.4,3.4,'#72403a',1.4);
-        oval(38,17,1.8,1.8,chalk);
-        flare(15,10,6);
+        line('M47 17L56 8',7,ink);
+        line('M47 17L56 8',4,teal);
+        line('M47 17L56 8',1.7,'#fff');
+        c.save();c.translate(17,46);c.rotate(-Math.PI/4);c.scale(.56,.56);
+        LaserArt.emitter(c);c.restore();
+        flare(56,8,7,'#caffff');
         break;
       case 'sword':
         shape('M9 50L29 30L36 37L17 57Z',wash(15,42,21,49,'#e7774b','#a03238','#591f38'));

@@ -591,7 +591,15 @@ function render(t,dt){
   ctx.save();ctx.translate(ax-11*p.f,ay-7);ctx.scale(.59,.59);InkActors.actor(ctx,'pet',0,0,t,p.f);ctx.restore()
  }else InkActors.actor(ctx,'pet',px(s.fox.x),py(s.fox.y),t,p.f,p.dx?1:0,0);
  if(p.ifr>0&&Math.sin(t*38)>0)ctx.globalAlpha=.58;
- InkActors.actor(ctx,'hero',ax,ay,t,p.f,p.dx?1:0,p.anim?1-p.anim/.24:0,p.sword>0||chosen==='sword'?'sword':'pick',p.climb&&!p.ground?p.y:null);ctx.globalAlpha=1;
+ const sword=p.sword>0||chosen==='sword';
+ let shot=null;
+ if(!sword&&p.anim>0&&p.laser&&laserReach(p.laser.x,p.laser.y)){
+  const tx=px(p.laser.x+.5),ty=py(p.laser.y+.5);
+  shot=LaserArt.aim(ax,ay,tx,ty,p.f,t,s.gear.axe);
+  light.push([tx,ty,32,'54,231,255'])
+ }
+ InkActors.actor(ctx,'hero',ax,ay,t,shot?.dir||p.f,p.dx?1:0,p.anim?1-p.anim/.24:0,sword?'sword':'laser',p.climb&&!p.ground?p.y:null,shot);
+ ctx.globalAlpha=1;
  if(p.sword>0){
   ctx.save();ctx.translate(ax,ay-12);ctx.scale(p.f,1);ctx.rotate(.6-p.sword*4);
   brush(ctx,'M4 -21C27 -20 34 2 16 19C28 -4 20 -15 4 -21','#ffe6abbe','#fff6db9b',.4);ctx.restore()

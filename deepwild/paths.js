@@ -101,19 +101,30 @@
     return f;
   }
 
-  // Grid ray from (x+.5,y) to (tx+.5,ty+.5). Compare the next boundary
-  // crossing times in integer units. Only the job's own tile may be solid.
-  function visible(world,x,y,tx,ty) {
-    const sx=Math.sign(tx-x), sy=ty>=y?1:-1;
-    const dx=Math.abs(tx-x), dy=Math.abs(2*(ty-y)+1);
-    let crossX=dy, crossY=4*dx;
-    if(sy<0) y--;
+  const miningRange = upgraded => upgraded ? 7.5 : 5.5;
+
+  // Trace from the waist to the centre of the target, visiting each crossed
+  // cell exactly once. The leader can stand between two grid columns.
+  function visible(world,u,v,tx,ty) {
+    let x=Math.floor(u),y=Math.floor(v);
+    const sx=tx>=x?1:-1,sy=ty>=y?1:-1;
+    const dx=Math.abs(tx+.5-u),dy=Math.abs(ty+.5-v);
+    let crossX=(sx>0?x+1-u:u-x)*dy,crossY=(sy>0?y+1-v:v-y)*dx;
     while(x!==tx || y!==ty) {
-      if(crossX<crossY) {x+=sx; crossX+=2*dy}
-      else {y+=sy; crossY+=4*dx}
+      if(y===ty || (x!==tx && crossX<crossY)) {x+=sx; crossX+=dy}
+      else {y+=sy; crossY+=dx}
       if((x!==tx || y!==ty) && world.tiles[y*world.w+x]) return false;
     }
     return true;
+  }
+  function inBeam(world,u,v,tx,ty,upgraded) {
+    return inside(world,tx,ty) && (tx+.5-u)**2+(ty+.5-v)**2<=miningRange(upgraded)**2 &&
+      visible(world,u,v,tx,ty);
+  }
+  function canMine(world,buildings,x,y,tx,ty,upgraded) {
+    if(!inside(world,x,y)||!inside(world,tx,ty)||!world.tiles[ty*world.w+tx])return false;
+    if(x===tx&&(y===ty||y-1===ty||y+1===ty&&!buildings.some(b=>b.kind==='ladder'&&b.x===x&&b.y===y)))return false;
+    return inBeam(world,x+.5,y,tx,ty,upgraded);
   }
   function destination(f,tx,ty,range,options) {
     const {world,steps,ladder}=f,{w,h}=world;
@@ -134,7 +145,7 @@
         const dx=tx-x, d=dx*dx+dy*dy;
         if(d>range*range || (k===cost && d>=close)) continue;
         if(avoid && !dx && (ty===y || ty===y-1 || (ty===y+1 && !ladder[i]))) continue;
-        if(!visible(world,x,y,tx,ty)) continue;
+        if(!visible(world,x+.5,y,tx,ty)) continue;
         if(k===1) return i;
         best=i;cost=k;close=d;
       }
@@ -155,5 +166,5 @@
     }
     return path;
   }
-  window.CrewPaths={field,route,standable,distance};
+  window.CrewPaths={field,route,standable,distance,miningRange,inBeam,canMine};
 })();

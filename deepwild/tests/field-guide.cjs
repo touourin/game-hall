@@ -242,7 +242,7 @@ test('rock entries agree with the tools, water and resources from mining and gat
  for(const entry of StrataGuide){
   const {key,tag,interaction}=entry;
   const basic=work(key,false);
-  assert.equal(basic.blocked,tag==='铜芯镐'||tag==='不可开挖',entry.name);
+  assert.equal(basic.blocked,tag==='铜芯激光器'||tag==='不可开挖',entry.name);
   const result=work(key,true);
   assert.equal(result.blocked,key==='7',entry.name);
   if(key==='11'){

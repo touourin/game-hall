@@ -40,19 +40,14 @@
    if(w.water[row-1]||w.water[row]||w.water[row+1])return false;
   }
   const airy=(x,y)=>!w.tiles[y*width+x]&&Geology.freshAir(w,x,y);
-  const stand=(x,y)=>CrewPaths.standable(w,s.buildings,x,y,{safe:true});
   const interior=(x,y)=>{
    const room=Habitat.at(x,y);
    return room&&(room.built||room.kind!=='empty');
   };
   if(interior(x,y-1)||interior(x,y+1)||interior(x-1,y)||interior(x+1,y))return false;
-  // Neighbouring air must open into a two-cell-high working space. Precise
-  // paths and tool reach are checked by the job allocator for each resident.
-  for(const u of [x-1,x+1]){
-   if(airy(u,y)&&(stand(u,y)||stand(u,y+1)))return true;
-  }
-  if(airy(x,y-1)&&(stand(x-1,y-1)||stand(x+1,y-1)))return true;
-  return airy(x,y+1)&&(stand(x,y+2)||stand(x,y+3));
+  // A laser needs an exposed face, not a foothold next to the ore. The
+  // allocator checks each worker's safe firing position and line of sight.
+  return airy(x-1,y)||airy(x+1,y)||airy(x,y-1)||airy(x,y+1);
  }
 
  function safe(w,s,x,y){
