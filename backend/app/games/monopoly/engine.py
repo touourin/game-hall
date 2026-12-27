@@ -16,6 +16,8 @@ PASS_START_BONUS = 1_200
 MAX_HOUSES = 3
 PLAYER_COLORS = ("#ef6f6c", "#57a4e5", "#5fc596", "#dca95f")
 RENT_MULTIPLIERS = (1, 2, 4, 7)
+START_TICKETS = 2
+MAX_TICKETS = 3
 
 
 BOARD: tuple[dict[str, Any], ...] = (
@@ -98,6 +100,7 @@ BOARD: tuple[dict[str, Any], ...] = (
 class PropertyOwnership:
     owner_id: str
     houses: int = 0
+    boosted: bool = False
 
 
 @dataclass
@@ -110,6 +113,12 @@ class MonopolyState:
     current_player_id: str | None = None
     turn_stage: str = "await_roll"
     last_roll: list[int] | None = None
+    # A roll may settle and advance the turn in one snapshot. Keep its route
+    # separate from the dice of the pending purchase/upgrade.
+    last_move: dict[str, Any] | None = None
+    # Defaults also apply to rooms restored from pre-ticket Redis snapshots.
+    tickets: dict[str, int] | None = None
+    power_used: str | None = None
     current_round: int = 1
     max_rounds: int = DEFAULT_MAX_ROUNDS
     starting_cash: int = DEFAULT_STARTING_CASH
@@ -176,8 +185,9 @@ class MonopolyEngine:
         action: str,
         payload: dict[str, Any],
     ) -> None:
-        del payload
         state: MonopolyState = room.state
+        if room.phase != "playing":
+            raise GameRuleError("当前没有进行中的对局")
         if action == "resign":
             self._resign(room, state, player, "主动退出")
             return
@@ -186,7 +196,17 @@ class MonopolyEngine:
         if player.id != state.current_player_id:
             raise GameRuleError("还没有轮到你行动")
 
-        if action == "roll":
+        if action in {"use_power", "sell_property"}:
+            turn = payload.get("turnNumber")
+            if type(turn) is not int or turn != state.turn_number:
+                raise GameRuleError("回合已变化，请重新选择")
+            if not self._can_prepare(state, player.id):
+                raise GameRuleError("只能在自由行动的回合、移动前操作")
+            if action == "sell_property":
+                self._sell(state, player, payload.get("index"))
+            else:
+                self._use_power(room, state, player, payload)
+        elif action == "roll":
             self._roll(room, state, player)
         elif action == "buy_property":
             self._buy_property(room, state, player)
@@ -237,6 +257,7 @@ class MonopolyEngine:
             and viewer.id == state.current_player_id
             and viewer.id not in state.bankrupt_ids
         )
+        preparing = is_viewer_turn and self._can_prepare(state, viewer.id)
         return {
             "board": [
                 self._cell_view(state, index, cell, player_lookup)
@@ -250,6 +271,7 @@ class MonopolyEngine:
                     "color": PLAYER_COLORS[player.seat % len(PLAYER_COLORS)],
                     "position": state.positions.get(player.id, 0),
                     "cash": state.cash.get(player.id, 0),
+                    "tickets": self._tickets(state, player.id),
                     "netWorth": self._net_worth(state, player.id),
                     "propertyCount": sum(
                         ownership.owner_id == player.id
@@ -263,7 +285,10 @@ class MonopolyEngine:
             ],
             "currentPlayerId": state.current_player_id,
             "turnStage": state.turn_stage,
+            "powerUsed": state.power_used,
+            "maxTickets": MAX_TICKETS,
             "lastRoll": state.last_roll,
+            "lastMove": state.last_move,
             "currentRound": state.current_round,
             "maxRounds": state.max_rounds,
             "turnNumber": state.turn_number,
@@ -290,6 +315,8 @@ class MonopolyEngine:
                 for player in standings
             ],
             "legalActions": {
+                "canUsePower": preparing and not state.power_used and self._tickets(state, viewer.id) > 0,
+                "canSell": preparing and any(o.owner_id == viewer.id for o in state.ownership.values()),
                 "canRoll": is_viewer_turn and state.turn_stage == "await_roll",
                 "canBuy": is_viewer_turn and state.turn_stage == "await_purchase",
                 "canDecline": is_viewer_turn
@@ -328,15 +355,100 @@ class MonopolyEngine:
             self._advance_turn(room, state, player.id)
             return
         dice = [self.rng.randint(1, 6), self.rng.randint(1, 6)]
+        self._travel(room, state, player, sum(dice), dice)
+
+    @staticmethod
+    def _can_prepare(state: MonopolyState, player_id: str) -> bool:
+        return state.turn_stage == "await_roll" and not state.jailed_turns.get(player_id)
+
+    @staticmethod
+    def _tickets(state: MonopolyState, player_id: str) -> int:
+        return (state.tickets or {}).get(player_id, START_TICKETS)
+
+    def _supply(self, state: MonopolyState, player: ArcadePlayer) -> str:
+        count = self._tickets(state, player.id)
+        if count >= MAX_TICKETS:
+            return "，航海券已满"
+        state.tickets = {**(state.tickets or {}), player.id: count + 1}
+        return "，航海券 +1"
+
+    @staticmethod
+    def _owned_lot(state: MonopolyState, player: ArcadePlayer, index: Any) -> PropertyOwnership:
+        owned = state.ownership.get(index) if type(index) is int else None
+        if owned is None or owned.owner_id != player.id:
+            raise GameRuleError("请选择自己的地产")
+        return owned
+
+    def _sell(self, state: MonopolyState, player: ArcadePlayer, index: Any) -> None:
+        owned = self._owned_lot(state, player, index)
+        cash = self._sale_price(index, owned)
+        del state.ownership[index]
+        state.cash[player.id] += cash
+        self._log(state, f"{player.name} 售出 {BOARD[index]['name']}，回收 {cash}")
+
+    def _use_power(
+        self, room: ArcadeRoom, state: MonopolyState,
+        player: ArcadePlayer, payload: dict[str, Any],
+    ) -> None:
+        count = self._tickets(state, player.id)
+        if state.power_used or count < 1:
+            raise GameRuleError("本回合已用券或航海券不足")
+        power = payload.get("power")
+        if power == "sail":
+            steps = payload.get("steps")
+            if type(steps) is not int or not 1 <= steps <= 6:
+                raise GameRuleError("请选择前进 1–6 格")
+        elif power == "swap":
+            target = next((p for p in room.players if p.id == payload.get("playerId")), None)
+            if (not target or target.id in state.bankrupt_ids or state.jailed_turns.get(target.id)
+                    or state.positions[target.id] == state.positions[player.id]):
+                raise GameRuleError("请选择未破产、未被关押且位置不同的对手")
+            state.positions[player.id], state.positions[target.id] = (
+                state.positions[target.id], state.positions[player.id],
+            )
+            self._log(state, f"{player.name} 和 {target.name} 交换了位置")
+        elif power == "boost":
+            index = payload.get("index")
+            owned = self._owned_lot(state, player, index)
+            if owned.boosted:
+                raise GameRuleError("该地产已有加租效果")
+            owned.boosted = True
+            self._log(state, f"{player.name} 宣传了 {BOARD[index]['name']}，下次收租增加 50%")
+        elif power == "shield":
+            self._log(state, f"{player.name} 启用免租，本次移动不用付租金")
+        else:
+            raise GameRuleError("未知的航海券用途")
+
+        state.tickets = {**(state.tickets or {}), player.id: count - 1}
+        state.power_used = power
+        if power == "sail":
+            self._travel(room, state, player, steps, None)
+
+    def _travel(
+        self, room: ArcadeRoom, state: MonopolyState, player: ArcadePlayer,
+        steps: int, dice: list[int] | None,
+    ) -> None:
         state.last_roll = dice
-        steps = sum(dice)
         old_position = state.positions[player.id]
+        state.last_move = {
+            "turnNumber": state.turn_number,
+            "playerId": player.id,
+            "dice": dice or [],
+            "path": [old_position],
+        }
+        if dice is None:
+            state.last_move["sailSteps"] = steps
         self._move_player(state, player, steps)
+        mode = f"掷出 {dice[0]} + {dice[1]}" if dice else "使用定向航行"
         self._log(
             state,
-            f"{player.name} 掷出 {dice[0]} + {dice[1]}，从 {BOARD[old_position]['name']} 前进 {steps} 格",
+            f"{player.name} {mode}，从 {BOARD[old_position]['name']} 前进 {steps} 格",
         )
         self._resolve_landing(room, state, player)
+        # Transfers to the start or jail skip the intervening spaces.
+        path = state.last_move["path"]
+        if path[-1] != state.positions[player.id]:
+            path.append(state.positions[player.id])
 
     def _buy_property(
         self,
@@ -456,6 +568,11 @@ class MonopolyEngine:
                 return
             owner = room.player(ownership.owner_id)
             rent = self._rent(state, position)
+            if state.power_used == "shield":
+                self._log(state, f"{player.name} 免付 {cell['name']} 租金 {rent}")
+                self._advance_turn(room, state, player.id)
+                return
+            ownership.boosted = False
             paid = self._charge(
                 room,
                 state,
@@ -492,7 +609,7 @@ class MonopolyEngine:
             state.jailed_turns[player.id] = 1
             self._log(state, f"{player.name} 被送往看守所，下回合停留一次")
         elif cell_type == "rest":
-            self._log(state, f"{player.name} 在中央公园休息片刻")
+            self._log(state, f"{player.name} 抵达中央公园" + self._supply(state, player))
         elif cell_type == "start":
             self._log(state, f"{player.name} 回到梦想启程")
         elif cell_type == "jail":
@@ -526,7 +643,7 @@ class MonopolyEngine:
             state.cash[player.id] += PASS_START_BONUS
             self._log(
                 state,
-                f"机会：{player.name} 直达梦想启程，领取 {PASS_START_BONUS}",
+                f"机会：{player.name} 直达梦想启程，领取 {PASS_START_BONUS}" + self._supply(state, player),
             )
         elif event == 4:
             state.positions[player.id] = 6
@@ -550,11 +667,15 @@ class MonopolyEngine:
     ) -> None:
         old_position = state.positions[player.id]
         destination = old_position + steps
+        if state.last_move is not None:
+            state.last_move["path"].extend(
+                step % len(BOARD) for step in range(old_position + 1, destination + 1)
+            )
         if destination >= len(BOARD):
             state.cash[player.id] += PASS_START_BONUS
             self._log(
                 state,
-                f"{player.name} 经过梦想启程，领取 {PASS_START_BONUS}",
+                f"{player.name} 经过梦想启程，领取 {PASS_START_BONUS}" + self._supply(state, player),
             )
         state.positions[player.id] = destination % len(BOARD)
 
@@ -586,6 +707,7 @@ class MonopolyEngine:
                 return
             state.current_round += 1
         state.current_player_id = next_player.id
+        state.power_used = None
         state.turn_stage = "await_roll"
         state.turn_number += 1
         state.last_roll = None
@@ -635,6 +757,7 @@ class MonopolyEngine:
             else:
                 ownership.owner_id = creditor_id
                 ownership.houses = 0
+                ownership.boosted = False
         self._log(state, f"{player.name} 因{reason}破产离场")
         if len(room.players) - len(state.bankrupt_ids) <= 1:
             self._finish_last_player(room, state)
@@ -733,17 +856,35 @@ class MonopolyEngine:
                 ),
             }
         )
+        if cell["type"] == "property":
+            boosted = bool(ownership and ownership.boosted)
+            result["boosted"] = boosted
+            if ownership:
+                result["salePrice"] = self._sale_price(index, ownership)
+                result["boostRent"] = self._property_rent(
+                    cell, ownership.houses, complete=result["groupComplete"], boosted=True,
+                )
+            result["setRents"] = [
+                self._property_rent(cell, level, complete=True, boosted=boosted)
+                for level in range(MAX_HOUSES + 1)
+            ]
         return result
 
     def _rent(self, state: MonopolyState, position: int) -> int:
         cell = BOARD[position]
         ownership = state.ownership[position]
-        rent = int(cell["baseRent"]) * RENT_MULTIPLIERS[ownership.houses]
-        if ownership.houses == 0 and self._owns_group(
-            state, ownership.owner_id, str(cell["group"])
-        ):
+        return self._property_rent(
+            cell, ownership.houses,
+            complete=self._owns_group(state, ownership.owner_id, str(cell["group"])),
+            boosted=ownership.boosted,
+        )
+
+    @staticmethod
+    def _property_rent(cell: dict[str, Any], level: int, *, complete: bool, boosted: bool) -> int:
+        rent = int(cell["baseRent"]) * RENT_MULTIPLIERS[level]
+        if level == 0 and complete:
             rent *= 2
-        return rent
+        return rent * 3 // 2 if boosted else rent
 
     @staticmethod
     def _owns_group(
@@ -762,14 +903,21 @@ class MonopolyEngine:
         )
 
     @staticmethod
+    def _property_value(index: int, ownership: PropertyOwnership) -> int:
+        cell = BOARD[index]
+        return int(cell["price"]) + int(cell["upgradeCost"]) * ownership.houses
+
+    @classmethod
+    def _sale_price(cls, index: int, ownership: PropertyOwnership) -> int:
+        return cls._property_value(index, ownership) * 7 // 10
+
+    @staticmethod
     def _net_worth(state: MonopolyState, player_id: str) -> int:
         total = state.cash.get(player_id, 0)
         for position, ownership in state.ownership.items():
             if ownership.owner_id != player_id:
                 continue
-            cell = BOARD[position]
-            total += int(cell["price"])
-            total += int(cell["upgradeCost"]) * ownership.houses
+            total += MonopolyEngine._property_value(position, ownership)
         return total
 
     @staticmethod

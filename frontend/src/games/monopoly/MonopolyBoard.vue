@@ -1,357 +1,336 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import {
-  Building2,
-  CircleDollarSign,
-  Clock3,
-  Crown,
-  Dices,
-  Landmark,
-  MapPin,
-} from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { BookOpen, Building2, CircleDollarSign, Dices, Flag, Hourglass, MapPin, Route, RotateCcw } from '@lucide/vue'
 import { useArcadeStore } from '../../stores/arcade'
 import type { ArcadeSnapshot } from '../../types/arcade'
-import GameHistoryPanel from '../shared/history/GameHistoryPanel.vue'
-
-interface MonopolyCell {
-  index: number
-  name: string
-  type: 'start' | 'property' | 'chance' | 'tax' | 'jail' | 'bonus' | 'rest' | 'go_to_jail'
-  icon?: string
-  group?: string
-  groupLabel?: string
-  color?: string
-  price?: number
-  amount?: number
-  baseRent?: number
-  upgradeCost?: number
-  ownerId: string | null
-  ownerName: string | null
-  ownerColor: string | null
-  houses: number
-  rent?: number
-  groupComplete: boolean
-}
-
-interface MonopolyPlayer {
-  id: string
-  name: string
-  seat: number
-  color: string
-  position: number
-  cash: number
-  netWorth: number
-  propertyCount: number
-  bankrupt: boolean
-  jailedTurns: number
-  isCurrent: boolean
-}
-
-interface MonopolyView {
-  board: MonopolyCell[]
-  players: MonopolyPlayer[]
-  currentPlayerId: string | null
-  turnStage: 'await_roll' | 'await_purchase' | 'await_upgrade'
-  lastRoll: number[] | null
-  currentRound: number
-  maxRounds: number
-  turnNumber: number
-  passStartBonus: number
-  lastEvent: string
-  history: string[]
-  currentCell: MonopolyCell | null
-  standings: Array<{
-    playerId: string
-    name: string
-    netWorth: number
-    bankrupt: boolean
-  }>
-  legalActions: {
-    canRoll: boolean
-    canBuy: boolean
-    canDecline: boolean
-    canUpgrade: boolean
-    canDeclineUpgrade: boolean
-  }
-}
+import CityDice from './CityDice.vue'
+import CityLedger from './CityLedger.vue'
+import CityGuide from './CityGuide.vue'
+import CityTactics from './CityTactics.vue'
+import { boardPosition, cellLabel, decisionPreview, landingOdds, landmark, money, sprite } from './city'
+import type { MonopolyCell, MonopolyView } from './city'
+import { useCityMove } from './useCityMove'
 
 const props = defineProps<{ snapshot: ArcadeSnapshot }>()
 const arcade = useArcadeStore()
 const game = computed(() => props.snapshot.game as unknown as MonopolyView)
-const currentPlayer = computed(() => game.value.players.find(
-  (player) => player.id === game.value.currentPlayerId,
-) ?? null)
-const selfPlayer = computed(() => game.value.players.find(
-  (player) => player.id === props.snapshot.self.id,
-) ?? null)
-const isMyTurn = computed(() => game.value.currentPlayerId === props.snapshot.self.id)
-const selfProperties = computed(() => game.value.board.filter(
-  (cell) => cell.ownerId === props.snapshot.self.id,
-))
-const rollLabel = computed(() => (
-  selfPlayer.value?.jailedTurns
-    ? '服刑一回合'
-    : '掷两颗骰子'
-))
-const turnPrompt = computed(() => {
-  if (props.snapshot.phase === 'finished') return props.snapshot.winReason ?? '本局结束'
-  if (!isMyTurn.value) return `等待 ${currentPlayer.value?.name ?? '其他玩家'} 行动`
-  if (game.value.turnStage === 'await_purchase') return '发现一块无主地产'
-  if (game.value.turnStage === 'await_upgrade') return '你的街区可以继续升级'
-  if (selfPlayer.value?.jailedTurns) return '本回合需要在看守所停留'
-  return '轮到你探索城市'
+const { view, moving, position, rolling } = useCityMove(game)
+const inspecting = ref<number | 'rules' | null>(null)
+const showOdds = ref(false)
+const tacticsOpen = ref(false)
+const spectator = computed(() => props.snapshot.viewer?.mode === 'spectator')
+const finished = computed(() => props.snapshot.phase === 'finished')
+const ready = computed(() => props.snapshot.rematchReadyPlayerIds.includes(props.snapshot.self.id))
+const won = computed(() => props.snapshot.winnerPlayerIds.includes(props.snapshot.self.id))
+const current = computed(() => view.value.players.find(player => player.id === view.value.currentPlayerId))
+const myTurn = computed(() => !spectator.value && current.value?.id === props.snapshot.self.id)
+const canPlay = computed(() => myTurn.value && props.snapshot.phase === 'playing' && !moving.value)
+const choosing = computed(() => !finished.value && view.value.turnStage !== 'await_roll')
+const upgrading = computed(() => view.value.turnStage === 'await_upgrade')
+const preview = computed(() => choosing.value && current.value && view.value.currentCell
+  ? decisionPreview(view.value, current.value, view.value.currentCell) : null)
+
+const seats = computed(() => new Map(view.value.players.map(p => [p.id, p.seat + 1])))
+const tokens = computed(() => view.value.board.map(cell => view.value.players.filter(player =>
+  !player.bankrupt && (player.id === moving.value?.playerId ? position.value : player.position) === cell.index,
+)))
+const move = computed(() => moving.value ?? view.value.lastMove)
+const dice = computed(() => move.value?.sailSteps ? null : move.value?.dice ?? view.value.lastRoll)
+const total = computed(() => move.value?.sailSteps ?? dice.value?.reduce((sum, die) => sum + die, 0))
+const odds = computed(() => showOdds.value && current.value
+  ? landingOdds(current.value.position, view.value.board.length) : null)
+const canPreview = computed(() => !moving.value && !finished.value && !choosing.value && !current.value?.jailedTurns)
+const saleOnly = computed(() => view.value.legalActions.canSell && !view.value.legalActions.canUsePower)
+watch([canPreview, () => game.value.turnNumber], () => {
+  showOdds.value = false
+  tacticsOpen.value = false
+})
+const notice = ref('')
+watch(() => view.value.lastEvent, (event, _, onCleanup) => {
+  // A purchase prompt already describes the landing. Keep a preceding chance
+  // card visible if it sent the player to that property.
+  const move = view.value.lastMove
+  const detour = move && total.value && move.path.length > total.value + 1
+  notice.value = choosing.value ? (detour ? view.value.history[0] : '') : event
+  const timer = setTimeout(() => { notice.value = '' }, 3300)
+  onCleanup(() => clearTimeout(timer))
 })
 
-function formatMoney(value: number | undefined | null) {
-  return `¥${new Intl.NumberFormat('zh-CN').format(value ?? 0)}`
-}
-
-function boardPosition(index: number) {
-  if (index <= 6) return { gridRow: '7', gridColumn: String(7 - index) }
-  if (index <= 12) return { gridRow: String(13 - index), gridColumn: '1' }
-  if (index <= 18) return { gridRow: '1', gridColumn: String(index - 11) }
-  return { gridRow: String(index - 17), gridColumn: '7' }
-}
-
-function tokensAt(position: number) {
-  return game.value.players.filter(
-    (player) => !player.bankrupt && player.position === position,
-  )
-}
-
-function cellKind(cell: MonopolyCell) {
-  if (cell.type === 'property') {
-    if (cell.ownerId) return `租 ${formatMoney(cell.rent)}`
-    return formatMoney(cell.price)
-  }
-  if (cell.type === 'tax') return `-${formatMoney(cell.amount)}`
-  if (cell.type === 'bonus') return `+${formatMoney(cell.amount)}`
-  if (cell.type === 'chance') return '抽取事件'
-  if (cell.type === 'start') return `经过 +${formatMoney(game.value.passStartBonus)}`
-  if (cell.type === 'go_to_jail') return '停留一回合'
-  if (cell.type === 'jail') return '仅探访'
-  return '安全停留'
+function describe(cell: MonopolyCell) {
+  const players = tokens.value[cell.index].map(player => player.name)
+  const chance = odds.value?.get(cell.index)?.percent
+  return [cell.name, cell.ownerName, cellLabel(cell, view.value.passStartBonus), chance, ...players]
+    .filter(Boolean).join('，')
 }
 
 function submit(action: string) {
-  if (arcade.busy) return
+  if (!canPlay.value || arcade.busy) return
+  showOdds.value = false
   void arcade.action(action)
+}
+
+function prepare(action: 'sell_property' | 'use_power', payload: Record<string, unknown>) {
+  if (!canPlay.value || !canPreview.value || arcade.busy) return
+  tacticsOpen.value = false
+  showOdds.value = false
+  void arcade.action(action, { ...payload, turnNumber: view.value.turnNumber })
 }
 </script>
 
 <template>
   <section class="monopoly-shell" aria-label="大富翁城市棋盘">
-    <header class="fortune-player-bar">
-      <article
-        v-for="player in game.players"
-        :key="player.id"
-        :class="{
-          active: player.isCurrent && snapshot.phase === 'playing',
-          self: player.id === snapshot.self.id,
-          bankrupt: player.bankrupt,
-        }"
-        :style="{ '--player-color': player.color }"
-      >
-        <span class="fortune-player-token">{{ player.seat + 1 }}</span>
-        <div>
-          <span><strong>{{ player.name }}</strong><small v-if="player.id === snapshot.self.id">你</small></span>
-          <b>{{ formatMoney(player.cash) }}</b>
-          <small>净资产 {{ formatMoney(player.netWorth) }} · {{ player.propertyCount }} 处地产</small>
-        </div>
-        <em v-if="player.bankrupt">已破产</em>
-        <em v-else-if="player.jailedTurns">看守所</em>
-        <em v-else-if="player.isCurrent">行动中</em>
-      </article>
-    </header>
-
-    <div class="fortune-layout">
-      <div class="fortune-board-wrap">
-        <div class="fortune-board">
-          <article
-            v-for="cell in game.board"
-            :key="cell.index"
-            class="fortune-cell"
-            :class="[
-              `cell-${cell.type}`,
-              {
-                owned: Boolean(cell.ownerId),
-                complete: cell.groupComplete,
-                occupied: tokensAt(cell.index).length,
-              },
-            ]"
-            :style="boardPosition(cell.index)"
-            :aria-label="`${cell.name}，${cellKind(cell)}`"
-          >
+    <div class="fortune-board-wrap">
+      <div class="fortune-board" :class="{ forecasting: odds }">
+        <button
+          v-for="cell in view.board"
+          :key="cell.index"
+          type="button"
+          class="fortune-cell"
+          :class="[
+            'cell-' + cell.type,
+            { owned: cell.ownerId, complete: cell.groupComplete, occupied: tokens[cell.index].length,
+              active: !finished && (position ?? current?.position) === cell.index,
+              reachable: odds?.has(cell.index) },
+          ]"
+          :style="{ ...boardPosition(cell.index), '--district': cell.color, '--owner': cell.ownerColor ?? undefined }"
+          :aria-label="describe(cell)"
+          aria-haspopup="dialog"
+          @click="inspecting = cell.index"
+        >
+          <span v-if="cell.ownerId && seats.has(cell.ownerId)" class="owner-mark" :title="cell.ownerName ?? undefined">
+            {{ seats.get(cell.ownerId) }}
+          </span>
+          <span v-if="cell.houses" class="building-level">{{ cell.houses }}级</span>
+          <span v-if="odds?.has(cell.index)" class="chance-label">
+            <b>{{ odds.get(cell.index)?.percent }}</b>{{ odds.get(cell.index)?.steps }} 格
+          </span>
+          <span v-else-if="tokens[cell.index].length" class="cell-tokens" :data-count="tokens[cell.index].length">
             <i
-              v-if="cell.type === 'property'"
-              class="property-band"
-              :style="{ background: cell.color }"
+              v-for="player in tokens[cell.index]"
+              :key="player.id"
+              class="fortune-pawn"
+              :class="{ hopping: player.id === moving?.playerId }"
+              :style="sprite(player.seat, 2)"
+              :title="player.name"
             />
-            <span v-if="cell.ownerColor" class="owner-mark" :style="{ background: cell.ownerColor }" />
-            <span v-if="cell.icon" class="cell-icon">{{ cell.icon }}</span>
-            <strong>{{ cell.name }}</strong>
-            <small>{{ cellKind(cell) }}</small>
-            <span v-if="cell.houses" class="house-row" :aria-label="`${cell.houses} 级地产`">
-              <Building2 v-for="house in cell.houses" :key="house" :size="10" />
-            </span>
-            <div v-if="tokensAt(cell.index).length" class="cell-tokens">
-              <b
-                v-for="player in tokensAt(cell.index)"
-                :key="player.id"
-                :style="{ background: player.color }"
-                :title="player.name"
-              >{{ player.seat + 1 }}</b>
-            </div>
-          </article>
+          </span>
+          <i v-else class="fortune-landmark" :style="landmark(cell)" />
+          <strong>{{ cell.name }}</strong>
+          <small v-if="cell.ownerId" :class="{ boosted: cell.boosted }">{{ cell.boosted ? '↑' : '租' }}<span class="currency"> ¥</span>{{ cell.rent?.toLocaleString('zh-CN') }}</small>
+          <small v-else>{{ cellLabel(cell, view.passStartBonus) }}</small>
+        </button>
 
-          <section class="fortune-center">
-            <div class="fortune-round-meter">
-              <span><Clock3 :size="13" /> 第 {{ game.currentRound }} / {{ game.maxRounds }} 回合</span>
-              <i><b :style="{ width: `${Math.min(100, game.currentRound / game.maxRounds * 100)}%` }" /></i>
+        <section class="fortune-center">
+          <div class="sunlight" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          <header class="board-tools">
+            <span><Flag />第 {{ view.currentRound }} / {{ view.maxRounds }} 回合</span>
+            <button v-if="canPreview" type="button" :aria-pressed="showOdds" @click="showOdds = !showOdds">
+              <Route />{{ showOdds ? '收起' : '落点' }}
+            </button>
+            <button type="button" aria-haspopup="dialog" @click="inspecting = 'rules'"><BookOpen />玩法</button>
+          </header>
+          <Transition name="report">
+            <div v-if="notice && !moving && !finished" :key="notice" class="report" role="status">
+              {{ notice }}
             </div>
+          </Transition>
 
-            <div class="fortune-brand" aria-hidden="true">
-              <small>CITY FORTUNE</small>
-              <h2>大富翁</h2>
-              <span><Landmark :size="13" /> 环城资产竞赛</span>
-            </div>
-
-            <div v-if="game.lastRoll" :key="`${game.turnNumber}-${game.lastRoll.join('-')}`" class="fortune-dice" aria-label="上一次骰子点数">
-              <b>{{ game.lastRoll[0] }}</b>
-              <i>+</i>
-              <b>{{ game.lastRoll[1] }}</b>
-              <em>= {{ (game.lastRoll[0] ?? 0) + (game.lastRoll[1] ?? 0) }}</em>
-            </div>
-            <div v-else class="fortune-dice waiting" aria-hidden="true">
-              <b>·</b><i>+</i><b>·</b>
-            </div>
-
-            <div class="fortune-turn-copy" :class="{ mine: isMyTurn }">
-              <small>{{ currentPlayer?.name ?? '本局' }}</small>
-              <strong>{{ turnPrompt }}</strong>
-              <p>{{ game.lastEvent }}</p>
-            </div>
-
-            <div v-if="snapshot.phase === 'playing'" class="fortune-actions">
-              <button
-                v-if="game.legalActions.canRoll"
-                type="button"
-                class="fortune-primary"
-                :disabled="arcade.busy"
-                @click="submit('roll')"
-              >
-                <Dices :size="18" /> {{ rollLabel }}
-              </button>
-              <template v-else-if="game.legalActions.canBuy && game.currentCell">
-                <button type="button" class="fortune-primary" :disabled="arcade.busy" @click="submit('buy_property')">
-                  <CircleDollarSign :size="17" /> 购买 {{ formatMoney(game.currentCell.price) }}
-                </button>
-                <button type="button" :disabled="arcade.busy" @click="submit('decline_property')">暂不购买</button>
+          <div class="turn-console" :class="{ finale: finished && !moving }" aria-live="polite" aria-atomic="true">
+            <template v-if="moving">
+              <template v-if="moving.sailSteps">
+                <i class="fortune-tool compass" />
+                <strong class="turn-title">定向航行 {{ moving.sailSteps }} 格</strong>
               </template>
-              <template v-else-if="game.legalActions.canUpgrade && game.currentCell">
-                <button type="button" class="fortune-primary" :disabled="arcade.busy" @click="submit('upgrade_property')">
-                  <Building2 :size="17" /> 升级 {{ formatMoney(game.currentCell.upgradeCost) }}
-                </button>
-                <button type="button" :disabled="arcade.busy" @click="submit('decline_upgrade')">保持现状</button>
+              <template v-else>
+                <CityDice :values="dice" :rolling="rolling" />
+                <strong class="turn-title">{{ rolling ? '掷骰中…' : '掷出 ' + total + ' 点' }}</strong>
               </template>
-              <span v-else-if="snapshot.phase === 'playing'">
-                <MapPin :size="14" /> {{ currentPlayer?.name }} 正在行动
+              <span class="location"><MapPin />{{ view.board[position!]?.name }}</span>
+            </template>
+            <template v-else-if="finished">
+              <i class="fortune-landmark cup" />
+              <strong class="turn-title">{{ !spectator && won ? '你赢了！' : '本局结束' }}</strong>
+              <p class="outcome">{{ snapshot.winReason }}</p>
+              <div v-if="!spectator && (snapshot.actions.canRestart || ready)" class="fortune-actions">
+                <button
+                  type="button" class="fortune-primary rematch" :disabled="ready || arcade.busy"
+                  @click="arcade.restartGame"
+                ><RotateCcw />{{ ready ? '等待其他玩家' : '准备再来一局' }}</button>
+              </div>
+              <span class="result-status">
+                {{ snapshot.rematchReadyPlayerIds.length }} / {{ snapshot.players.length }} 人已准备
+                · {{ snapshot.statsEligible === false ? '休闲局不计战绩' : '战绩已保存' }}
               </span>
+            </template>
+            <div v-else-if="preview && view.currentCell" class="decision">
+              <div class="decision-heading">
+                <i class="fortune-landmark" :style="landmark(view.currentCell)" />
+                <div>
+                  <small>{{ upgrading ? '升级至 ' + preview.level + ' 级' : preview.completes ? '买下即可成套' : view.currentCell.groupLabel + ' · 待售' }}</small>
+                  <strong>{{ view.currentCell.name }}</strong>
+                </div>
+                <span v-if="dice" class="rolled"><Dices />{{ dice.join(' + ') }} = {{ total }}</span>
+                <span v-else-if="move?.sailSteps" class="rolled"><Route />航行 {{ total }} 格</span>
+              </div>
+              <div class="estimate">
+                <span>{{ upgrading ? '升级后租金' : '购后租金' }}
+                  <b><template v-if="upgrading">{{ money(view.currentCell.rent) }} → </template>{{ money(preview.rent) }}</b>
+                </span>
+                <span>{{ upgrading ? '升级后现金' : '购后现金' }}<b>{{ money(preview.remaining) }}</b></span>
+              </div>
+              <div v-if="canPlay" class="fortune-actions">
+                <button
+                  v-if="upgrading ? view.legalActions.canDeclineUpgrade : view.legalActions.canDecline"
+                  type="button" :disabled="arcade.busy"
+                  @click="submit(upgrading ? 'decline_upgrade' : 'decline_property')"
+                >{{ upgrading ? '保持现状' : '暂不购买' }}</button>
+                <button
+                  v-if="upgrading ? view.legalActions.canUpgrade : view.legalActions.canBuy"
+                  type="button" class="fortune-primary" :disabled="arcade.busy"
+                  @click="submit(upgrading ? 'upgrade_property' : 'buy_property')"
+                >
+                  <Building2 v-if="upgrading" /><CircleDollarSign v-else />
+                  {{ upgrading ? '升级' : '购买' }} {{ money(preview.cost) }}
+                </button>
+              </div>
+              <span v-else class="waiting">等待 {{ current?.name }} 决定</span>
             </div>
-          </section>
-        </div>
-      </div>
-
-      <aside class="fortune-sidebar">
-        <section class="fortune-ranking surface-inset">
-          <header><span><Crown :size="16" />资产排名</span><small>实时净资产</small></header>
-          <ol>
-            <li
-              v-for="(standing, index) in game.standings"
-              :key="standing.playerId"
-              :class="{ self: standing.playerId === snapshot.self.id, bankrupt: standing.bankrupt }"
-            >
-              <b>{{ index + 1 }}</b>
-              <span><strong>{{ standing.name }}</strong><small>{{ standing.bankrupt ? '已破产' : '现金 + 地产 + 建设' }}</small></span>
-              <em>{{ formatMoney(standing.netWorth) }}</em>
-            </li>
-          </ol>
-        </section>
-
-        <section class="fortune-ledger surface-inset">
-          <header><span><Landmark :size="16" />我的产权</span><small>{{ selfProperties.length }} 处</small></header>
-          <div v-if="selfProperties.length">
-            <article v-for="cell in selfProperties" :key="cell.index">
-              <i :style="{ background: cell.color }" />
-              <span><strong>{{ cell.name }}</strong><small>{{ cell.groupLabel }} · {{ cell.houses ? `${cell.houses} 级` : cell.groupComplete ? '已成套' : '未建设' }}</small></span>
-              <em>租 {{ formatMoney(cell.rent) }}</em>
-            </article>
+            <template v-else>
+              <template v-if="odds">
+                <strong class="turn-title">落点概率</strong>
+                <p class="outcome">按两颗骰子的点数计算，不含机会卡移动</p>
+              </template>
+              <template v-else>
+                <CityDice v-if="!current?.jailedTurns" :values="dice" :rolling="false" />
+                <Hourglass v-else class="winner-cup" />
+                <strong class="turn-title">{{ myTurn ? '轮到你了' : current?.name + '的回合' }}</strong>
+              </template>
+              <div v-if="canPlay && view.legalActions.canRoll" class="fortune-actions">
+                <button type="button" class="fortune-primary roll" :disabled="arcade.busy" @click="submit('roll')">
+                  <Hourglass v-if="current?.jailedTurns" /><Dices v-else />
+                  {{ current?.jailedTurns ? '停留一回合' : view.powerUsed === 'shield' ? '免租掷骰' : '掷骰子' }}
+                </button>
+                <button v-if="canPreview && current?.tickets !== undefined" class="open-tactics" type="button"
+                  aria-haspopup="dialog" :disabled="arcade.busy" @click="tacticsOpen = true">
+                  <template v-if="saleOnly">
+                    <i class="fortune-tool sale" />出售地产
+                  </template>
+                  <template v-else>
+                    <i class="fortune-tool ticket" />航海券 · {{ current.tickets }}
+                  </template>
+                </button>
+              </div>
+              <span v-else class="waiting"><i />{{ current?.jailedTurns ? '等待结束停留' : '等待掷骰' }}</span>
+              <span class="location"><MapPin />{{ view.currentCell?.name }}<b />现金 {{ money(current?.cash) }}</span>
+            </template>
           </div>
-          <p v-else>还没有地产。掷骰抵达无主街区后即可购买。</p>
         </section>
-
-        <GameHistoryPanel
-          class="fortune-history surface-inset"
-          title="城市动态"
-          :entries="game.history"
-          :count-label="`最近 ${game.history.length} 条`"
-          open
-        />
-      </aside>
+      </div>
     </div>
+
+    <CityLedger
+      :view="view"
+      :self-id="snapshot.self.id"
+      :spectator="spectator"
+      :finished="finished"
+      @inspect="inspecting = $event"
+    />
+    <CityTactics
+      v-if="tacticsOpen && canPlay && canPreview && current"
+      :view="view" :player="current" :busy="arcade.busy" :start-selling="saleOnly"
+      @close="tacticsOpen = false" @prepare="prepare"
+    />
+    <CityGuide
+      v-if="inspecting !== null"
+      :view="view"
+      :selection="inspecting"
+      @inspect="inspecting = $event"
+      @close="inspecting = null"
+    />
   </section>
 </template>
 
-<style scoped>
-.monopoly-shell {
-  --fortune-gold: var(--accent);
-  --fortune-board-surface: color-mix(in srgb, var(--surface-inset) 76%, var(--bg));
-  --fortune-board-cell: color-mix(in srgb, var(--surface-elevated) 82%, var(--surface-inset));
-  --fortune-board-cell-active: color-mix(in srgb, var(--accent) 7%, var(--fortune-board-cell));
-  --fortune-board-text: var(--text);
-  --fortune-board-muted: var(--text-soft);
-  display: grid;
-  gap: 14px;
+<style scoped src="./board.css"></style>
+
+<style>
+/* Keep the room controls aligned with the table at laptop and desktop heights. */
+.arcade-room.arcade-room--immersive:has(.monopoly-shell) {
+  position: relative;
+  max-width: clamp(942px, calc(156dvh - 91px), 1330px);
+  padding-top: calc(4px + env(safe-area-inset-top));
 }
-.fortune-player-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
-.fortune-player-bar article { --player-color: var(--fortune-gold); position: relative; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 10px 11px; background: var(--surface-elevated); overflow: hidden; }
-.fortune-player-bar article::before { position: absolute; top: 0; right: 0; left: 0; height: 2px; background: var(--player-color); content: ''; opacity: .58; }
-.fortune-player-bar article.active { border-color: color-mix(in srgb, var(--player-color) 65%, var(--line)); box-shadow: 0 8px 25px color-mix(in srgb, var(--player-color) 12%, transparent); transform: translateY(-1px); }
-.fortune-player-bar article.self { background: color-mix(in srgb, var(--player-color) 6%, var(--surface-elevated)); }
-.fortune-player-bar article.bankrupt { filter: grayscale(.65); opacity: .55; }
-.fortune-player-token { width: 34px; aspect-ratio: 1; display: grid; place-items: center; border: 2px solid color-mix(in srgb, var(--player-color) 70%, white); border-radius: 50%; color: var(--accent-contrast); background: var(--player-color); box-shadow: 0 5px 12px color-mix(in srgb, var(--player-color) 23%, transparent); font-size: 12px; font-weight: 950; }
-.fortune-player-bar article > div { min-width: 0; display: grid; gap: 2px; }.fortune-player-bar article > div > span { min-width: 0; display: flex; align-items: center; gap: 5px; }.fortune-player-bar article strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }.fortune-player-bar article > div > span small { border-radius: 999px; padding: 1px 4px; color: var(--player-color); background: color-mix(in srgb, var(--player-color) 12%, transparent); font-size: 7px; font-weight: 900; }.fortune-player-bar article > div > b { color: var(--player-color); font-size: 15px; }.fortune-player-bar article > div > small { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }.fortune-player-bar article > em { border-radius: 999px; padding: 4px 6px; color: var(--player-color); background: color-mix(in srgb, var(--player-color) 10%, transparent); font-size: 8px; font-style: normal; font-weight: 850; white-space: nowrap; }
-
-.fortune-layout { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 278px; align-items: start; gap: 13px; }
-.fortune-board-wrap { min-width: 0; border: 1px solid color-mix(in srgb, var(--fortune-gold) 28%, var(--line)); border-radius: 20px; padding: clamp(5px, 1vw, 10px); background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--fortune-gold) 9%, transparent), transparent 43%), var(--fortune-board-surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--panel-highlight) 20%, transparent), var(--shadow-raised); }
-.fortune-board { position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 2px; border: 1px solid color-mix(in srgb, var(--fortune-gold) 20%, var(--line)); border-radius: 13px; padding: 2px; background: color-mix(in srgb, var(--fortune-gold) 10%, var(--fortune-board-surface)); overflow: hidden; }
-.fortune-cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px; border: 1px solid color-mix(in srgb, var(--panel-highlight) 18%, var(--line)); border-radius: 5px; padding: clamp(5px, .8vw, 9px) 3px 3px; color: var(--fortune-board-text); background: linear-gradient(145deg, color-mix(in srgb, var(--panel-highlight) 5%, var(--fortune-board-cell)), var(--fortune-board-cell)); text-align: center; overflow: hidden; }
-.fortune-cell.complete { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fortune-gold) 35%, transparent); }.fortune-cell.occupied { background: linear-gradient(145deg, color-mix(in srgb, var(--green) 8%, var(--fortune-board-cell-active)), var(--fortune-board-cell-active)); }
-.property-band { position: absolute; top: 0; right: 0; left: 0; height: clamp(4px, .75vw, 8px); opacity: .92; }.owner-mark { position: absolute; z-index: 2; top: clamp(5px, .8vw, 9px); right: 3px; width: clamp(4px, .7vw, 7px); aspect-ratio: 1; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; box-shadow: 0 0 5px currentColor; }
-.fortune-cell > strong { width: 100%; overflow: hidden; font-size: clamp(6px, 1.05vw, 10px); line-height: 1.18; text-overflow: ellipsis; white-space: nowrap; }.fortune-cell > small { width: 100%; overflow: hidden; color: var(--fortune-board-muted); font-size: clamp(4.5px, .78vw, 7px); line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }.cell-icon { color: var(--fortune-gold); font-family: Georgia, serif; font-size: clamp(11px, 2.1vw, 22px); font-weight: 850; line-height: .9; }.cell-chance { background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--green) 13%, transparent), transparent 50%), var(--fortune-board-cell); }.cell-tax { background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--red) 12%, transparent), transparent 50%), var(--fortune-board-cell); }.cell-bonus { background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--fortune-gold) 14%, transparent), transparent 50%), var(--fortune-board-cell); }.cell-start { background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--green) 14%, transparent), transparent 55%), var(--fortune-board-cell); }.cell-go_to_jail { background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--red) 14%, transparent), transparent 55%), var(--fortune-board-cell); }
-.house-row { display: flex; min-height: 10px; color: var(--fortune-gold); }.cell-tokens { position: absolute; z-index: 3; right: 2px; bottom: 2px; left: 2px; display: flex; justify-content: center; gap: 1px; }.cell-tokens b { width: clamp(10px, 1.55vw, 16px); aspect-ratio: 1; display: grid; place-items: center; border: 1px solid color-mix(in srgb, white 76%, transparent); border-radius: 50%; color: var(--accent-contrast); box-shadow: 0 2px 6px color-mix(in srgb, var(--panel-shadow) 48%, transparent); font-size: clamp(5px, .75vw, 7px); font-weight: 950; }
-
-.fortune-center { grid-area: 2 / 2 / 7 / 7; min-width: 0; display: grid; justify-items: center; align-content: center; gap: clamp(5px, 1.1vw, 12px); border: 1px solid color-mix(in srgb, var(--fortune-gold) 22%, var(--line)); border-radius: 12px; padding: clamp(8px, 2vw, 24px); background: radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--fortune-gold) 11%, transparent), transparent 37%), linear-gradient(145deg, color-mix(in srgb, var(--panel-highlight) 4%, var(--fortune-board-cell)), var(--fortune-board-surface)); text-align: center; overflow: hidden; }
-.fortune-round-meter { width: min(86%, 320px); display: grid; gap: 4px; }.fortune-round-meter > span { display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--fortune-board-muted); font-size: clamp(7px, 1vw, 10px); font-weight: 800; letter-spacing: .05em; }.fortune-round-meter > i { height: 3px; border-radius: 999px; background: var(--surface-inset); overflow: hidden; }.fortune-round-meter > i b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--green), var(--fortune-gold)); transition: width .3s ease; }
-.fortune-brand { display: grid; justify-items: center; gap: 1px; }.fortune-brand small { color: var(--fortune-gold); font-size: clamp(6px, .85vw, 9px); font-weight: 900; letter-spacing: .24em; text-indent: .24em; }.fortune-brand h2 { margin: 0; color: var(--fortune-board-text); font-family: "Songti SC", "STSong", serif; font-size: clamp(22px, 4.8vw, 54px); font-weight: 650; letter-spacing: .1em; line-height: 1.05; text-indent: .1em; text-shadow: 0 8px 22px color-mix(in srgb, var(--panel-shadow) 40%, transparent); }.fortune-brand span { display: flex; align-items: center; gap: 4px; color: var(--fortune-board-muted); font-size: clamp(6px, .9vw, 9px); }
-.fortune-dice { display: flex; align-items: center; gap: clamp(4px, .7vw, 8px); animation: dice-arrive .4s cubic-bezier(.2,.9,.2,1); }.fortune-dice b { width: clamp(24px, 4.1vw, 44px); aspect-ratio: 1; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--fortune-gold) 55%, var(--line)); border-radius: clamp(6px, 1vw, 10px); color: var(--accent-contrast); background: linear-gradient(145deg, color-mix(in srgb, var(--fortune-gold) 38%, white), var(--fortune-gold)); box-shadow: var(--shadow-contact); font-family: Georgia, serif; font-size: clamp(13px, 2.3vw, 25px); }.fortune-dice i { color: var(--fortune-board-muted); font-size: clamp(8px, 1.4vw, 14px); font-style: normal; }.fortune-dice em { color: var(--fortune-gold); font-size: clamp(8px, 1.4vw, 14px); font-style: normal; font-weight: 900; }.fortune-dice.waiting { opacity: .35; animation: none; }.fortune-dice.waiting b { color: var(--muted); background: var(--surface-inset); }
-.fortune-turn-copy { width: min(92%, 410px); display: grid; gap: 3px; }.fortune-turn-copy > small { color: var(--fortune-gold); font-size: clamp(6px, .9vw, 9px); font-weight: 850; }.fortune-turn-copy > strong { font-size: clamp(9px, 1.55vw, 16px); }.fortune-turn-copy > p { min-height: 2.6em; margin: 1px 0 0; color: var(--fortune-board-muted); font-size: clamp(6px, 1vw, 10px); line-height: 1.35; }.fortune-turn-copy.mine > strong { color: var(--fortune-gold); }
-.fortune-actions { min-height: clamp(29px, 4.4vw, 45px); display: flex; align-items: center; justify-content: center; gap: 6px; }.fortune-actions button { min-height: clamp(28px, 4vw, 42px); display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid color-mix(in srgb, var(--fortune-gold) 30%, var(--line)); border-radius: 10px; padding: 0 clamp(7px, 1.3vw, 14px); color: var(--fortune-board-text); background: color-mix(in srgb, var(--panel-highlight) 5%, var(--surface-inset)); font-size: clamp(7px, 1vw, 10px); font-weight: 850; cursor: pointer; }.fortune-actions .fortune-primary { border-color: var(--fortune-gold); color: var(--accent-contrast); background: var(--fortune-gold); box-shadow: 0 7px 18px color-mix(in srgb, var(--fortune-gold) 20%, transparent); }.fortune-actions button:disabled { cursor: not-allowed; opacity: .55; }.fortune-actions > span { display: flex; align-items: center; gap: 5px; color: var(--fortune-board-muted); font-size: clamp(7px, 1vw, 10px); }
-
-.fortune-sidebar { display: grid; gap: 10px; }.surface-inset { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-inset); }.fortune-sidebar section > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; list-style: none; }.fortune-sidebar header > span { display: flex; align-items: center; gap: 6px; color: var(--fortune-gold); font-size: 11px; font-weight: 850; }.fortune-sidebar header > small { color: var(--muted); font-size: 8px; }
-.fortune-ranking ol { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }.fortune-ranking li { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; border-radius: 9px; padding: 7px; background: color-mix(in srgb, var(--surface-elevated) 68%, transparent); }.fortune-ranking li.self { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fortune-gold) 26%, transparent); }.fortune-ranking li.bankrupt { opacity: .48; }.fortune-ranking li > b { width: 23px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; color: var(--fortune-gold); background: color-mix(in srgb, var(--fortune-gold) 10%, transparent); font-size: 9px; }.fortune-ranking li > span { min-width: 0; display: grid; gap: 1px; }.fortune-ranking li strong { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }.fortune-ranking li small { color: var(--muted); font-size: 7px; }.fortune-ranking li em { color: var(--text-soft); font-size: 9px; font-style: normal; font-weight: 850; }
-.fortune-ledger > div { max-height: 190px; display: grid; gap: 5px; overflow-y: auto; }.fortune-ledger article { min-width: 0; display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: 7px; border-radius: 8px; padding: 7px; background: color-mix(in srgb, var(--surface-elevated) 68%, transparent); }.fortune-ledger article > i { width: 4px; height: 100%; min-height: 27px; border-radius: 4px; }.fortune-ledger article > span { min-width: 0; display: grid; gap: 2px; }.fortune-ledger article strong { font-size: 9px; }.fortune-ledger article small { color: var(--muted); font-size: 7px; }.fortune-ledger article em { color: var(--fortune-gold); font-size: 8px; font-style: normal; }.fortune-ledger > p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.55; }
-.fortune-history { --game-history-accent: var(--fortune-gold); --game-history-max-height: 214px; }
-
-@keyframes dice-arrive { from { opacity: 0; transform: translateY(-8px) rotate(-4deg) scale(.85); } to { opacity: 1; transform: none; } }
-@media (hover: hover) { .fortune-actions button:hover:not(:disabled) { border-color: var(--fortune-gold); transform: translateY(-1px); } }
-@media (max-width: 900px) {
-  .fortune-layout { grid-template-columns: 1fr; }.fortune-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }.fortune-history { grid-column: 1 / -1; }.fortune-ledger > div,.fortune-history ol { max-height: 150px; }
+.arcade-room:has(.monopoly-shell) .room-page-header {
+  background: linear-gradient(116deg, color-mix(in srgb, #28b3c6 16%, var(--surface-primary)), var(--surface-raised) 50%, var(--surface-primary));
+  border-radius: 17px;
 }
-@media (max-width: 600px) {
-  .monopoly-shell { gap: 9px; }.fortune-player-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }.fortune-player-bar article { grid-template-columns: auto minmax(0, 1fr); gap: 6px; border-radius: 10px; padding: 7px; }.fortune-player-token { width: 26px; }.fortune-player-bar article > em { position: absolute; top: 5px; right: 5px; padding: 2px 4px; font-size: 6px; }.fortune-player-bar article > div > b { font-size: 11px; }.fortune-player-bar article > div > small { font-size: 6px; }
-  .fortune-board-wrap { margin-right: -7px; margin-left: -7px; border-radius: 12px; padding: 3px; }.fortune-board { gap: 1px; border-radius: 8px; padding: 1px; }.fortune-cell { gap: 1px; border-radius: 3px; padding-right: 1px; padding-left: 1px; }.fortune-cell > strong { font-size: clamp(5px, 1.7vw, 7px); }.fortune-cell > small { font-size: clamp(4px, 1.35vw, 5.5px); }.cell-icon { font-size: clamp(9px, 3.4vw, 14px); }.house-row svg { width: 6px; }.owner-mark { right: 1px; }.fortune-center { gap: 4px; border-radius: 6px; padding: 5px; }.fortune-brand span { display: none; }.fortune-turn-copy > p { min-height: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }.fortune-actions button { border-radius: 7px; }.fortune-round-meter > i { height: 2px; }
-  .fortune-sidebar { grid-template-columns: 1fr; }.fortune-history { grid-column: auto; }.fortune-ranking ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }.fortune-ranking li { gap: 5px; }.fortune-ranking li em { display: none; }
+.arcade-room:has(.monopoly-shell) .room-page-copy { display: flex; align-items: center; gap: 17px; }
+.arcade-room:has(.monopoly-shell) .room-page-copy > small {
+  flex: 0 0 124px;
+  height: 49px;
+  background: url('./title.webp') center / contain no-repeat;
+  color: transparent;
 }
-@media (prefers-reduced-motion: reduce) { .fortune-dice { animation: none; } }
+.arcade-room:has(.monopoly-shell) .room-page-title-row { min-width: 0; }
+.arcade-room.arcade-room--immersive:has(.monopoly-shell) .room-page-title-row h1 {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 20px;
+}
+/* The floating chat control would cover the last tile on portrait tablets. */
+@media (min-width: 681px) {
+  .arcade-room:has(.monopoly-shell) .room-page-actions { padding-right: 50px; }
+  .arcade-room:has(.monopoly-shell) .arcade-chat-dock {
+    position: absolute;
+    inset: calc(24px + env(safe-area-inset-top)) calc(40px + env(safe-area-inset-right)) auto auto;
+    width: 42px;
+    min-height: 42px;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    border-radius: 50%;
+    border-color: var(--line);
+    background: var(--surface-inset);
+    box-shadow: var(--shadow-contact);
+  }
+  .arcade-room:has(.monopoly-shell) .arcade-chat-dock span { display: none; }
+  .arcade-room:has(.monopoly-shell) .arcade-chat-dock b { position: absolute; top: -4px; right: -4px; }
+}
+@media (max-width: 680px) {
+  .arcade-room:has(.monopoly-shell) .arcade-chat-dock { position: static; justify-content: center; }
+}
+@media (max-width: 950px) {
+  .arcade-room:has(.monopoly-shell) .room-record-action span { display: none; }
+  .arcade-room:has(.monopoly-shell) .room-record-action { min-width: 0; width: 40px; flex: none; padding: 0; border-radius: 50%; }
+}
+@media (max-width: 680px) {
+  .arcade-room.arcade-room--immersive:has(.monopoly-shell) .room-page-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    margin-inline: -10px;
+    padding: 6px;
+  }
+  .arcade-room:has(.monopoly-shell) .room-page-copy { display: block; }
+  .arcade-room:has(.monopoly-shell) .room-page-copy > small { height: 26px; background-position: left; }
+  .arcade-room.arcade-room--immersive:has(.monopoly-shell) .room-page-title-row h1 { font-size: 13px; }
+  .arcade-room:has(.monopoly-shell) .room-page-actions { grid-column: auto; gap: 3px; }
+  .arcade-room:has(.monopoly-shell) .room-page-actions > button { min-width: 0; width: 34px; height: 38px; min-height: 38px; }
+}
+.fortune-landmark, .fortune-pawn {
+  --extra-landmarks: url('./city-extras.webp');
+  display: inline-block;
+  aspect-ratio: 1;
+  flex: none;
+  pointer-events: none;
+  background: url('./landmarks.webp') no-repeat 0 0 / 400% 400%;
+}
+.fortune-pawn { background-image: url('./pawns.webp'); background-size: 200% 200%; }
+.fortune-tool {
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 1;
+  background: url('./tactics.webp') no-repeat 0 0 / 300% 200%;
+}
+.fortune-tool.ticket { background-position: 100% 100%; }
+.fortune-tool.sale { background-position: 50% 100%; }
 </style>

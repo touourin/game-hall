@@ -18,12 +18,13 @@ export const monopolyGame = defineBuiltinGame({
   capabilities: socialTableCapabilities(),
   presentation: {
     component: defineAsyncComponent(() => import('./MonopolyBoard.vue')),
-    roomLayout: 'wide',
+    roomLayout: 'immersive',
+    roomShell: { handlesResult: true },
     skinKind: null,
     launcher: {
       kicker: '掷骰启程，让每条街道成为资产',
       title: '开启城市财富竞赛',
-      description: '邀请伙伴环游城市，收购同色街区、升级地产，在回合终点成为首席大亨。',
+      description: '和伙伴一起环游海港，用航海券抢占心仪地块、交换位置或免租。集齐同色街区，升级地产、推广收租。',
       accent: '#dfb45f',
       glow: '#8a6126',
     },
