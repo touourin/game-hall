@@ -962,3 +962,14 @@ def test_https_compose_default_and_proxy_independent_of_application(monkeypatch,
         with restart.suspended_runtime_services(restart.HTTPS_COMPOSE_LAYOUT):
             raise RuntimeError("build")
     assert len(calls) == 2 and all("caddy" not in args for args in calls)
+
+
+def test_only_application_uses_unprivileged_runtime():
+    compose = (PROJECT_ROOT / "compose.yaml").read_text()
+    app = compose.split("\n  app:\n", 1)[1].split("\nvolumes:", 1)[0]
+    assert compose.count("\n    user:") == 1
+    assert 'user: "10001:10001"' in app and "HOME: /home/gamehall" in app
+    assert "./logs:/var/log/game-hall" in app
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text()
+    assert "useradd --uid 10001 --gid 10001" in dockerfile
+    assert "\nUSER " not in dockerfile.split("AS runtime\n", 1)[1]

@@ -59,6 +59,25 @@ HTTPS 维护时在项目目录执行 `mkdir -p .maintenance && touch .maintenanc
 切换前脚本会完成 Compose 和 Caddy 配置预检；切换后若容器、证书或代理健康检查
 失败，会尽力恢复切换前实际运行的入口和端口。
 
+## 应用运行用户
+
+仅 `app` 服务使用 `10001:10001`。在 Linux 上首次切换前，检查 `logs` 是项目内的真实目录，
+当前日志为单链接普通文件。应用停写后调整目录和已存在的 `app.log`、`error.log` 的属主。
+不递归修改历史文件、源码、数据库目录或宿主机账号。
+
+```bash
+sudo install -d -o 10001 -g 10001 -m 0750 logs
+for file in logs/app.log logs/error.log; do
+  if test -f "$file" && ! test -L "$file" && test "$(stat -c %h "$file")" = 1; then
+    sudo chown 10001:10001 "$file"
+  fi
+done
+docker compose run --rm --no-deps app sh -ec 'test "$(id -u)" = 10001 && test -w "$LOG_DIR"'
+```
+
+社区插件和子进程与应用共享权限。启动后用 `docker compose exec app id` 核对运行用户，
+并确认日志追加与轮转、社区游戏、AI 和双人存档均可用。
+
 ## 低内存生产部署
 
 物理内存不足 2 GiB、只负责运行服务的生产服务器，使用专用入口发布新代码：

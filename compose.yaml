@@ -87,11 +87,13 @@ services:
         ENABLE_KATAGO_AI: ${ENABLE_KATAGO_AI:-1}
         ENABLE_DOUZERO_AI: ${ENABLE_DOUZERO_AI:-1}
     container_name: game-hall-app
+    user: "10001:10001"
     restart: unless-stopped
     logging: *default-logging
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-game_hall}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}@mysql:3306/${MYSQL_DATABASE:-game_hall}?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
+      HOME: /home/gamehall
       LOG_DIR: /var/log/game-hall
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-30}
