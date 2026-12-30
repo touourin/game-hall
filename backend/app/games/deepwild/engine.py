@@ -305,7 +305,10 @@ class DeepwildEngine:
             elif not record and entry.version:
                 self._finish(room, "存档已失效，本次探险已结束")
         except Exception:
-            # Keep a bad checkpoint isolated from the rest of the hall.
+            if self.async_storage:
+                # A failed SQL read must not turn a recoverable live game into a result.
+                raise
+            # Keep standalone engine behavior for in-process integrations.
             logger.exception("Cannot recover Deepwild room", extra={"room_code": room.code})
             self._finish(room, "暂时无法恢复据点，请稍后从双人存档重试")
 

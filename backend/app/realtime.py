@@ -9,9 +9,10 @@ import socketio
 
 from .access import verify_access_token
 from .accounts import account_store
-from .arcade.models import ArcadeRoom
+from .arcade.models import ArcadePlayer, ArcadeRoom
 from .arcade.realtime import arcade_realtime
 from .db_async import run_db
+from .games.avalon.models import Room as AvalonRoom
 from .guests import guest_for_token
 from .infrastructure import redis_url
 from .room_state import RedisRoomStateStore
@@ -47,6 +48,7 @@ def snapshot_rooms(state: dict[str, Any]) -> dict[str, ArcadeRoom]:
     if not sections or sections - {"arcade", *legacy}:
         raise ValueError("Missing or unknown room section")
     restored: dict[str, ArcadeRoom] = {}
+    types: dict[str, type] = {}
     for section in sections:
         raw = state[section]
         if not isinstance(raw, dict):
@@ -58,8 +60,21 @@ def snapshot_rooms(state: dict[str, Any]) -> dict[str, ArcadeRoom]:
             if (not isinstance(code, str) or not code or not isinstance(room, ArcadeRoom)
                     or room.code != code or room.game_key not in arcade_realtime.engines):
                 raise ValueError("Invalid room code, type or game")
-            if not room.players or len({p.id for p in room.players}) != len(room.players):
+            if (not room.players or any(not isinstance(p, ArcadePlayer) or not p.id for p in room.players)
+                    or len({p.id for p in room.players}) != len(room.players)
+                    or room.host_id not in {p.id for p in room.players}
+                    or len({p.seat for p in room.players if not p.left_room})
+                    != sum(not p.left_room for p in room.players)):
                 raise ValueError("Invalid players in room")
+            if room.game_key == "avalon":
+                if not (isinstance(room.state, AvalonRoom)
+                        or (room.state is None and room.phase == "lobby")):
+                    raise ValueError("Invalid Avalon room state")
+            else:
+                if room.game_key not in types:
+                    types[room.game_key] = type(arcade_realtime.engines[room.game_key].initial_state())
+                if not isinstance(room.state, types[room.game_key]):
+                    raise ValueError("Unexpected game state type")
             restored[code] = room
     return restored
 
@@ -95,7 +110,7 @@ def prepare_rooms(restored: dict[str, ArcadeRoom], restored_at: datetime) -> Non
             player.connected = player.is_bot
         if any(player.is_guest for player in room.players):
             room.stats_eligible = False
-        if had_connected_human:
+        if had_connected_human or room.all_humans_offline_since is None:
             room.all_humans_offline_since = restored_at
 
 
@@ -105,8 +120,8 @@ async def restore_room_state() -> None:
         return
     restored = snapshot_rooms(state)
     restored_at = datetime.now(timezone.utc)
-    await run_db(prepare_rooms, restored, restored_at)
-    arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
+    await run_db(prepare_rooms, restored, room_state_store.first_restore_at or restored_at)
+    arcade_realtime.rooms.restore_rooms(restored, now=datetime.now(timezone.utc))
     room_state_store.ready = True
     # Persist the initial disconnect time before any game tasks can start.
     if restored:

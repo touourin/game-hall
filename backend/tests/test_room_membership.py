@@ -476,9 +476,12 @@ async def test_all_enabled_games_restore_active_seats_after_plugin_rediscovery(r
     from backend.app.games.plugins import discover_game_plugins
     from backend.app.room_state import RedisRoomStateStore
 
-    # Use the actual snapshot codec with an in-memory Redis transport.
+    from backend.tests.room_transport import MemoryRooms
+
     store = RedisRoomStateStore(None)
-    store.client = AsyncMock()
+    store.client = MemoryRooms()
+    await store.load()
+    store.ready = True
     monkeypatch.setattr(realtime, "room_state_store", store)
     monkeypatch.setattr(realtime, "arcade_realtime", runtime)
     originals = {}
@@ -491,8 +494,7 @@ async def test_all_enabled_games_restore_active_seats_after_plugin_rediscovery(r
 
     discover_game_plugins()
     await realtime.persist_room_state()
-    store.client.set.assert_awaited_once()
-    store.client.get.return_value = store.client.set.await_args.args[1]
+    assert len(store.client.writes) == 1
     restored = ArcadeRealtime()
     monkeypatch.setattr(realtime, "arcade_realtime", restored)
     await realtime.restore_room_state()
@@ -587,9 +589,9 @@ async def test_spectators_cannot_keep_a_match_alive_or_join_a_suspended_match(ru
 
 
 async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runtime, monkeypatch):
-    import pickle
     from backend.app import realtime
-    from backend.app.room_state import RedisRoomStateStore
+    from backend.app.room_state import RedisRoomStateStore, read_fields
+    from backend.tests.room_transport import MemoryRooms
 
     old, first, _ = runtime.rooms.create_room("avalon", "甲", "account-1")
     saved, second, _ = runtime.rooms.create_room("hanoi", "乙", "account-2")
@@ -600,8 +602,7 @@ async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runt
     runtime.rooms.update_presence(saved, now=now - timedelta(minutes=25))
     old.cleanup_ready = True  # Legacy Redis snapshot.
     store = RedisRoomStateStore(None)
-    store.client = AsyncMock()
-    store.client.get.return_value = pickle.dumps({"version": 1, "arcade": runtime.rooms.rooms})
+    store.client = MemoryRooms(runtime.rooms.rooms)
     monkeypatch.setattr(realtime, "room_state_store", store)
     monkeypatch.setattr(realtime, "arcade_realtime", runtime)
     await realtime.restore_room_state()
@@ -609,7 +610,7 @@ async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runt
     assert runtime.rooms.active_room_for_account(first.account_id) is None
     restored, _ = runtime.rooms.active_room_for_account(second.account_id)
     assert runtime.rooms.offline_expires_at(restored) == now + timedelta(minutes=5)
-    assert list(pickle.loads(store.client.set.await_args.args[1])["arcade"]) == [saved.code]
+    assert list(read_fields(store.client.fields)[2]) == [saved.code]
 
 
 async def test_all_enabled_games_suspend_while_empty_and_expire_without_results(runtime):

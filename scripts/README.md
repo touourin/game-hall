@@ -78,6 +78,40 @@ docker compose run --rm --no-deps app sh -ec 'test "$(id -u)" = 10001 && test -w
 社区插件和子进程与应用共享权限。启动后用 `docker compose exec app id` 核对运行用户，
 并确认日志追加与轮转、社区游戏、AI 和双人存档均可用。
 
+## Redis 房间迁移
+
+只在从 v1 整体快照升级到 v2 时执行一次。新版仅从 `game-hall:room-state:v2` 读取房间。
+该哈希中每间房独占一个字段，`@batch` 记录来源版本、批次和计时起点，`@active` 保存已核验
+的房间清单和内容摘要。独立的切换记录用于识别已启用过 v2 的实例。原 v1 保持原样，
+不会随玩家操作继续更新。Redis 必须是受信任的私有实例，严禁导入来源不明的 pickle 数据。
+
+1. 在安装开发依赖、Docker 和匹配插件的隔离环境运行
+   `.venv/bin/python scripts/test_room_migration.py`。脚本只使用临时容器和合成房间。
+   预先构建并验证候选镜像，确认插件提交与旧服务相同，Redis 和磁盘可同时容纳两种格式。
+   预先记录旧服务的完整主仓提交为 `SOURCE_REVISION`，插件提交为 `PLUGIN_REVISION`。
+2. 按上文启用维护页，核对首页、API 和新 Socket.IO 请求，再排空现有连接。
+   保留 MySQL、Redis 和代理。停止唯一旧写入进程，例如 `docker compose stop -t 45 app`。
+   确认正常退出、最终保存成功、源数据可读且没有其他写入者，禁止旧容器自动重启。
+3. 将验证过的 v2 镜像配置为 Compose 的 `app` 镜像。在维护状态执行下列命令。
+   `--writers-stopped` 表示操作者已经核实停写。仓库的 Redis 7.4 配置支持
+   [本机 AOF 落盘确认](https://redis.io/docs/latest/commands/waitaof/)。
+
+```bash
+docker compose run --rm --no-deps -T app python -m backend.app.room_migration migrate \
+  --writers-stopped --wait-aof --source-revision "$SOURCE_REVISION" --plugin-revision "$PLUGIN_REVISION"
+docker compose run --rm --no-deps -T app python -m backend.app.room_migration verify
+```
+
+4. 核对 `total` 等于 `migrated` 加上 `expired` 各原因的合计。核对完整内容、席位、
+   私密房和截止时间。断线倒计时继续，`expiredSince` 单独统计读取时已经到期、尚未清扫的房间。
+   保持维护并执行 `docker compose up -d --no-deps --no-build --force-recreate app`。
+   核实内部健康和 `docker compose exec -T app python -m backend.app.room_migration verify`，
+   再重启一次应用并重复核对。确认有效席位、到期回收和数据库状态，最后移除维护标记并验证公网访问。
+
+转换中断后保持维护。先用 `verify` 判断是否已经切换。未切换时，仅可对相同源内容和相同提交
+重试转换。若已切换，命令只报告 `already_active`。状态不明、缺少切换记录、来源改变或有任何
+未解释差异时，禁止清空、覆盖、回退旧镜像或重新启用 v1。核实活动批次后用兼容版本修复。
+
 ## 低内存生产部署
 
 物理内存不足 2 GiB、只负责运行服务的生产服务器，使用专用入口发布新代码：
