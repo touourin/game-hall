@@ -138,6 +138,7 @@ cp .env.example .env
 
 ```dotenv
 HTTPS_ENABLED=1
+COMPOSE_FILE=compose.yaml:compose.https.yaml
 HTTPS_DOMAIN=departedspirit.com
 HTTPS_BACKEND_PORT=10618
 ```
@@ -147,13 +148,28 @@ HTTPS_BACKEND_PORT=10618
 且云安全组允许 TCP `80` 和 `443`。保持 `HTTPS_ENABLED=0` 则继续直接发布
 `GAME_HALL_PORT`，无需运行 Caddy；完整切换说明见
 [部署与服务重启脚本](scripts/README.md#http-与-https-开关)。
-HTTPS 模式统一通过 `restart.py` 部署。默认的 `docker compose` 命令保留给 HTTP
-直连环境；已经启用 HTTPS 的服务器不要绕过脚本直接执行 Compose。
+HTTPS 模式通过 `restart.py` 部署，`COMPOSE_FILE` 使默认 Compose 命令使用相同入口。
+切回 HTTP 时移除该变量。维护方式见[部署脚本说明](scripts/README.md)。
 
 大厅不再显示固定密码访问页，浏览器会自动建立内部传输会话，然后进入账号登录、注册或游客入席页面。默认配置使用数据库和用户 `game_hall`，并只在服务器回环地址发布 MySQL `1025` 与 Redis `7878`；容器内部仍使用标准端口 `3306` 与 `6379`。
 
-首次使用默认 HTTP 模式时也可以直接执行 `docker compose up -d --build`；HTTPS
-模式以及后续生产发布统一使用下面的部署脚本。
+Linux 主机首次部署时执行 `sudo install -d -o 10001 -g 10001 -m 0750 logs`。
+应用以 UID 和 GID 10001 运行。已有实例需在应用停写后只调整挂载目录和两个当前日志的属主，
+详见[部署脚本说明](scripts/README.md)。数据库迁移任务沿用原有身份。
+
+本版只读取已核验的 v2 逐房数据。旧版 v1 快照须在全站维护期间按
+[Redis 房间迁移](scripts/README.md#redis-房间迁移)完成一次转换，再启动新版应用。
+
+仅在确认 Redis 是全新实例、没有历史对局时，首次部署先初始化一个合法空大厅。
+
+```bash
+docker compose build app
+docker compose up -d --wait redis
+docker compose run --rm --no-deps app python -m backend.app.room_state init-empty
+```
+
+已运行的实例如遇快照缺失、损坏或读取失败，必须保留维护状态，先排查数据库、卷与版本。
+不要通过初始化空大厅来恢复访问。正常发布和重启无需再次初始化。
 
 日常只需要重启现有应用或应用入口时，使用轻量模式；它不会拉取代码、构建镜像或重启 MySQL 和 Redis，但会应用 `.env` 中最新的 HTTP/HTTPS 配置：
 

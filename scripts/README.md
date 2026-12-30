@@ -29,6 +29,7 @@ GAME_HALL_PORT=10618
 
 ```dotenv
 HTTPS_ENABLED=1
+COMPOSE_FILE=compose.yaml:compose.https.yaml
 HTTPS_DOMAIN=departedspirit.com
 HTTPS_BACKEND_PORT=10618
 ```
@@ -40,11 +41,14 @@ Caddy 会自动签发、续期证书并将 HTTP 重定向到 HTTPS，证书保�
 volume 中，应用重建不会丢失；反向代理直接连接 Compose 内的 `app:8000`，因此
 Socket.IO/WebSocket 无需额外配置。
 
-基础服务定义保存在 `compose.yaml`。`compose.override.yaml` 是 Docker Compose
-自动加载的默认 HTTP 入口，因此原来的 `docker compose up` 用法仍保持 HTTP 直连；
-HTTPS 入口独立存放在 `compose.https.yaml`，只由部署脚本显式选择。两种入口不会
-在同一次脚本运行中向应用注入冲突端口，也不会临时改写 `GAME_HALL_PORT`。已经启用
-HTTPS 的服务器必须使用部署脚本，不应直接执行默认的 `docker compose up`。
+生产机通过 `COMPOSE_FILE` 让默认 Compose 和部署脚本使用同一组文件。用
+`docker compose config --services` 检查是否包含 `caddy`。切回开发用的 HTTP
+时移除该变量，恢复默认加载 `compose.override.yaml`。脚本在部署前检查两者是否一致。
+
+HTTPS 维护时在项目目录执行 `mkdir -p .maintenance && touch .maintenance/enabled`。
+先确认首页、接口和新实时连接均返回带 `X-Game-Hall-Maintenance: 1` 的 503。
+已建立的连接需要单独排空并停止旧应用。代理不依赖应用启动，低内存构建期间保持运行。
+在本机检查应用健康、房间与席位，确认允许开放后才移除标记文件。重启代理不会解除维护。
 
 启用前必须让 `HTTPS_DOMAIN` 的 DNS 记录指向服务器，并在云安全组中放行 TCP
 `80` 和 `443`。`HTTPS_DOMAIN` 只能填写域名，不能包含 `https://`、路径、端口、
@@ -54,6 +58,59 @@ HTTPS 的服务器必须使用部署脚本，不应直接执行默认的 `docker
 `GAME_HALL_PORT` 的 HTTP 直连；已签发证书的 volume 会保留，重新启用时可以复用。
 切换前脚本会完成 Compose 和 Caddy 配置预检；切换后若容器、证书或代理健康检查
 失败，会尽力恢复切换前实际运行的入口和端口。
+
+## 应用运行用户
+
+仅 `app` 服务使用 `10001:10001`。在 Linux 上首次切换前，检查 `logs` 是项目内的真实目录，
+当前日志为单链接普通文件。应用停写后调整目录和已存在的 `app.log`、`error.log` 的属主。
+不递归修改历史文件、源码、数据库目录或宿主机账号。
+
+```bash
+sudo install -d -o 10001 -g 10001 -m 0750 logs
+for file in logs/app.log logs/error.log; do
+  if test -f "$file" && ! test -L "$file" && test "$(stat -c %h "$file")" = 1; then
+    sudo chown 10001:10001 "$file"
+  fi
+done
+docker compose run --rm --no-deps app sh -ec 'test "$(id -u)" = 10001 && test -w "$LOG_DIR"'
+```
+
+社区插件和子进程与应用共享权限。启动后用 `docker compose exec app id` 核对运行用户，
+并确认日志追加与轮转、社区游戏、AI 和双人存档均可用。
+
+## Redis 房间迁移
+
+只在从 v1 整体快照升级到 v2 时执行一次。新版仅从 `game-hall:room-state:v2` 读取房间。
+该哈希中每间房独占一个字段，`@batch` 记录来源版本、批次和计时起点，`@active` 保存已核验
+的房间清单和内容摘要。独立的切换记录用于识别已启用过 v2 的实例。原 v1 保持原样，
+不会随玩家操作继续更新。Redis 必须是受信任的私有实例，严禁导入来源不明的 pickle 数据。
+
+1. 在安装开发依赖、Docker 和匹配插件的隔离环境运行
+   `.venv/bin/python scripts/test_room_migration.py`。脚本只使用临时容器和合成房间。
+   预先构建并验证候选镜像，确认插件提交与旧服务相同，Redis 和磁盘可同时容纳两种格式。
+   预先记录旧服务的完整主仓提交为 `SOURCE_REVISION`，插件提交为 `PLUGIN_REVISION`。
+2. 按上文启用维护页，核对首页、API 和新 Socket.IO 请求，再排空现有连接。
+   保留 MySQL、Redis 和代理。停止唯一旧写入进程，例如 `docker compose stop -t 45 app`。
+   确认正常退出、最终保存成功、源数据可读且没有其他写入者，禁止旧容器自动重启。
+3. 将验证过的 v2 镜像配置为 Compose 的 `app` 镜像。在维护状态执行下列命令。
+   `--writers-stopped` 表示操作者已经核实停写。仓库的 Redis 7.4 配置支持
+   [本机 AOF 落盘确认](https://redis.io/docs/latest/commands/waitaof/)。
+
+```bash
+docker compose run --rm --no-deps -T app python -m backend.app.room_migration migrate \
+  --writers-stopped --wait-aof --source-revision "$SOURCE_REVISION" --plugin-revision "$PLUGIN_REVISION"
+docker compose run --rm --no-deps -T app python -m backend.app.room_migration verify
+```
+
+4. 核对 `total` 等于 `migrated` 加上 `expired` 各原因的合计。核对完整内容、席位、
+   私密房和截止时间。断线倒计时继续，`expiredSince` 单独统计读取时已经到期、尚未清扫的房间。
+   保持维护并执行 `docker compose up -d --no-deps --no-build --force-recreate app`。
+   核实内部健康和 `docker compose exec -T app python -m backend.app.room_migration verify`，
+   再重启一次应用并重复核对。确认有效席位、到期回收和数据库状态，最后移除维护标记并验证公网访问。
+
+转换中断后保持维护。先用 `verify` 判断是否已经切换。未切换时，仅可对相同源内容和相同提交
+重试转换。若已切换，命令只报告 `already_active`。状态不明、缺少切换记录、来源改变或有任何
+未解释差异时，禁止清空、覆盖、回退旧镜像或重新启用 v1。核实活动批次后用兼容版本修复。
 
 ## 低内存生产部署
 

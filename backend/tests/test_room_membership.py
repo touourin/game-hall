@@ -1,6 +1,8 @@
 import asyncio
+import threading
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -15,6 +17,11 @@ class MembershipServer:
         }
         self.emissions = []
         self.entered = []
+        self.handlers = {}
+        self.disconnect = AsyncMock()
+
+    def on(self, name):
+        return lambda handler: self.handlers.setdefault(name, handler)
 
     async def get_session(self, sid):
         return self.sessions[sid]
@@ -82,7 +89,7 @@ async def test_switch_validates_destination_before_forfeiting_and_records_once(r
     runtime.rooms.start(room, host.id)
     await runtime.active_room("a")
     recorded = []
-    runtime._record_room = recorded.append
+    runtime._persist_match = AsyncMock(side_effect=recorded.append)
     confirmed = await switch_target(runtime)
     full, _, _ = runtime.rooms.create_room("go", "丙", "account-3")
     runtime.rooms.join_room(full.code, "go", "丁", "account-4")
@@ -231,7 +238,7 @@ async def test_abandoned_player_cannot_resume_original_seat(runtime):
     room, host, _ = runtime.rooms.create_room("gomoku", "甲", "account-1")
     runtime.rooms.join_room(room.code, "gomoku", "乙", "account-2")
     runtime.rooms.start(room, host.id)
-    runtime._record_room = lambda room: None
+    runtime._persist_match = AsyncMock()
     await runtime.abandon_room("a", target(room, host))
     result = await runtime.join_room("b", {"game_key": "gomoku", "room_code": room.code})
     assert result["ok"] is False
@@ -256,7 +263,6 @@ async def test_player_restore_rejects_a_previous_spectator_target(runtime):
 
 
 async def test_unexpected_handler_failure_acknowledges_error_instead_of_hanging(runtime):
-    from unittest.mock import AsyncMock
     class HandlerServer:
         def on(self, name):
             def register(handler):
@@ -336,7 +342,7 @@ async def test_committed_switch_survives_failed_notification(runtime, failed_eve
     await runtime.active_room("a")
     await runtime.active_room("b")
     recorded = []
-    runtime._record_room = recorded.append
+    runtime._persist_match = AsyncMock(side_effect=recorded.append)
     request = {"game_key": "go", "request_id": "switch-02", "switch_from": await switch_target(runtime)}
     emit = runtime.sio.emit
     failures = []
@@ -403,7 +409,6 @@ async def test_watching_validates_destination_then_switches_without_losing_persp
 
 
 async def test_failed_socket_binding_returns_committed_seat_and_can_retry(runtime):
-    from unittest.mock import AsyncMock
 
     await runtime.create_room("a", {"game_key": "gomoku"})
     request = {
@@ -424,7 +429,6 @@ async def test_failed_socket_binding_returns_committed_seat_and_can_retry(runtim
 
 async def test_persisted_seats_restore_with_consent_reset_and_active_game_id_intact(runtime, monkeypatch):
     import pickle
-    from unittest.mock import AsyncMock
     from backend.app import realtime
 
     old, host, _ = runtime.rooms.create_room("gomoku", "甲", "account-1")
@@ -468,14 +472,16 @@ async def test_departing_tab_cannot_readmit_an_offline_rematch_player(runtime):
 
 
 async def test_all_enabled_games_restore_active_seats_after_plugin_rediscovery(runtime, monkeypatch):
-    from unittest.mock import AsyncMock
     from backend.app import realtime
     from backend.app.games.plugins import discover_game_plugins
     from backend.app.room_state import RedisRoomStateStore
 
-    # Use the actual snapshot codec with an in-memory Redis transport.
+    from backend.tests.room_transport import MemoryRooms
+
     store = RedisRoomStateStore(None)
-    store.client = AsyncMock()
+    store.client = MemoryRooms()
+    await store.load()
+    store.ready = True
     monkeypatch.setattr(realtime, "room_state_store", store)
     monkeypatch.setattr(realtime, "arcade_realtime", runtime)
     originals = {}
@@ -488,8 +494,7 @@ async def test_all_enabled_games_restore_active_seats_after_plugin_rediscovery(r
 
     discover_game_plugins()
     await realtime.persist_room_state()
-    store.client.set.assert_awaited_once()
-    store.client.get.return_value = store.client.set.await_args.args[1]
+    assert len(store.client.writes) == 1
     restored = ArcadeRealtime()
     monkeypatch.setattr(realtime, "arcade_realtime", restored)
     await realtime.restore_room_state()
@@ -570,7 +575,7 @@ async def test_spectators_cannot_keep_a_match_alive_or_join_a_suspended_match(ru
     runtime._check_spectator_frame_rate(room.code, host.id)
     runtime._check_realtime_input_rate(room.code, host.id)
     recorded = []
-    runtime._record_room = recorded.append
+    runtime._persist_match = AsyncMock(side_effect=recorded.append)
     room.all_humans_offline_since -= timedelta(minutes=10)
     await runtime.maintain()
 
@@ -584,10 +589,9 @@ async def test_spectators_cannot_keep_a_match_alive_or_join_a_suspended_match(ru
 
 
 async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runtime, monkeypatch):
-    import pickle
-    from unittest.mock import AsyncMock
     from backend.app import realtime
-    from backend.app.room_state import RedisRoomStateStore
+    from backend.app.room_state import RedisRoomStateStore, read_fields
+    from backend.tests.room_transport import MemoryRooms
 
     old, first, _ = runtime.rooms.create_room("avalon", "甲", "account-1")
     saved, second, _ = runtime.rooms.create_room("hanoi", "乙", "account-2")
@@ -598,8 +602,7 @@ async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runt
     runtime.rooms.update_presence(saved, now=now - timedelta(minutes=25))
     old.cleanup_ready = True  # Legacy Redis snapshot.
     store = RedisRoomStateStore(None)
-    store.client = AsyncMock()
-    store.client.get.return_value = pickle.dumps({"version": 1, "arcade": runtime.rooms.rooms})
+    store.client = MemoryRooms(runtime.rooms.rooms)
     monkeypatch.setattr(realtime, "room_state_store", store)
     monkeypatch.setattr(realtime, "arcade_realtime", runtime)
     await realtime.restore_room_state()
@@ -607,7 +610,7 @@ async def test_restart_prunes_expired_sessions_and_preserves_remaining_time(runt
     assert runtime.rooms.active_room_for_account(first.account_id) is None
     restored, _ = runtime.rooms.active_room_for_account(second.account_id)
     assert runtime.rooms.offline_expires_at(restored) == now + timedelta(minutes=5)
-    assert list(pickle.loads(store.client.set.await_args.args[1])["arcade"]) == [saved.code]
+    assert list(read_fields(store.client.fields)[2]) == [saved.code]
 
 
 async def test_all_enabled_games_suspend_while_empty_and_expire_without_results(runtime):
@@ -678,3 +681,191 @@ async def test_realtime_clock_pauses_without_humans_and_resumes_on_reentry(runti
                 await asyncio.sleep(0.01)
     finally:
         await runtime.close()
+
+
+@pytest.fixture
+def bound(runtime, monkeypatch):
+    store = Mock()
+    store.session_is_active.return_value = True
+    monkeypatch.setattr("backend.app.arcade.realtime.account_store", lambda: store)
+    runtime.bind(runtime.sio)
+    for sid, session in runtime.sio.sessions.items():
+        runtime.sid_accounts[sid] = session["account_id"]
+        session["account_session_hash"] = "hash"
+    return runtime, store, runtime.sio.handlers
+
+
+async def test_slow_token_check_cannot_block_another_room_and_stale_result_is_rejected(bound):
+    rt, store, handlers = bound
+    rt.sio.sessions["b"].update(account_id="other", player_name="乙")
+    rt.sid_accounts["b"] = "other"
+    rt.account_sids["account-1"].discard("b")
+    rt.account_sids["other"].add("b")
+    for sid in ("a", "b"):
+        assert (await rt.create_room(sid, {"game_key": "gomoku"}))["ok"]
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    release = threading.Event()
+
+    def check(account_id, _token):
+        if account_id == "account-1":
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(3)
+        return True
+
+    store.session_is_active.side_effect = check
+    room, player = rt.rooms.active_room_for_account("account-1")
+    chat = handlers["arcade:chat"]
+    waiting = asyncio.create_task(chat("a", {**target(room, player), "content": "旧会话"}))
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        other = rt.rooms.active_room_for_account("other")
+        result = await asyncio.wait_for(chat("b", {**target(*other), "content": "正常操作"}), 2)
+        assert result["ok"] and not waiting.done()
+        await rt.replace_account_session("account-1")
+    finally:
+        release.set()
+    assert (await waiting)["sessionReplaced"]
+    assert not room.chat_messages
+
+
+async def test_room_lock_waiter_must_revalidate_after_another_login(bound):
+    rt, store, handlers = bound
+    await rt.create_room("a", {"game_key": "gomoku"})
+    room, player = rt.rooms.active_room_for_account("account-1")
+    reached = asyncio.Event()
+    original = rt._context
+
+    async def context(sid):
+        result = await original(sid)
+        reached.set()
+        return result
+
+    rt._context = context
+    async with room.lock:
+        pending = asyncio.create_task(
+            handlers["arcade:chat"]("a", {**target(room, player), "content": "已失效"})
+        )
+        await asyncio.wait_for(reached.wait(), 2)
+        store.session_is_active.return_value = False
+    assert (await pending)["sessionReplaced"]
+    assert not room.chat_messages
+
+
+async def test_two_tabs_cannot_move_one_seat_twice(bound):
+    rt, _, handlers = bound
+    await rt.create_room("a", {"game_key": "gomoku"})
+    original = await switch_target(rt)
+    destinations = [rt.rooms.create_room("go", "乙", f"user-{sid}")[0] for sid in ("a", "b")]
+    results = await asyncio.gather(*(
+        handlers["arcade:join"](sid, {
+            "game_key": "go", "room_code": room.code, "switch_from": original,
+        }) for sid, room in zip(("a", "b"), destinations)
+    ))
+    assert sum(result["ok"] for result in results) == 1
+    active = [(r, p) for r in rt.rooms.rooms.values() for p in r.human_players
+              if p.account_id == "account-1"]
+    assert active == [rt.rooms.active_room_for_account("account-1")]
+
+
+@pytest.mark.parametrize("custom", [False, True])
+async def test_match_workers_use_detached_data_and_never_acknowledge_failed_writes(bound, custom):
+    rt, store, _ = bound
+    room, host, _ = rt.rooms.create_room("gomoku", "甲", "one")
+    rt.rooms.join_room(room.code, "gomoku", "乙", "two")
+    rt.rooms.start(room, host.id)
+    room.finish("black", [host.id], "test")
+    owner = threading.get_ident()
+    seen = []
+
+    def persist(*args, **kwargs):
+        seen.append(threading.get_ident())
+        if custom:
+            args[0].name = "modified"
+        else:
+            kwargs["details"]["options"].clear()
+        if len(seen) == 1:
+            raise OSError("synthetic database error")
+        return True
+
+    if custom:
+        rt.engines["gomoku"].persist_match = persist
+    else:
+        store.record_game_match.side_effect = persist
+    await rt._persist_match(room)
+    assert not room.recorded and room.options and room.name != "modified"
+    await rt._persist_match(room)
+    await rt._persist_match(room)
+    assert room.recorded and len(seen) == 2 and owner not in seen
+
+
+async def test_realtime_save_conflict_keeps_seats_and_loads_only_the_authorized_pair(
+    bound, tmp_path, monkeypatch,
+):
+    import shutil
+
+    from backend.app.accounts import AccountStore
+    from backend.app.games.deepwild.saves import DeepwildSaves
+
+    if not shutil.which("node"):
+        pytest.skip("Node.js required")
+    rt, _, handlers = bound
+    rt.schedule_realtime_game = Mock()
+    rt.sio.sessions["b"].update(account_id="other", player_name="乙")
+    rt.sid_accounts["b"] = "other"
+    rt.account_sids["account-1"].discard("b")
+    rt.account_sids["other"].add("b")
+    accounts = AccountStore(tmp_path / "test.sqlite")
+    accounts.initialize()
+    engine = rt.engines["deepwild"]
+    saves = engine.saves = DeepwildSaves(accounts.engine)
+    owner = threading.get_ident()
+    calls = []
+
+    def observe(operation):
+        def call(*args, **kwargs):
+            calls.append(threading.get_ident())
+            return operation(*args, **kwargs)
+        return call
+
+    original_get = saves.get
+    monkeypatch.setattr(saves, "get", observe(saves.get))
+    monkeypatch.setattr(saves, "write", observe(saves.write))
+    try:
+        room, host, _ = rt.rooms.create_room("deepwild", "甲", "account-1")
+        rt.rooms.join_room(room.code, "deepwild", "乙", "other")
+        rt.rooms.start(room, host.id)
+        await rt._bind_session("a", room, host.id)
+        for slot in range(4):
+            rt.rooms.act(room, room.players[slot % 2].id, "command", {"type": "pick", "look": slot})
+        for player in room.players:
+            rt.rooms.act(room, player.id, "command", {"type": "launch"})
+        assert await engine.tick(room)
+        key = room.state.progress.id
+        assert await engine.tick(room)
+        target_a = target(room, host)
+        save = {**target_a, "action": "save"}
+        assert (await handlers["arcade:action"]("a", save))["ok"]
+        assert original_get(key, "other")["version"] == 2
+        assert await engine.tick(room)
+        room.state.progress.version = 1
+        assert not (await handlers["arcade:action"]("a", save))["ok"]
+        assert not (await handlers["arcade:abandon"]("a", target_a))["ok"]
+        assert room.phase == "playing" and not host.left_room
+        assert original_get(key, "other")["version"] == 2
+        room.state.progress.version = 2
+        assert (await handlers["arcade:abandon"]("a", target_a))["ok"]
+        assert original_get(key, "other")["version"] == 3
+        rt.rooms.leave(room, room.players[-1].id)
+        response = await handlers["arcade:create"]("a", {
+            "game_key": "deepwild", "options": {"saveId": key},
+        })
+        loaded = rt.rooms.get_room(response["roomCode"])
+        assert not loaded.listed
+        rt.rooms.join_room(loaded.code, "deepwild", "乙", "other")
+        assert (await handlers["arcade:start"]("a", target(loaded, loaded.host)))["ok"]
+        assert loaded.state.packet == original_get(key, "other")["packet"]
+        assert len(calls) >= 7 and owner not in calls
+    finally:
+        await engine.close()
+        accounts.dispose()

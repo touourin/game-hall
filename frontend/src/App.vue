@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { WifiOff, X } from '@lucide/vue'
 import {
@@ -42,11 +42,28 @@ import { useArcadeStore } from './stores/arcade'
 import { useArcadeNavigation } from './composables/useArcadeNavigation'
 import AccountGate from './views/AccountGate.vue'
 import ArcadeHome from './views/ArcadeHome.vue'
-import SettingsModal from './components/SettingsModal.vue'
 import FriendCenter from './components/friends/FriendCenter.vue'
 import { provideFriendPanel } from './components/friends/friends'
 import UsernameMigrationModal from './components/UsernameMigrationModal.vue'
 import UiIconButton from './components/ui/UiIconButton.vue'
+
+const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))
+const refreshRequired = ref(false)
+const emailAvailable = ref(false)
+
+function onPreloadFailure(event: Event) {
+  event.preventDefault()
+  refreshRequired.value = true
+}
+
+async function refreshCapabilities() {
+  try {
+    const response = await fetch('/api/auth/capabilities', { cache: 'no-store' })
+    emailAvailable.value = response.ok && (await response.json()).emailVerification === true
+  } catch {
+    emailAvailable.value = false
+  }
+}
 
 const arcade = useArcadeStore()
 const route = useRoute()
@@ -56,6 +73,28 @@ const activeAccountToken = ref('')
 const accountState = ref<'checking' | 'locked' | 'authenticated'>('checking')
 const accountBusy = ref(false)
 const accountError = ref<string | null>(null)
+const maintenance = ref(false)
+let nextHealthCheck = 0
+
+async function checkMaintenance() {
+  if (Date.now() < nextHealthCheck) return
+  nextHealthCheck = Date.now() + 5000
+  try {
+    const response = await fetch('/api/health', { cache: 'no-store' })
+    maintenance.value = response.status === 503
+      && response.headers.get('X-Game-Hall-Maintenance') === '1'
+  } catch {
+    // A network outage alone is not evidence of planned maintenance.
+  }
+}
+
+function clearMaintenance() {
+  maintenance.value = false
+}
+
+function retryConnection() {
+  window.location.reload()
+}
 const account = ref<AccountProfile | null>(null)
 const showSettings = ref(false)
 const friendPanel = provideFriendPanel()
@@ -135,6 +174,9 @@ async function continueAfterAccess(token: string) {
     } catch (caught) {
       accountError.value =
         caught instanceof Error ? caught.message : '无法验证登录状态'
+      accountState.value = 'locked'
+      void checkMaintenance()
+      return
     }
   }
   clearAccountToken()
@@ -485,6 +527,7 @@ async function unbindAccountEmail(code: string) {
 }
 
 function openSettings() {
+  void refreshCapabilities()
   emailInitialValue.value = account.value?.email ?? ''
   emailRequestedFor.value = ''
   emailError.value = null
@@ -516,24 +559,48 @@ async function logout() {
 }
 
 onMounted(async () => {
+  window.addEventListener('vite:preloadError', onPreloadFailure)
+  window.addEventListener('focus', refreshCapabilities)
+  void refreshCapabilities()
+  socket.on('connect_error', checkMaintenance)
+  socket.on('connect', clearMaintenance)
   try {
     const token = await ensureAccessToken()
     await continueAfterAccess(token)
   } catch (caught) {
+    void checkMaintenance()
     accountState.value = 'locked'
     accountError.value = caught instanceof Error
       ? caught.message
       : '无法连接服务器，请稍后重试'
   }
 })
+
+onUnmounted(() => {
+  window.removeEventListener('vite:preloadError', onPreloadFailure)
+  window.removeEventListener('focus', refreshCapabilities)
+  socket.off('connect_error', checkMaintenance)
+  socket.off('connect', clearMaintenance)
+  socket.off('account:replaced', handleAccountReplacement)
+})
 </script>
 
 <template>
   <div class="app-shell">
+    <div v-if="refreshRequired && !maintenance" class="toast" role="alert">
+      <span>游戏资源加载失败，请刷新页面后重试。</span>
+      <button type="button" @click="retryConnection">刷新页面</button>
+    </div>
+    <main v-if="maintenance" class="maintenance-notice" role="status">
+      <h1>游戏大厅维护中</h1>
+      <p>已开始的房间倒计时仍在继续，请稍后重试。</p>
+      <button type="button" @click="retryConnection">重新连接</button>
+    </main>
     <AccountGate
-      v-if="accountState !== 'authenticated'"
+      v-else-if="accountState !== 'authenticated'"
       :busy="accountBusy || accountState === 'checking'"
       :error="accountError"
+      :email-available="emailAvailable"
       :registration-email-busy="registrationEmailBusy"
       :registration-email-error="registrationEmailError"
       :registration-email-message="registrationEmailMessage"
@@ -628,6 +695,7 @@ onMounted(async () => {
       :account="account"
       :busy="accountBusy"
       :error="accountError"
+      :email-available="emailAvailable"
       :email-busy="emailBusy"
       :email-error="emailError"
       :email-message="emailMessage"
@@ -661,3 +729,11 @@ onMounted(async () => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.maintenance-notice {
+  margin: 25vh auto 0;
+  padding: 1rem;
+  text-align: center;
+}
+</style>

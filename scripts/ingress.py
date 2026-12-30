@@ -187,6 +187,18 @@ def load_ingress_config(path: Path = ENV_FILE_PATH) -> IngressConfig:
     )
 
 
+def validate_compose_selection(ingress: IngressConfig, path: Path = ENV_FILE_PATH) -> None:
+    """Reject a default Compose invocation that would expose a different ingress."""
+    dotenv = read_dotenv(path)
+    separator = environment_setting("COMPOSE_PATH_SEPARATOR", dotenv) or os.pathsep
+    selected = environment_setting("COMPOSE_FILE", dotenv)
+    if not selected and not ingress.https_enabled:
+        return
+    expected = separator.join(file.name for file in ingress.compose_files)
+    if selected != expected:
+        raise RuntimeError(f"Set COMPOSE_FILE={expected} in .env to match HTTPS_ENABLED")
+
+
 def compose_command(ingress: IngressConfig, *arguments: str) -> list[str]:
     command = ["docker", "compose"]
     for compose_file in ingress.compose_files:

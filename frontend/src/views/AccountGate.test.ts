@@ -19,7 +19,7 @@ describe('AccountGate', () => {
 
   it('groups registration controls for a compact responsive layout', async () => {
     const wrapper = mount(AccountGate, {
-      props: { busy: false, error: null },
+      props: { emailAvailable: true, busy: false, error: null },
     })
 
     await wrapper.findAll('.account-mode button')[1]!.trigger('click')
@@ -97,7 +97,7 @@ describe('AccountGate', () => {
 
   it('verifies an optional email in place before registration', async () => {
     const wrapper = mount(AccountGate, {
-      props: { busy: false, error: null },
+      props: { emailAvailable: true, busy: false, error: null },
     })
     await wrapper.findAll('.account-mode button')[1]!.trigger('click')
     await wrapper.get('input[autocomplete="username"]').setValue('mail_player')
@@ -242,7 +242,7 @@ describe('AccountGate', () => {
 
   it('supports requesting a code and confirming a password reset', async () => {
     const wrapper = mount(AccountGate, {
-      props: { busy: false, error: null, passwordResetState: 'idle' },
+      props: { busy: false, error: null, emailAvailable: true, passwordResetState: 'idle' },
     })
 
     await wrapper.get('.forgot-password-button').trigger('click')
@@ -298,5 +298,22 @@ describe('AccountGate', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain('账号或密码不正确')
     expect(wrapper.get('.ui-button--primary').attributes('disabled')).toBeDefined()
+  })
+})
+
+it('hides email by default and ignores a stale email when delivery is disabled', async () => {
+  const wrapper = mount(AccountGate, { props: { busy: false, error: null } })
+  expect(wrapper.find('.forgot-password-button').exists()).toBe(false)
+  await wrapper.findAll('.account-mode button')[1]!.trigger('click')
+  expect(wrapper.find('input[type="email"]').exists()).toBe(false)
+  await wrapper.setProps({ emailAvailable: true })
+  await wrapper.get('input[type="email"]').setValue('not-an-email')
+  await wrapper.setProps({ emailAvailable: false })
+  await wrapper.get('input[autocomplete="username"]').setValue('test_player')
+  await wrapper.get('input[autocomplete="nickname"]').setValue('玩家')
+  for (const field of wrapper.findAll('input[autocomplete="new-password"]')) await field.setValue('secret123')
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.emitted('register')?.[0]?.[0]).toEqual({
+    username: 'test_player', playerName: '玩家', password: 'secret123',
   })
 })

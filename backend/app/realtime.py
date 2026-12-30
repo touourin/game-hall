@@ -9,8 +9,10 @@ import socketio
 
 from .access import verify_access_token
 from .accounts import account_store
-from .arcade.models import ArcadeRoom
+from .arcade.models import ArcadePlayer, ArcadeRoom
 from .arcade.realtime import arcade_realtime
+from .db_async import run_db
+from .games.avalon.models import Room as AvalonRoom
 from .guests import guest_for_token
 from .infrastructure import redis_url
 from .room_state import RedisRoomStateStore
@@ -35,30 +37,49 @@ arcade_realtime.bind(sio)
 room_state_store = RedisRoomStateStore(redis_connection_url)
 
 
-async def restore_room_state() -> None:
-    state = await room_state_store.load()
-    if state is None:
-        return
-
+def snapshot_rooms(state: dict[str, Any]) -> dict[str, ArcadeRoom]:
+    """Reject a partial snapshot before touching runtime state or its timers."""
+    legacy = {
+        key: engine.restore_legacy_rooms
+        for key, engine in arcade_realtime.engines.items()
+        if callable(getattr(engine, "restore_legacy_rooms", None))
+    }
+    sections = set(state) - {"version"}
+    if not sections or sections - {"arcade", *legacy}:
+        raise ValueError("Missing or unknown room section")
     restored: dict[str, ArcadeRoom] = {}
-    saved_arcade_rooms = state.get("arcade")
-    if isinstance(saved_arcade_rooms, dict):
-        restored.update(
-            {
-                code: room
-                for code, room in saved_arcade_rooms.items()
-                if isinstance(code, str) and isinstance(room, ArcadeRoom)
-            }
-        )
+    types: dict[str, type] = {}
+    for section in sections:
+        raw = state[section]
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid room collection")
+        rooms = raw if section == "arcade" else legacy[section](state)
+        if rooms.keys() != raw.keys() or restored.keys() & rooms.keys():
+            raise ValueError("Incomplete or duplicated legacy room")
+        for code, room in rooms.items():
+            if (not isinstance(code, str) or not code or not isinstance(room, ArcadeRoom)
+                    or room.code != code or room.game_key not in arcade_realtime.engines):
+                raise ValueError("Invalid room code, type or game")
+            if (not room.players or any(not isinstance(p, ArcadePlayer) or not p.id for p in room.players)
+                    or len({p.id for p in room.players}) != len(room.players)
+                    or room.host_id not in {p.id for p in room.players}
+                    or len({p.seat for p in room.players if not p.left_room})
+                    != sum(not p.left_room for p in room.players)):
+                raise ValueError("Invalid players in room")
+            if room.game_key == "avalon":
+                if not (isinstance(room.state, AvalonRoom)
+                        or (room.state is None and room.phase == "lobby")):
+                    raise ValueError("Invalid Avalon room state")
+            else:
+                if room.game_key not in types:
+                    types[room.game_key] = type(arcade_realtime.engines[room.game_key].initial_state())
+                if not isinstance(room.state, types[room.game_key]):
+                    raise ValueError("Unexpected game state type")
+            restored[code] = room
+    return restored
 
-    for engine in arcade_realtime.engines.values():
-        restore_legacy_rooms = getattr(engine, "restore_legacy_rooms", None)
-        if not callable(restore_legacy_rooms):
-            continue
-        for code, room in restore_legacy_rooms(state).items():
-            restored.setdefault(code, room)
 
-    restored_at = datetime.now(timezone.utc)
+def prepare_rooms(restored: dict[str, ArcadeRoom], restored_at: datetime) -> None:
     for room in restored.values():
         room.lock = asyncio.Lock()
         room.reset_lobby_consent()
@@ -89,12 +110,26 @@ async def restore_room_state() -> None:
             player.connected = player.is_bot
         if any(player.is_guest for player in room.players):
             room.stats_eligible = False
-        if had_connected_human:
+        if had_connected_human or room.all_humans_offline_since is None:
             room.all_humans_offline_since = restored_at
-    arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
-    # Persist the first disconnect time too, so repeated restarts cannot extend it.
+
+
+async def restore_room_state() -> None:
+    state = await room_state_store.load()
+    if state is None:
+        return
+    restored = snapshot_rooms(state)
+    restored_at = datetime.now(timezone.utc)
+    await run_db(prepare_rooms, restored, room_state_store.first_restore_at or restored_at)
+    arcade_realtime.rooms.restore_rooms(restored, now=datetime.now(timezone.utc))
+    room_state_store.ready = True
+    # Persist the initial disconnect time before any game tasks can start.
     if restored:
-        await persist_room_state()
+        try:
+            await persist_room_state()
+        except BaseException:
+            room_state_store.ready = False
+            raise
 
 
 async def persist_room_state() -> None:
@@ -131,7 +166,10 @@ async def maintain_game_rooms() -> None:
                 "Room maintenance iteration failed",
                 extra={"event": "maintenance.failed"},
             )
-        await persist_room_state()
+        try:
+            await persist_room_state()
+        except Exception:
+            logger.exception("Room persistence failed", extra={"event": "room.save_failed"})
 
 
 @sio.event
@@ -146,7 +184,7 @@ async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
     account_token = (
         auth.get("accountToken") if isinstance(auth, dict) else None
     )
-    identity = account_store().account_for_token(account_token)
+    identity = await run_db(account_store().account_for_token, account_token)
     is_guest = False
     if identity is None:
         identity = guest_for_token(account_token)
@@ -157,20 +195,20 @@ async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
             extra={"event": "socket.connect_rejected"},
         )
         return False
+    fingerprint = None if is_guest else account_store().session_fingerprint(str(account_token))
     await sio.save_session(
         sid,
         {
             "account_id": identity.id,
-            "account_session_hash": (
-                None
-                if is_guest
-                else account_store().session_fingerprint(str(account_token))
-            ),
+            "account_session_hash": fingerprint,
             "player_name": identity.player_name,
             "avatar_url": identity.avatar_url,
             "is_guest": is_guest,
         },
     )
+    # Login can replace the token while the initial lookup or session save waits.
+    if fingerprint and not await run_db(account_store().session_is_active, identity.id, fingerprint):
+        return False
     logger.debug(
         "Socket connected",
         extra={"account_id": identity.id, "event": "socket.connected"},

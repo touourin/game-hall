@@ -145,6 +145,7 @@ class ArcadeRoomManager:
         *,
         is_guest: bool = False,
         room_name: str | None = None,
+        loaded_save: dict[str, Any] | None = None,
         switch_from: ArcadePlayer | None = None,
     ) -> tuple[ArcadeRoom, ArcadePlayer, str]:
         engine = self.engine(game_key)
@@ -181,7 +182,8 @@ class ArcadeRoomManager:
         )
         prepare = getattr(engine, "prepare_lobby", None)
         if callable(prepare):
-            prepare(room, options or {}, self.rooms.values())
+            extra = {"loaded_save": loaded_save} if loaded_save is not None else {}
+            prepare(room, options or {}, self.rooms.values(), **extra)
         self.release_for_switch(account_id, switch_from)
         self.rooms[code] = room
         self._seats[account_id] = (room, player)
@@ -332,8 +334,8 @@ class ArcadeRoomManager:
 
     def restore_rooms(self, rooms: dict[str, ArcadeRoom], *, now: datetime) -> None:
         """Discard abandoned snapshots before rebuilding the account index."""
-        self.rooms = {}
-        self._seats.clear()
+        active: dict[str, ArcadeRoom] = {}
+        seats: dict[str, tuple[ArcadeRoom, ArcadePlayer]] = {}
         # Legacy saves can still contain a forfeited player's historical seat.
         for room in sorted(
             rooms.values(), key=lambda item: (item.started_at or "", item.revision, item.code)
@@ -343,9 +345,12 @@ class ArcadeRoomManager:
             if not players or self._expired(room, now):
                 self._log_expiry(room)
                 continue
-            self.rooms[room.code] = room
+            active[room.code] = room
             for player in players:
-                self._seats[player.account_id] = (room, player)
+                if not player.account_id or player.account_id in seats:
+                    raise ValueError("Invalid or duplicated active account seat")
+                seats[player.account_id] = (room, player)
+        self.rooms, self._seats = active, seats
 
     def _forget_seat(self, room: ArcadeRoom, player: ArcadePlayer) -> None:
         # Pruning results of an earlier game must never release a newer seat.
@@ -424,7 +429,9 @@ class ArcadeRoomManager:
             player.ready = ready
             room.revision += 1
 
-    def start(self, room: ArcadeRoom, actor_id: str) -> None:
+    def start(
+        self, room: ArcadeRoom, actor_id: str, *, loaded_save: dict[str, Any] | None = None,
+    ) -> None:
         engine = self.engine(room.game_key)
         if room.host_id != actor_id:
             raise ArcadeRoomError("只有房主可以开始游戏")
@@ -444,7 +451,9 @@ class ArcadeRoomManager:
             )
         if not room.players_ready:
             raise ArcadeRoomError("请等待所有玩家在线并准备后再开始")
-        self._start_round(room, engine, first_round=room.round_number == 0)
+        self._start_round(
+            room, engine, first_round=room.round_number == 0, loaded_save=loaded_save,
+        )
         room.revision += 1
 
     def act(
@@ -941,6 +950,7 @@ class ArcadeRoomManager:
         engine: GameEngine,
         *,
         first_round: bool,
+        loaded_save: dict[str, Any] | None = None,
     ) -> None:
         # Engines can reject a lineup after inspecting their own rules. Stage
         # the entire transition so a failure preserves seats, consent and IDs.
@@ -983,7 +993,10 @@ class ArcadeRoomManager:
             undo_history=[],
             chat_messages=list(room.chat_messages),
         )
-        engine.start(candidate)
+        if loaded_save is None:
+            engine.start(candidate)
+        else:
+            engine.start(candidate, loaded_save=loaded_save)
         self._advance_ai_players(candidate, engine)
         room.commit_round(candidate)
 

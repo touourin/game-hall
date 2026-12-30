@@ -29,6 +29,7 @@ function mountSettings(
     props: {
       account: { ...defaultAccount, ...account },
       busy: false,
+      emailAvailable: true,
       error: null,
     },
     global: stubAvatarCrop
@@ -236,4 +237,14 @@ describe('SettingsModal', () => {
       expect(wrapper.emitted('avatarPreset')).toBeUndefined()
     },
   )
+})
+
+it('keeps a bound email readable while hiding all unavailable actions', async () => {
+  const wrapper = mountSettings({ emailVerified: true, email: 'old@example.com' })
+  await wrapper.setProps({ emailAvailable: false })
+  const panel = wrapper.get('.email-settings-section')
+  expect(panel.text()).toContain('old@example.com')
+  expect(panel.findAll('button,input')).toHaveLength(0)
+  await wrapper.setProps({ account: defaultAccount })
+  expect(wrapper.find('.email-settings-section').exists()).toBe(false)
 })

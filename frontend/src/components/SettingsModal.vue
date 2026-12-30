@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
   account: AccountProfile
   busy: boolean
   error: string | null
+  emailAvailable?: boolean
   emailBusy?: boolean
   emailError?: string | null
   emailMessage?: string | null
@@ -461,12 +462,13 @@ onBeforeUnmount(clearAvatarDraft)
         </form>
       </section>
 
-      <section v-if="!account.isGuest" class="settings-section email-settings-section">
+      <section v-if="!account.isGuest && (emailAvailable || (account.emailVerified && account.email))" class="settings-section email-settings-section">
         <header><Mail :size="18" /><strong>邮箱与账号安全</strong></header>
         <div v-if="account.emailVerified && account.email" class="bound-email-status">
           <span><Check :size="15" /></span>
           <div><strong>已绑定邮箱</strong><small>{{ account.email }}</small></div>
           <button
+            v-if="emailAvailable"
             type="button"
             class="email-unbind-trigger"
             data-ui-interaction="choice"
@@ -476,7 +478,7 @@ onBeforeUnmount(clearAvatarDraft)
             <Unlink :size="14" />解绑
           </button>
         </div>
-        <div v-if="showEmailUnbind" class="email-unbind-panel">
+        <div v-if="emailAvailable && showEmailUnbind" class="email-unbind-panel">
           <div>
             <strong>解绑当前邮箱？</strong>
             <small>解绑后将无法通过邮箱找回密码。验证码会发送到当前邮箱，验证通过后才会解绑。</small>
@@ -525,7 +527,7 @@ onBeforeUnmount(clearAvatarDraft)
             取消解绑
           </button>
         </div>
-        <form v-else @submit.prevent="confirmEmailBinding">
+        <form v-else-if="emailAvailable" @submit.prevent="confirmEmailBinding">
           <label class="field">
             <span>{{ account.emailVerified ? '更换绑定邮箱' : '绑定邮箱' }}</span>
             <input
