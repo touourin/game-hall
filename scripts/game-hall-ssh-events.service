@@ -1,0 +1,22 @@
+[Unit]
+Description=Game Hall local SSH authentication alerts
+After=systemd-journald.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/game-hall-ssh-events.py
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=64M
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
