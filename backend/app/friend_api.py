@@ -10,11 +10,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from starlette.concurrency import run_in_threadpool
 
 from .accounts import account_store
 from .arcade.admission import can_invite_friends
 from .arcade.realtime import arcade_realtime
+from .db_async import run_db
 from .friends import FriendError, FriendStore, now_utc, stamp
 from .realtime import sio
 
@@ -114,7 +114,7 @@ def install_friends(api: FastAPI, identity):
 
     @router.get("")
     async def overview(actor: str = Depends(identity)):
-        result = await run_in_threadpool(store().snapshot, actor)
+        result = await run_db(store().snapshot, actor)
         for person in result["people"]:
             if person.get("online") is not None:
                 person["online"] = bool(arcade_realtime.account_sids.get(person["id"]))
@@ -141,13 +141,13 @@ def install_friends(api: FastAPI, identity):
         }
         if not changes:
             raise FriendError("请选择隐私设置", 400)
-        peers = await run_in_threadpool(store().preferences, actor, changes)
+        peers = await run_db(store().preferences, actor, changes)
         await signal(actor, *peers)
         return {"ok": True}
 
     @router.post("/relationship")
     async def relationship(data: Change, actor: str = Depends(identity)):
-        changed = await run_in_threadpool(
+        changed = await run_db(
             store().change, actor, data.peer, data.action, data.version
         )
         if changed:
@@ -162,7 +162,7 @@ def install_friends(api: FastAPI, identity):
 
     @router.post("/read")
     async def read(data: Seen, actor: str = Depends(identity)):
-        if await run_in_threadpool(store().read, actor, data.peer, data.version, data.seq):
+        if await run_db(store().read, actor, data.peer, data.version, data.seq):
             await signal(actor)
         return {"ok": True}
 
@@ -181,7 +181,7 @@ def install_friends(api: FastAPI, identity):
                 "version": data.version,
                 "expiresAt": stamp(now_utc() + timedelta(minutes=5)),
             }
-        item, created = await run_in_threadpool(
+        item, created = await run_db(
             store().send, actor, data.peer, data.version, data.clientId, body, invitation
         )
         if created:
@@ -190,7 +190,7 @@ def install_friends(api: FastAPI, identity):
 
     @router.post("/invitation")
     async def invitation(data: Seen, actor: str = Depends(identity)):
-        saved = await run_in_threadpool(
+        saved = await run_db(
             store().invitation, actor, data.peer, data.version, data.seq
         )
         target, _ = invite_target(data.peer, actor)

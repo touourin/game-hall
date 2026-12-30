@@ -32,6 +32,7 @@ from .avatars import (
     process_avatar_upload,
 )
 from .games.registry import GAME_CATALOG, GAME_NAMES, game_registration
+from .db_async import run_db
 from .email_delivery import (
     EmailDeliveryError,
     EmailDeliveryUnavailable,
@@ -98,7 +99,7 @@ async def lifespan(_: FastAPI):
             },
         )
         access_signing_secret()
-        account_store().initialize()
+        await run_db(account_store().initialize)
         arcade_realtime.engines["deepwild"].saves = DeepwildSaves(account_store().engine)
         await restore_room_state()
         restored = True
@@ -134,7 +135,7 @@ async def lifespan(_: FastAPI):
             if restored:
                 for room in arcade_realtime.rooms.rooms.values():
                     if room.game_key == "deepwild":
-                        arcade_realtime.engines["deepwild"].checkpoint_room(room)
+                        await arcade_realtime.engines["deepwild"].checkpoint_async(room)
                 await persist_room_state()
         finally:
             await close_room_state_store()
@@ -351,9 +352,9 @@ async def deepwild_saves(
     authorization: str | None = Header(default=None),
     access: str | None = Depends(game_hall_access_header),
 ):
-    identity = await run_in_threadpool(require_identity_session, authorization, access)
+    identity = await run_db(require_identity_session, authorization, access)
     store = DeepwildSaves(account_store().engine)
-    saves = await run_in_threadpool(store.list_for, identity.id)
+    saves = await run_db(store.list_for, identity.id)
     # A returning partner may find an already-open private lobby, even if
     # the invitation was sent on another device. Never list a stranger's room.
     available = {}
@@ -409,7 +410,7 @@ async def _deliver_email_challenge(challenge: EmailChallenge) -> None:
             ttl_minutes=policy.code_ttl_minutes,
         )
     except EmailDeliveryError as error:
-        account_store().cancel_email_challenge(challenge.id)
+        await run_db(account_store().cancel_email_challenge, challenge.id)
         logger.exception(
             "Verification email delivery failed",
             extra={
@@ -494,7 +495,8 @@ async def request_registration_email_code(
     require_front_door(game_hall_access)
     try:
         policy = delivery_policy()
-        challenge = account_store().begin_registration_email_verification(
+        challenge = await run_db(
+            account_store().begin_registration_email_verification,
             payload.email,
             policy,
         )
@@ -525,7 +527,7 @@ async def login_account(
 ) -> dict:
     require_front_door(game_hall_access)
     try:
-        account, token = await run_in_threadpool(
+        account, token = await run_db(
             account_store().login,
             payload.username,
             payload.password,
@@ -559,7 +561,8 @@ async def request_password_reset_code(
     require_front_door(game_hall_access)
     try:
         policy = delivery_policy()
-        challenge = account_store().begin_password_reset(
+        challenge = await run_db(
+            account_store().begin_password_reset,
             payload.identifier,
             policy,
         )
@@ -596,7 +599,8 @@ async def confirm_password_reset(
 ) -> dict:
     require_front_door(game_hall_access)
     try:
-        account_id = account_store().reset_password_with_code(
+        account_id = await run_db(
+            account_store().reset_password_with_code,
             payload.identifier,
             payload.code,
             payload.new_password,
@@ -662,10 +666,11 @@ async def request_email_binding_code(
     authorization: str | None = Header(default=None),
     game_hall_access: str | None = Depends(game_hall_access_header),
 ) -> dict:
-    account = require_account_session(authorization, game_hall_access)
+    account = await run_db(require_account_session, authorization, game_hall_access)
     try:
         policy = delivery_policy()
-        challenge = account_store().begin_email_binding(
+        challenge = await run_db(
+            account_store().begin_email_binding,
             account.id,
             payload.email,
             policy,
@@ -731,10 +736,11 @@ async def request_email_unbind_code(
     authorization: str | None = Header(default=None),
     game_hall_access: str | None = Depends(game_hall_access_header),
 ) -> dict:
-    account = require_account_session(authorization, game_hall_access)
+    account = await run_db(require_account_session, authorization, game_hall_access)
     try:
         policy = delivery_policy()
-        challenge = account_store().begin_email_unbinding(
+        challenge = await run_db(
+            account_store().begin_email_unbinding,
             account.id,
             policy,
         )
@@ -873,7 +879,7 @@ async def upload_current_avatar(
     authorization: str | None = Header(default=None),
     game_hall_access: str | None = Depends(game_hall_access_header),
 ) -> dict:
-    account = require_account_session(authorization, game_hall_access)
+    account = await run_db(require_account_session, authorization, game_hall_access)
     declared_length = request.headers.get("content-length")
     if declared_length is not None:
         try:
@@ -921,7 +927,8 @@ async def upload_current_avatar(
         ) from error
 
     try:
-        updated = account_store().set_custom_avatar(
+        updated = await run_db(
+            account_store().set_custom_avatar,
             account.id,
             avatar_data,
             mime_type,

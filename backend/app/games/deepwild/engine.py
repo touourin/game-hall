@@ -4,10 +4,11 @@ import logging
 import secrets
 import time
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
 from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
+from backend.app.db_async import run_db
 from backend.app.games.base import GameRuleError
 
 from .progress import (
@@ -227,13 +228,27 @@ class DeepwildEngine:
 
     def __init__(self, saves: DeepwildSaves | None = None) -> None:
         self.saves = saves
+        self.async_storage = False
+
+    async def load_save(self, key: object, actor: str) -> dict[str, Any]:
+        return await run_db(lookup, self.saves, key, actor)
+
+    def _loaded_save(
+        self, key: object, actor: str, loaded: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if loaded is None and not self.async_storage:
+            return lookup(self.saves, key, actor)
+        if not loaded or loaded["id"] != key or actor not in loaded["members"]:
+            raise GameRuleError("无法确认双人存档，请重新载入")
+        return loaded
 
     def prepare_lobby(
         self, room: ArcadeRoom, options: dict[str, Any], existing: Iterable[ArcadeRoom],
+        *, loaded_save: dict[str, Any] | None = None,
     ) -> None:
         if "saveId" not in options:
             return
-        data = lookup(self.saves, options["saveId"], room.host.account_id)
+        data = self._loaded_save(options["saveId"], room.host.account_id, loaded_save)
         for other in existing:
             if other.game_key != self.key or other.phase not in {"lobby", "playing"}:
                 continue
@@ -294,11 +309,41 @@ class DeepwildEngine:
             logger.exception("Cannot recover Deepwild room", extra={"room_code": room.code})
             self._finish(room, "暂时无法恢复据点，请稍后从双人存档重试")
 
+    async def checkpoint_async(self, room: ArcadeRoom, *, required: bool = False) -> None:
+        """Write a detached frame while the caller owns the room lock."""
+        if not self.saves or room.phase != "playing":
+            return
+        state = room.state
+        entry = state.progress
+        if not entry or not entry.summary or state.tick == entry.saved_tick:
+            return
+        if not required and time.time() < entry.retry_at:
+            return
+        staged = replace(room, players=[replace(p) for p in room.players], state=deepcopy(state))
+        result = staged.state.progress
+        try:
+            await run_db(checkpoint, self.saves, staged, required=required)
+        finally:
+            if room.state is state and state.progress is entry:
+                entry.version = result.version
+                entry.saved_tick = result.saved_tick
+                entry.updated_at = result.updated_at
+                entry.error = result.error
+                entry.retry_at = result.retry_at
+
     def checkpoint_room(self, room: ArcadeRoom, *, required: bool = False) -> None:
-        if self.saves and room.phase == "playing":
-            entry = room.state.progress
-            if entry and entry.summary:
-                checkpoint(self.saves, room, required=required)
+        if not self.saves or room.phase != "playing":
+            return
+        entry = room.state.progress
+        if not entry or not entry.summary:
+            return
+        if self.async_storage:
+            # The realtime caller must finish the write before committing a
+            # synchronous seat change. Never fall back to SQL on the event loop.
+            if required and entry.saved_tick != room.state.tick:
+                raise GameRuleError(entry.error or "据点尚未保存，请稍后重试")
+            return
+        checkpoint(self.saves, room, required=required)
 
     def initial_state(self) -> DeepwildState:
         return DeepwildState()
@@ -315,12 +360,12 @@ class DeepwildEngine:
             raise GameRuleError("房间公开设置不正确")
         return {"planet": planet, "hard": hard, "listed": listed}
 
-    def start(self, room: ArcadeRoom) -> None:
+    def start(self, room: ArcadeRoom, *, loaded_save: dict[str, Any] | None = None) -> None:
         if len(room.players) != 2 or {p.seat for p in room.human_players} != {0, 1}:
             raise GameRuleError("双人探险需要两名玩家")
         options = self.room_options(room.options)
         if "saveId" in room.options:
-            data = lookup(self.saves, room.options["saveId"], room.host.account_id)
+            data = self._loaded_save(room.options["saveId"], room.host.account_id, loaded_save)
             self._restore(room, data)
             # A subsequent rematch is a new expedition with its own save.
             room.options.pop("saveId")
@@ -349,7 +394,12 @@ class DeepwildEngine:
                 raise GameRuleError("双人存档服务暂时不可用")
             if room.state.actions:
                 raise GameRuleError("正在同步工单，请稍后再保存")
-            checkpoint(self.saves, room, required=True)
+            if self.async_storage:
+                if not room.state.progress or not room.state.progress.summary:
+                    raise GameRuleError("请等两人选好居民并着陆后再保存")
+                self.checkpoint_room(room, required=True)
+            else:
+                checkpoint(self.saves, room, required=True)
             return
         if action != "command" or not _valid_command(payload):
             raise GameRuleError("探险指令格式不正确")
@@ -368,7 +418,7 @@ class DeepwildEngine:
         if not state.actions and (state.drafting or not state.speed or state.panel):
             entry = state.progress
             if entry and entry.error and time.time() >= entry.retry_at:
-                self.checkpoint_room(room)
+                await self.checkpoint_async(room)
                 return not entry.error
             return False
 
@@ -410,7 +460,7 @@ class DeepwildEngine:
             entry.summary = frame["summary"]
             if (not entry.version or state.tick - entry.saved_tick >= AUTOSAVE_TICKS
                     or state.dead or state.panel or (not state.speed and actions)):
-                checkpoint(self.saves, room)
+                await self.checkpoint_async(room)
         if state.dead and state.hard:
             self._finish(room, "绝境模式下队长阵亡，合作探险已结束")
         return True

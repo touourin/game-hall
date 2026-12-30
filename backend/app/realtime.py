@@ -11,6 +11,7 @@ from .access import verify_access_token
 from .accounts import account_store
 from .arcade.models import ArcadeRoom
 from .arcade.realtime import arcade_realtime
+from .db_async import run_db
 from .guests import guest_for_token
 from .infrastructure import redis_url
 from .room_state import RedisRoomStateStore
@@ -104,7 +105,7 @@ async def restore_room_state() -> None:
         return
     restored = snapshot_rooms(state)
     restored_at = datetime.now(timezone.utc)
-    prepare_rooms(restored, restored_at)
+    await run_db(prepare_rooms, restored, restored_at)
     arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
     room_state_store.ready = True
     # Persist the initial disconnect time before any game tasks can start.
@@ -168,7 +169,7 @@ async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
     account_token = (
         auth.get("accountToken") if isinstance(auth, dict) else None
     )
-    identity = account_store().account_for_token(account_token)
+    identity = await run_db(account_store().account_for_token, account_token)
     is_guest = False
     if identity is None:
         identity = guest_for_token(account_token)
@@ -179,20 +180,20 @@ async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
             extra={"event": "socket.connect_rejected"},
         )
         return False
+    fingerprint = None if is_guest else account_store().session_fingerprint(str(account_token))
     await sio.save_session(
         sid,
         {
             "account_id": identity.id,
-            "account_session_hash": (
-                None
-                if is_guest
-                else account_store().session_fingerprint(str(account_token))
-            ),
+            "account_session_hash": fingerprint,
             "player_name": identity.player_name,
             "avatar_url": identity.avatar_url,
             "is_guest": is_guest,
         },
     )
+    # Login can replace the token while the initial lookup or session save waits.
+    if fingerprint and not await run_db(account_store().session_is_active, identity.id, fingerprint):
+        return False
     logger.debug(
         "Socket connected",
         extra={"account_id": identity.id, "event": "socket.connected"},

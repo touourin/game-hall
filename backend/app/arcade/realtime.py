@@ -8,15 +8,17 @@ import logging
 import secrets
 from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import AsyncIterator, Awaitable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import asdict, is_dataclass
 from functools import wraps
 from typing import Any
+from weakref import WeakValueDictionary
 
 import socketio
 from pydantic import BaseModel, Field, ValidationError
 
 from backend.app.accounts import account_store
+from backend.app.db_async import run_db
 from backend.app.games.registry import build_engine_registry, game_registration
 from backend.app.logging_config import bind_game_context, reset_game_context
 
@@ -108,6 +110,10 @@ class RoomCodePayload(BaseModel):
     room_code: str = Field(min_length=4, max_length=8)
 
 
+class StaleSessionError(Exception):
+    pass
+
+
 class MembershipChangedError(ArcadeRoomError):
     pass
 
@@ -197,6 +203,7 @@ def error_response(error: Exception) -> dict[str, Any]:
 class ArcadeRealtime:
     def __init__(self) -> None:
         self.engines = build_engine_registry()
+        self.engines["deepwild"].async_storage = True
         self.rooms = ArcadeRoomManager(self.engines)
         self.active_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.spectator_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -205,7 +212,8 @@ class ArcadeRealtime:
         self.watch_target_locks: dict[tuple[str, str, str], str] = {}
         self.account_sids: dict[str, set[str]] = defaultdict(set)
         self.sid_accounts: dict[str, str] = {}
-        self.account_locks: dict[str, asyncio.Lock] = {}
+        self.account_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self.event_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.membership_states: dict[str, dict[str, Any]] = {}
         self.membership_broadcast_versions: dict[str, int] = {}
         self.membership_version = 0
@@ -272,16 +280,16 @@ class ArcadeRealtime:
                 action=context["action"],
             )
             try:
-                if not await self._session_is_current(sid):
-                    return await self._reject_stale_session(sid)
-                # Serialize seat changes across every tab of an account. Room
-                # locks still protect actions shared with other accounts.
-                if event_name in ACCOUNT_MEMBERSHIP_EVENTS:
-                    account_id = self.sid_accounts.get(sid) or context["account_id"]
-                    lock = self.account_locks.setdefault(str(account_id), asyncio.Lock())
-                    async with lock:
-                        response = await handler(sid, *args)
-                else:
+                # Preserve input order across asynchronous token checks. Seat
+                # changes also serialize across every tab of the same account.
+                account_id = self.sid_accounts.get(sid) or context["account_id"]
+                seat_lock = (
+                    self.account_locks.setdefault(str(account_id), asyncio.Lock())
+                    if event_name in ACCOUNT_MEMBERSHIP_EVENTS else nullcontext()
+                )
+                async with self.event_locks.setdefault(sid, asyncio.Lock()), seat_lock:
+                    if not await self._session_is_current(sid):
+                        raise StaleSessionError
                     response = await handler(sid, *args)
                 if isinstance(response, dict) and response.get("ok"):
                     room_code = response.get("roomCode") or context[
@@ -302,6 +310,8 @@ class ArcadeRealtime:
                         },
                     )
                 return response
+            except StaleSessionError:
+                return await self._reject_stale_session(sid)
             except Exception:
                 self.logger.exception(
                     "Unhandled arcade socket event",
@@ -360,7 +370,10 @@ class ArcadeRealtime:
 
     async def replace_account_session(self, account_id: str) -> int:
         """Invalidate every socket from the account's previous login."""
-        target_sids = list(self.account_sids.get(account_id, set()))
+        # Revoke in memory before any notification can yield to queued events.
+        target_sids = list(self.account_sids.pop(account_id, ()))
+        for sid in target_sids:
+            self.sid_accounts.pop(sid, None)
         if not target_sids:
             return 0
         payload = {
@@ -408,6 +421,9 @@ class ArcadeRealtime:
             player.connected = False
             room.revision += 1
             self.rooms.update_presence(room)
+            if room.game_key == "deepwild":
+                async with room.lock:
+                    await self.engines["deepwild"].checkpoint_async(room)
             await self._notify(self.broadcast_room(room))
             await self.broadcast_lobby()
 
@@ -421,7 +437,7 @@ class ArcadeRealtime:
             if active is None:
                 return {**self._membership_response(identity["id"]), "activeRoom": False}
             room, player = active
-            async with room.lock:
+            async with self._room_lock(sid, room):
                 self._check_membership_target(target, room, player_id=player.id, restoring=True)
                 player.name = identity["player_name"]
                 player.avatar_url = identity["avatar_url"]
@@ -540,13 +556,40 @@ class ArcadeRealtime:
             raise MembershipChangedError("房间或局次已经变化，请刷新当前房间后重试")
         self.rooms.ensure_not_expired(room)
 
+    async def _load_save(
+        self, sid: str, game_key: str, options: dict[str, Any], actor: str,
+    ) -> dict[str, Any] | None:
+        if game_key != "deepwild" or "saveId" not in options:
+            return None
+        data = await self.engines[game_key].load_save(options["saveId"], actor)
+        await self._revalidate(sid)
+        return data
+
+    async def _save_before_commit(self, sid: str, room: ArcadeRoom) -> None:
+        if room.game_key == "deepwild" and room.phase == "playing":
+            await self.engines[room.game_key].checkpoint_async(room, required=True)
+            await self._revalidate(sid)
+            self.rooms.ensure_not_expired(room)
+
+    async def _revalidate(self, sid: str) -> None:
+        if sid in self.event_locks and not await self._session_is_current(sid):
+            raise StaleSessionError
+
+    @asynccontextmanager
+    async def _room_lock(self, sid: str, room: ArcadeRoom) -> AsyncIterator[None]:
+        queued = room.lock.locked()
+        async with room.lock:
+            if queued:
+                await self._revalidate(sid)
+            yield
+
     @asynccontextmanager
     async def _locked_player(
         self, sid: str, raw_data: Any,
     ) -> AsyncIterator[tuple[ArcadeRoom, ArcadePlayer]]:
         target = MembershipTarget.model_validate(raw_data or {})
         room, player = await self._context(sid)
-        async with room.lock:
+        async with self._room_lock(sid, room):
             self._check_membership_target(target, room, player_id=player.id)
             if player.left_room or sid not in self.active_sids.get((room.code, player.id), ()):
                 raise MembershipChangedError("当前连接已离开房间，请重新进入")
@@ -604,7 +647,7 @@ class ArcadeRealtime:
         else:
             raise MembershipChangedError("原房间已经退出，请重新操作")
 
-        async with room.lock:
+        async with self._room_lock(sid, room):
             self._check_membership_target(
                 target, room, player_id=player.id if player else None,
                 spectator_id=watched[1].id if watched else None,
@@ -615,11 +658,15 @@ class ArcadeRealtime:
                 or version != target.membership_version
             ):
                 raise MembershipChangedError("原房间或局次已经变化，请重新确认换房")
+            if target.abandon and room.game_key == "deepwild":
+                await self._save_before_commit(sid, room)
+                if version != self._membership_response(account_id)["membershipVersion"]:
+                    raise MembershipChangedError("原房间已经变化，请重新确认换房")
             # Validate and commit the new membership without yielding the event loop.
             yield player
             if target.abandon and room.phase == "finished":
                 try:
-                    self._record_room(room)
+                    await self._persist_match(room)
                 except Exception:
                     self.logger.exception("Failed to record the previous match after switching")
         if player is not None:
@@ -639,7 +686,7 @@ class ArcadeRealtime:
         """Attach the committed seat. Notifications do not determine the outcome."""
         account_id = member.account_id
         try:
-            async with room.lock:
+            async with self._room_lock(sid, room):
                 # The destination host may have closed the room or removed the
                 # seat while notifications were sent to the old room.
                 self._ensure_current_seat(room, member)
@@ -668,7 +715,7 @@ class ArcadeRealtime:
                     self._room_spectators(room.code),
                 ),
             }
-        except ArcadeRoomError:
+        except (ArcadeRoomError, StaleSessionError):
             raise
         except Exception:
             self.logger.exception("Failed to attach to committed room")
@@ -707,6 +754,7 @@ class ArcadeRealtime:
                     raise MembershipChangedError("这次创建的房间已经退出，请重新操作")
                 room, player = active
                 return await self._complete_entry(sid, room, player, previous[2])
+            loaded = await self._load_save(sid, payload.game_key, payload.options, identity["id"])
             async with self._switching_seat(
                 sid, identity["id"], payload.switch_from
             ) as previous_seat:
@@ -718,6 +766,7 @@ class ArcadeRealtime:
                     identity["avatar_url"],
                     is_guest=identity["is_guest"],
                     room_name=payload.room_name,
+                    loaded_save=loaded,
                     switch_from=previous_seat,
                 )
                 if request_key is not None:
@@ -761,7 +810,7 @@ class ArcadeRealtime:
             identity = await self._identity(sid)
             self._ensure_not_spectating(identity["id"])
             room = self.rooms.get_room(payload.room_code)
-            async with room.lock:
+            async with self._room_lock(sid, room):
                 room, player = self.rooms.resume(
                     payload.room_code, payload.token, identity["id"]
                 )
@@ -879,6 +928,8 @@ class ArcadeRealtime:
                 player.connected = bool(self.active_sids.get(key))
                 room.revision += 1
                 self.rooms.update_presence(room)
+                if room.game_key == "deepwild" and not player.connected:
+                    await self.engines["deepwild"].checkpoint_async(room)
             await self._notify(self._server.leave_room(sid, self._channel(room.code, player.id)))
             await self._clear_room_session(sid, room.code, player.id)
             await self.broadcast_room(room)
@@ -910,12 +961,13 @@ class ArcadeRealtime:
                 await self._clear_room_session(sid)
                 return {"ok": True, "seatPreserved": False}
             room, player = active
-            async with room.lock:
+            async with self._room_lock(sid, room):
                 self._check_membership_target(target, room, player_id=player.id)
                 if abandon:
+                    await self._save_before_commit(sid, room)
                     self.rooms.abandon(room, player.id)
                     if room.phase == "finished":
-                        self._record_room(room)
+                        await self._persist_match(room)
                 else:
                     if self.rooms.is_active(room):
                         raise MembershipChangedError(
@@ -956,7 +1008,10 @@ class ArcadeRealtime:
     ) -> dict[str, Any]:
         try:
             async with self._locked_player(sid, raw_data) as (room, player):
-                self.rooms.start(room, player.id)
+                loaded = None
+                if player.id == room.host_id and room.phase == "lobby":
+                    loaded = await self._load_save(sid, room.game_key, room.options, player.account_id)
+                self.rooms.start(room, player.id, loaded_save=loaded)
             await self.broadcast_room(room)
             await self.broadcast_lobby()
             self.schedule_bot_turns(room)
@@ -969,9 +1024,12 @@ class ArcadeRealtime:
         try:
             payload = ActionPayload.model_validate(raw_data or {})
             async with self._locked_player(sid, raw_data) as (room, player):
+                if (room.game_key == "deepwild" and payload.action == "save"
+                        and not payload.payload and not room.pending_request and not room.state.actions):
+                    await self._save_before_commit(sid, room)
                 self.rooms.act(room, player.id, payload.action, payload.payload)
                 if room.phase == "finished":
-                    self._record_room(room)
+                    await self._persist_match(room)
             await self.broadcast_room(room)
             self.schedule_bot_turns(room)
             return {"ok": True}
@@ -1142,13 +1200,17 @@ class ArcadeRealtime:
         try:
             payload = ResolveRequestPayload.model_validate(raw_data or {})
             async with self._locked_player(sid, raw_data) as (room, player):
+                request = room.pending_request
+                if (request and request.kind == "end_table" and payload.accept
+                        and request.requester_id != player.id):
+                    await self._save_before_commit(sid, room)
                 returned_to_lobby = self.rooms.resolve_game_request(
                     room,
                     player.id,
                     payload.accept,
                 )
                 if room.phase == "finished":
-                    self._record_room(room)
+                    await self._persist_match(room)
             await self.broadcast_room(room)
             if room.phase == "scoring":
                 self.schedule_bot_turns(room)
@@ -1190,6 +1252,12 @@ class ArcadeRealtime:
         await self._eject_room_spectators(room.code, message)
 
     async def maintain(self) -> None:
+        # Retry failed offline checkpoints before normal disconnect processing.
+        for room in list(self.rooms.rooms.values()):
+            if (room.game_key == "deepwild" and room.phase == "playing"
+                    and not room.lock.locked() and any(not p.connected for p in room.human_players)):
+                async with room.lock:
+                    await self.engines["deepwild"].checkpoint_async(room)
         changed_rooms = self.rooms.maintain()
         for room in changed_rooms:
             await self._notify(self._publish_maintenance(room))
@@ -1201,7 +1269,7 @@ class ArcadeRealtime:
             await self._close_room(room, "房间已到期，观战已经结束")
             return
         if room.phase == "finished":
-            self._record_room(room)
+            await self._persist_match(room)
         await self.broadcast_room(room)
 
     def _can_run(self, room: ArcadeRoom) -> bool:
@@ -1304,7 +1372,7 @@ class ArcadeRealtime:
                     continue
                 self.rooms.apply_bot_action(room, selected)
                 if room.phase == "finished":
-                    self._record_room(room)
+                    await self._persist_match(room)
                 next_action_at = loop.time() + action_interval
             await self.broadcast_room(room)
             if room.phase == "finished":
@@ -1406,7 +1474,7 @@ class ArcadeRealtime:
                 should_send_snapshot = previous_boundary != current_boundary
                 finished = room.phase == "finished"
                 if finished:
-                    self._record_room(room)
+                    await self._persist_match(room)
 
             if should_send_frame or finished:
                 await self.broadcast_realtime_frame(room)
@@ -1769,12 +1837,13 @@ class ArcadeRealtime:
         except KeyError:
             return False
         if bool(session.get("is_guest", False)):
-            return True
+            return sid in self.sid_accounts and self.sid_accounts[sid] == session.get("account_id")
         account_id = session.get("account_id")
         token_hash = session.get("account_session_hash")
         if not isinstance(account_id, str) or not isinstance(token_hash, str):
             return False
-        return account_store().session_is_active(account_id, token_hash)
+        active = await run_db(account_store().session_is_active, account_id, token_hash)
+        return active and self.sid_accounts.get(sid) == account_id
 
     async def _reject_stale_session(self, sid: str) -> dict[str, Any]:
         account_id = self.sid_accounts.get(sid)
@@ -1842,7 +1911,8 @@ class ArcadeRealtime:
                     ),
                     "is_guest": is_guest,
                 }
-            account = account_store().account_for_id(identity_id)
+            account = await run_db(account_store().account_for_id, identity_id)
+            await self._revalidate(sid)
             if account is None:
                 raise KeyError(identity_id)
             return {
@@ -1853,6 +1923,18 @@ class ArcadeRealtime:
             }
         except (KeyError, TypeError) as exc:
             raise ArcadeRoomError("登录状态无效，请重新登录") from exc
+
+    async def _persist_match(self, room: ArcadeRoom) -> None:
+        """Isolate the synchronous plugin contract from the live room."""
+        if room.recorded:
+            return
+        if not room.stats_eligible:
+            self._record_room(room)
+            return
+        snapshot = copy.deepcopy(room)
+        await run_db(self._record_room, snapshot)
+        if room.game_id == snapshot.game_id and snapshot.recorded:
+            room.recorded = True
 
     def _record_room(self, room: ArcadeRoom) -> None:
         if (
