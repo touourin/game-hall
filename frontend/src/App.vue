@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { WifiOff, X } from '@lucide/vue'
 import {
@@ -42,11 +42,28 @@ import { useArcadeStore } from './stores/arcade'
 import { useArcadeNavigation } from './composables/useArcadeNavigation'
 import AccountGate from './views/AccountGate.vue'
 import ArcadeHome from './views/ArcadeHome.vue'
-import SettingsModal from './components/SettingsModal.vue'
 import FriendCenter from './components/friends/FriendCenter.vue'
 import { provideFriendPanel } from './components/friends/friends'
 import UsernameMigrationModal from './components/UsernameMigrationModal.vue'
 import UiIconButton from './components/ui/UiIconButton.vue'
+
+const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))
+const refreshRequired = ref(false)
+const emailAvailable = ref(false)
+
+function onPreloadFailure(event: Event) {
+  event.preventDefault()
+  refreshRequired.value = true
+}
+
+async function refreshCapabilities() {
+  try {
+    const response = await fetch('/api/auth/capabilities', { cache: 'no-store' })
+    emailAvailable.value = response.ok && (await response.json()).emailVerification === true
+  } catch {
+    emailAvailable.value = false
+  }
+}
 
 const arcade = useArcadeStore()
 const route = useRoute()
@@ -510,6 +527,7 @@ async function unbindAccountEmail(code: string) {
 }
 
 function openSettings() {
+  void refreshCapabilities()
   emailInitialValue.value = account.value?.email ?? ''
   emailRequestedFor.value = ''
   emailError.value = null
@@ -541,6 +559,9 @@ async function logout() {
 }
 
 onMounted(async () => {
+  window.addEventListener('vite:preloadError', onPreloadFailure)
+  window.addEventListener('focus', refreshCapabilities)
+  void refreshCapabilities()
   socket.on('connect_error', checkMaintenance)
   socket.on('connect', clearMaintenance)
   try {
@@ -556,6 +577,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('vite:preloadError', onPreloadFailure)
+  window.removeEventListener('focus', refreshCapabilities)
   socket.off('connect_error', checkMaintenance)
   socket.off('connect', clearMaintenance)
   socket.off('account:replaced', handleAccountReplacement)
@@ -564,6 +587,10 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
+    <div v-if="refreshRequired && !maintenance" class="toast" role="alert">
+      <span>游戏资源加载失败，请刷新页面后重试。</span>
+      <button type="button" @click="retryConnection">刷新页面</button>
+    </div>
     <main v-if="maintenance" class="maintenance-notice" role="status">
       <h1>游戏大厅维护中</h1>
       <p>已开始的房间倒计时仍在继续，请稍后重试。</p>
@@ -573,6 +600,7 @@ onUnmounted(() => {
       v-else-if="accountState !== 'authenticated'"
       :busy="accountBusy || accountState === 'checking'"
       :error="accountError"
+      :email-available="emailAvailable"
       :registration-email-busy="registrationEmailBusy"
       :registration-email-error="registrationEmailError"
       :registration-email-message="registrationEmailMessage"
@@ -667,6 +695,7 @@ onUnmounted(() => {
       :account="account"
       :busy="accountBusy"
       :error="accountError"
+      :email-available="emailAvailable"
       :email-busy="emailBusy"
       :email-error="emailError"
       :email-message="emailMessage"

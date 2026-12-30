@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowLeft, MoonStar, KeyRound, LogIn, Mail, UserPlus, UserRound } from '@lucide/vue'
 import { currentScheme } from '../theme'
 import { ACCOUNT_USERNAME_PATTERN, isValidAccountUsername } from '../account'
@@ -9,6 +9,7 @@ import UiButton from '../components/ui/UiButton.vue'
 const props = defineProps<{
   busy: boolean
   error: string | null
+  emailAvailable?: boolean
   registrationEmailBusy?: boolean
   registrationEmailError?: string | null
   registrationEmailMessage?: string | null
@@ -53,7 +54,10 @@ const showUsernameError = computed(() => (
   && normalizedUsername.value !== ''
   && !ACCOUNT_USERNAME_PATTERN.test(normalizedUsername.value)
 ))
-const normalizedRegistrationEmail = computed(() => registrationEmail.value.trim())
+const normalizedRegistrationEmail = computed(() => props.emailAvailable ? registrationEmail.value.trim() : '')
+watch(() => props.emailAvailable, (enabled) => {
+  if (!enabled && mode.value === 'reset') switchMode('login')
+})
 const registrationEmailValid = computed(() => (
   normalizedRegistrationEmail.value === ''
   || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedRegistrationEmail.value)
@@ -331,7 +335,7 @@ function submit() {
         </div>
 
         <div
-          v-if="mode === 'register'"
+          v-if="mode === 'register' && emailAvailable"
           class="registration-email-row"
           :class="{ 'with-code': registrationEmailVerifiedForInput }"
         >
@@ -369,7 +373,7 @@ function submit() {
         </div>
 
         <button
-          v-if="mode === 'login'"
+          v-if="mode === 'login' && emailAvailable"
           type="button"
           class="forgot-password-button"
           data-ui-interaction="choice"

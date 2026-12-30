@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import secrets
 import time
 from contextlib import suppress
@@ -34,6 +35,7 @@ from .games.registry import GAME_CATALOG, GAME_NAMES, game_registration
 from .email_delivery import (
     EmailDeliveryError,
     EmailDeliveryUnavailable,
+    EmailPolicy,
     email_policy,
     send_verification_email,
     smtp_settings,
@@ -176,6 +178,10 @@ async def log_http_request(request: Request, call_next):
     else:
         duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
+        if response.status_code in (200, 304) and FINGERPRINTED_ASSET.fullmatch(raw_path):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
         if raw_path.startswith("/api/friends"):
             response.headers["Cache-Control"] = "private, no-store"
         log_level = (
@@ -374,6 +380,24 @@ def _account_error_status(error: AccountError) -> int:
     return status.HTTP_400_BAD_REQUEST
 
 
+def delivery_policy() -> EmailPolicy:
+    try:
+        smtp_settings()
+        return email_policy()
+    except EmailDeliveryUnavailable as error:
+        raise HTTPException(503, "邮箱验证码服务暂不可用，请稍后再试") from error
+
+
+@api.get("/api/auth/capabilities")
+def auth_capabilities(response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        delivery_policy()
+    except HTTPException:
+        return {"emailVerification": False}
+    return {"emailVerification": True}
+
+
 async def _deliver_email_challenge(challenge: EmailChallenge) -> None:
     policy = email_policy()
     try:
@@ -396,7 +420,7 @@ async def _deliver_email_challenge(challenge: EmailChallenge) -> None:
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
+            detail="验证码发送失败，请稍后重试",
         ) from error
 
 
@@ -469,17 +493,11 @@ async def request_registration_email_code(
 ) -> dict:
     require_front_door(game_hall_access)
     try:
-        smtp_settings()
-        policy = email_policy()
+        policy = delivery_policy()
         challenge = account_store().begin_registration_email_verification(
             payload.email,
             policy,
         )
-    except EmailDeliveryUnavailable as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
-        ) from error
     except AccountError as error:
         raise HTTPException(
             status_code=_account_error_status(error),
@@ -540,17 +558,11 @@ async def request_password_reset_code(
 ) -> dict:
     require_front_door(game_hall_access)
     try:
-        smtp_settings()
-        policy = email_policy()
+        policy = delivery_policy()
         challenge = account_store().begin_password_reset(
             payload.identifier,
             policy,
         )
-    except EmailDeliveryUnavailable as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
-        ) from error
     except AccountError as error:
         raise HTTPException(
             status_code=_account_error_status(error),
@@ -652,18 +664,12 @@ async def request_email_binding_code(
 ) -> dict:
     account = require_account_session(authorization, game_hall_access)
     try:
-        smtp_settings()
-        policy = email_policy()
+        policy = delivery_policy()
         challenge = account_store().begin_email_binding(
             account.id,
             payload.email,
             policy,
         )
-    except EmailDeliveryUnavailable as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
-        ) from error
     except AccountError as error:
         raise HTTPException(
             status_code=_account_error_status(error),
@@ -727,17 +733,11 @@ async def request_email_unbind_code(
 ) -> dict:
     account = require_account_session(authorization, game_hall_access)
     try:
-        smtp_settings()
-        policy = email_policy()
+        policy = delivery_policy()
         challenge = account_store().begin_email_unbinding(
             account.id,
             policy,
         )
-    except EmailDeliveryUnavailable as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
-        ) from error
     except AccountError as error:
         raise HTTPException(
             status_code=_account_error_status(error),
@@ -1063,6 +1063,7 @@ def match_detail(
     return {"ok": True, "match": match}
 
 
+FINGERPRINTED_ASSET = re.compile(r"/assets/[^/]+-[a-zA-Z0-9_-]{8}\.[a-zA-Z0-9]+")
 frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 assets_dir = frontend_dist / "assets"
 retired_avatar_paths = {

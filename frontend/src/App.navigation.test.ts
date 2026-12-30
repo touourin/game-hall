@@ -294,3 +294,16 @@ it('keeps login and seat details on a maintenance response', async () => {
   expect(localStorage.getItem('game-hall:account-token')).toBe('navigation-test')
   expect(localStorage.getItem('game-hall:arcade-session')).toContain('KEEP')
 })
+
+it('offers an explicit refresh for a missing chunk without clearing the room', async () => {
+  const app = await openApp('/')
+  const saved = '{"roomCode":"KEEP","gameKey":"gomoku"}'
+  localStorage.setItem('game-hall:arcade-session', saved)
+  const failure = new Event('vite:preloadError', { cancelable: true })
+  window.dispatchEvent(failure)
+  window.dispatchEvent(new Event('vite:preloadError'))
+  await flushPromises()
+  expect(failure.defaultPrevented).toBe(true)
+  expect(app.wrapper.text()).toContain('刷新页面')
+  expect(localStorage.getItem('game-hall:arcade-session')).toBe(saved)
+})

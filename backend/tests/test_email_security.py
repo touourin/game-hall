@@ -243,3 +243,24 @@ def test_registration_email_verification_and_unbinding_api(
     assert unbound.json()["account"]["email"] is None
     assert unbound.json()["account"]["emailVerified"] is False
     assert reset_requested.json()["sent"] is False
+
+
+def test_public_capabilities_and_old_client_errors_do_not_expose_smtp(monkeypatch):
+    monkeypatch.delenv("SMTP_USER", raising=False)
+    monkeypatch.delenv("SMTP_PASS", raising=False)
+    client = TestClient(api)
+    res = client.get("/api/auth/capabilities")
+    assert res.json() == {"emailVerification": False}
+    assert res.headers["Cache-Control"] == "no-store"
+    for path, body in [
+        ("register/email/code", {"email": "player@example.com"}),
+        ("password-reset/code", {"identifier": "test_user"}),
+    ]:
+        failure = client.post("/api/auth/" + path, json=body,
+                              headers={"X-Game-Hall-Access": access_token()})
+        assert failure.status_code == 503 and "SMTP" not in failure.text
+    monkeypatch.setenv("SMTP_USER", "user@example.com")
+    monkeypatch.setenv("SMTP_PASS", "dummy")
+    assert client.get("/api/auth/capabilities").json() == {"emailVerification": True}
+    monkeypatch.setenv("SMTP_PORT", "invalid")
+    assert client.get("/api/auth/capabilities").json() == {"emailVerification": False}
