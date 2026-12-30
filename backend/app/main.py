@@ -84,6 +84,7 @@ def validate_record_query(
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     log_dir = configure_logging()
+    restored = False
     cleanup_task: asyncio.Task[None] | None = None
     warmup_task: asyncio.Task[None] | None = None
     try:
@@ -98,6 +99,7 @@ async def lifespan(_: FastAPI):
         account_store().initialize()
         arcade_realtime.engines["deepwild"].saves = DeepwildSaves(account_store().engine)
         await restore_room_state()
+        restored = True
         warmup_task = asyncio.create_task(
             warm_game_engines(),
             name="game-engine-warmup",
@@ -125,12 +127,15 @@ async def lifespan(_: FastAPI):
             cleanup_task.cancel()
             with suppress(asyncio.CancelledError):
                 await cleanup_task
-        await close_game_engines()
-        for room in arcade_realtime.rooms.rooms.values():
-            if room.game_key == "deepwild":
-                arcade_realtime.engines["deepwild"].checkpoint_room(room)
-        await persist_room_state()
-        await close_room_state_store()
+        try:
+            await close_game_engines()
+            if restored:
+                for room in arcade_realtime.rooms.rooms.values():
+                    if room.game_key == "deepwild":
+                        arcade_realtime.engines["deepwild"].checkpoint_room(room)
+                await persist_room_state()
+        finally:
+            await close_room_state_store()
         logger.info(
             "Game hall stopped",
             extra={"event": "application.stopped"},

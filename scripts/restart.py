@@ -35,6 +35,7 @@ from ingress import (
     normalize_public_domain,
     parse_container_inspection,
     published_app_binding as parse_published_app_binding,
+    validate_compose_selection,
 )
 
 
@@ -311,6 +312,7 @@ def validate_environment() -> None:
 
 
 def validate_ingress_environment(ingress: IngressConfig) -> None:
+    validate_compose_selection(ingress)
     for compose_file in ingress.compose_files:
         if not compose_file.is_file():
             fail(f"{compose_file.name} was not found in {PROJECT_DIR}")
@@ -576,8 +578,11 @@ def activate_runtime(ingress: IngressConfig, *, restart_only: bool) -> None:
                 "-d",
                 "--no-build",
                 "--no-deps",
-                "--force-recreate",
                 HTTPS_SERVICE,
+            )
+            run_compose(
+                ingress, "exec", "-T", HTTPS_SERVICE, "caddy", "reload",
+                "--config", "/etc/caddy/Caddyfile",
             )
         return
 
@@ -631,7 +636,8 @@ def restart_application(ingress: IngressConfig, *, timeout: int) -> None:
 def suspended_runtime_services(
     ingress: IngressConfig = HTTP_INGRESS,
 ) -> Iterator[None]:
-    services = [*ingress.services[::-1], "mysql", "redis"]
+    # Keep the error page available even while Redis and the app are down.
+    services = [APPLICATION_SERVICE, "mysql", "redis"]
     log("Stopping runtime services during the low-memory build")
     try:
         run_compose(
@@ -649,7 +655,7 @@ def suspended_runtime_services(
             "start",
             "mysql",
             "redis",
-            *ingress.services,
+            APPLICATION_SERVICE,
             check=False,
         )
         raise

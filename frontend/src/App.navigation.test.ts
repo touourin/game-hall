@@ -281,3 +281,16 @@ it('does not restore a late room reply after returning to the category during en
   expect(store.snapshot).toBeNull()
   expect(store.activeRoomCode).toBe('TEST')
 })
+
+it('keeps login and seat details on a maintenance response', async () => {
+  localStorage.setItem('game-hall:arcade-session', '{"roomCode":"KEEP","gameKey":"gomoku"}')
+  mocks.validateAccountToken.mockRejectedValue(new Error('maintenance'))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, {
+    status: 503,
+    headers: { 'X-Game-Hall-Maintenance': '1' },
+  })))
+  const app = await openApp('/')
+  expect(app.wrapper.text()).toContain('游戏大厅维护中')
+  expect(localStorage.getItem('game-hall:account-token')).toBe('navigation-test')
+  expect(localStorage.getItem('game-hall:arcade-session')).toContain('KEEP')
+})

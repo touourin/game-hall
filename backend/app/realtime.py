@@ -35,30 +35,35 @@ arcade_realtime.bind(sio)
 room_state_store = RedisRoomStateStore(redis_connection_url)
 
 
-async def restore_room_state() -> None:
-    state = await room_state_store.load()
-    if state is None:
-        return
-
+def snapshot_rooms(state: dict[str, Any]) -> dict[str, ArcadeRoom]:
+    """Reject a partial snapshot before touching runtime state or its timers."""
+    legacy = {
+        key: engine.restore_legacy_rooms
+        for key, engine in arcade_realtime.engines.items()
+        if callable(getattr(engine, "restore_legacy_rooms", None))
+    }
+    sections = set(state) - {"version"}
+    if not sections or sections - {"arcade", *legacy}:
+        raise ValueError("Missing or unknown room section")
     restored: dict[str, ArcadeRoom] = {}
-    saved_arcade_rooms = state.get("arcade")
-    if isinstance(saved_arcade_rooms, dict):
-        restored.update(
-            {
-                code: room
-                for code, room in saved_arcade_rooms.items()
-                if isinstance(code, str) and isinstance(room, ArcadeRoom)
-            }
-        )
+    for section in sections:
+        raw = state[section]
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid room collection")
+        rooms = raw if section == "arcade" else legacy[section](state)
+        if rooms.keys() != raw.keys() or restored.keys() & rooms.keys():
+            raise ValueError("Incomplete or duplicated legacy room")
+        for code, room in rooms.items():
+            if (not isinstance(code, str) or not code or not isinstance(room, ArcadeRoom)
+                    or room.code != code or room.game_key not in arcade_realtime.engines):
+                raise ValueError("Invalid room code, type or game")
+            if not room.players or len({p.id for p in room.players}) != len(room.players):
+                raise ValueError("Invalid players in room")
+            restored[code] = room
+    return restored
 
-    for engine in arcade_realtime.engines.values():
-        restore_legacy_rooms = getattr(engine, "restore_legacy_rooms", None)
-        if not callable(restore_legacy_rooms):
-            continue
-        for code, room in restore_legacy_rooms(state).items():
-            restored.setdefault(code, room)
 
-    restored_at = datetime.now(timezone.utc)
+def prepare_rooms(restored: dict[str, ArcadeRoom], restored_at: datetime) -> None:
     for room in restored.values():
         room.lock = asyncio.Lock()
         room.reset_lobby_consent()
@@ -91,10 +96,24 @@ async def restore_room_state() -> None:
             room.stats_eligible = False
         if had_connected_human:
             room.all_humans_offline_since = restored_at
+
+
+async def restore_room_state() -> None:
+    state = await room_state_store.load()
+    if state is None:
+        return
+    restored = snapshot_rooms(state)
+    restored_at = datetime.now(timezone.utc)
+    prepare_rooms(restored, restored_at)
     arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
-    # Persist the first disconnect time too, so repeated restarts cannot extend it.
+    room_state_store.ready = True
+    # Persist the initial disconnect time before any game tasks can start.
     if restored:
-        await persist_room_state()
+        try:
+            await persist_room_state()
+        except BaseException:
+            room_state_store.ready = False
+            raise
 
 
 async def persist_room_state() -> None:
@@ -131,7 +150,10 @@ async def maintain_game_rooms() -> None:
                 "Room maintenance iteration failed",
                 extra={"event": "maintenance.failed"},
             )
-        await persist_room_state()
+        try:
+            await persist_room_state()
+        except Exception:
+            logger.exception("Room persistence failed", extra={"event": "room.save_failed"})
 
 
 @sio.event

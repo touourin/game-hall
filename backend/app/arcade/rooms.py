@@ -332,8 +332,8 @@ class ArcadeRoomManager:
 
     def restore_rooms(self, rooms: dict[str, ArcadeRoom], *, now: datetime) -> None:
         """Discard abandoned snapshots before rebuilding the account index."""
-        self.rooms = {}
-        self._seats.clear()
+        active: dict[str, ArcadeRoom] = {}
+        seats: dict[str, tuple[ArcadeRoom, ArcadePlayer]] = {}
         # Legacy saves can still contain a forfeited player's historical seat.
         for room in sorted(
             rooms.values(), key=lambda item: (item.started_at or "", item.revision, item.code)
@@ -343,9 +343,12 @@ class ArcadeRoomManager:
             if not players or self._expired(room, now):
                 self._log_expiry(room)
                 continue
-            self.rooms[room.code] = room
+            active[room.code] = room
             for player in players:
-                self._seats[player.account_id] = (room, player)
+                if not player.account_id or player.account_id in seats:
+                    raise ValueError("Invalid or duplicated active account seat")
+                seats[player.account_id] = (room, player)
+        self.rooms, self._seats = active, seats
 
     def _forget_seat(self, room: ArcadeRoom, player: ArcadePlayer) -> None:
         # Pruning results of an earlier game must never release a newer seat.

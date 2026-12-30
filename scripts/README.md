@@ -29,6 +29,7 @@ GAME_HALL_PORT=10618
 
 ```dotenv
 HTTPS_ENABLED=1
+COMPOSE_FILE=compose.yaml:compose.https.yaml
 HTTPS_DOMAIN=departedspirit.com
 HTTPS_BACKEND_PORT=10618
 ```
@@ -40,11 +41,14 @@ Caddy 会自动签发、续期证书并将 HTTP 重定向到 HTTPS，证书保�
 volume 中，应用重建不会丢失；反向代理直接连接 Compose 内的 `app:8000`，因此
 Socket.IO/WebSocket 无需额外配置。
 
-基础服务定义保存在 `compose.yaml`。`compose.override.yaml` 是 Docker Compose
-自动加载的默认 HTTP 入口，因此原来的 `docker compose up` 用法仍保持 HTTP 直连；
-HTTPS 入口独立存放在 `compose.https.yaml`，只由部署脚本显式选择。两种入口不会
-在同一次脚本运行中向应用注入冲突端口，也不会临时改写 `GAME_HALL_PORT`。已经启用
-HTTPS 的服务器必须使用部署脚本，不应直接执行默认的 `docker compose up`。
+生产机通过 `COMPOSE_FILE` 让默认 Compose 和部署脚本使用同一组文件。用
+`docker compose config --services` 检查是否包含 `caddy`。切回开发用的 HTTP
+时移除该变量，恢复默认加载 `compose.override.yaml`。脚本在部署前检查两者是否一致。
+
+HTTPS 维护时在项目目录执行 `mkdir -p .maintenance && touch .maintenance/enabled`。
+先确认首页、接口和新实时连接均返回带 `X-Game-Hall-Maintenance: 1` 的 503。
+已建立的连接需要单独排空并停止旧应用。代理不依赖应用启动，低内存构建期间保持运行。
+在本机检查应用健康、房间与席位，确认允许开放后才移除标记文件。重启代理不会解除维护。
 
 启用前必须让 `HTTPS_DOMAIN` 的 DNS 记录指向服务器，并在云安全组中放行 TCP
 `80` 和 `443`。`HTTPS_DOMAIN` 只能填写域名，不能包含 `https://`、路径、端口、

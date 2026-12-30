@@ -1,4 +1,33 @@
+(maintenance) {
+	header {
+		Cache-Control "no-store"
+		Retry-After "30"
+		X-Game-Hall-Maintenance "1"
+	}
+	@backend path /api /api/* /socket.io /socket.io/*
+	handle @backend {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"code":"maintenance","detail":"游戏大厅维护中，请稍后再试"}` 503
+	}
+	handle {
+		header Content-Type "text/html; charset=utf-8"
+		respond `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>游戏大厅维护中</title><style>body{font:1rem system-ui;text-align:center;margin:25vh 1rem;color:#202b42}button{font:inherit;padding:.5rem 1.4rem}</style><h1>游戏大厅维护中</h1><p>请稍后再试。已开始的房间倒计时仍在继续。</p><button onclick="location.reload()">重新连接</button></html>` 503
+	}
+}
+
 {$HTTPS_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy app:8000
+	@paused file {
+		root /etc/game-hall
+		try_files /enabled
+	}
+	handle @paused {
+		import maintenance
+	}
+	handle {
+		reverse_proxy app:8000
+	}
+	handle_errors 502 503 504 {
+		import maintenance
+	}
 }

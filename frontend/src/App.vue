@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { WifiOff, X } from '@lucide/vue'
 import {
@@ -56,6 +56,28 @@ const activeAccountToken = ref('')
 const accountState = ref<'checking' | 'locked' | 'authenticated'>('checking')
 const accountBusy = ref(false)
 const accountError = ref<string | null>(null)
+const maintenance = ref(false)
+let nextHealthCheck = 0
+
+async function checkMaintenance() {
+  if (Date.now() < nextHealthCheck) return
+  nextHealthCheck = Date.now() + 5000
+  try {
+    const response = await fetch('/api/health', { cache: 'no-store' })
+    maintenance.value = response.status === 503
+      && response.headers.get('X-Game-Hall-Maintenance') === '1'
+  } catch {
+    // A network outage alone is not evidence of planned maintenance.
+  }
+}
+
+function clearMaintenance() {
+  maintenance.value = false
+}
+
+function retryConnection() {
+  window.location.reload()
+}
 const account = ref<AccountProfile | null>(null)
 const showSettings = ref(false)
 const friendPanel = provideFriendPanel()
@@ -135,6 +157,9 @@ async function continueAfterAccess(token: string) {
     } catch (caught) {
       accountError.value =
         caught instanceof Error ? caught.message : '无法验证登录状态'
+      accountState.value = 'locked'
+      void checkMaintenance()
+      return
     }
   }
   clearAccountToken()
@@ -516,22 +541,36 @@ async function logout() {
 }
 
 onMounted(async () => {
+  socket.on('connect_error', checkMaintenance)
+  socket.on('connect', clearMaintenance)
   try {
     const token = await ensureAccessToken()
     await continueAfterAccess(token)
   } catch (caught) {
+    void checkMaintenance()
     accountState.value = 'locked'
     accountError.value = caught instanceof Error
       ? caught.message
       : '无法连接服务器，请稍后重试'
   }
 })
+
+onUnmounted(() => {
+  socket.off('connect_error', checkMaintenance)
+  socket.off('connect', clearMaintenance)
+  socket.off('account:replaced', handleAccountReplacement)
+})
 </script>
 
 <template>
   <div class="app-shell">
+    <main v-if="maintenance" class="maintenance-notice" role="status">
+      <h1>游戏大厅维护中</h1>
+      <p>已开始的房间倒计时仍在继续，请稍后重试。</p>
+      <button type="button" @click="retryConnection">重新连接</button>
+    </main>
     <AccountGate
-      v-if="accountState !== 'authenticated'"
+      v-else-if="accountState !== 'authenticated'"
       :busy="accountBusy || accountState === 'checking'"
       :error="accountError"
       :registration-email-busy="registrationEmailBusy"
@@ -661,3 +700,11 @@ onMounted(async () => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.maintenance-notice {
+  margin: 25vh auto 0;
+  padding: 1rem;
+  text-align: center;
+}
+</style>

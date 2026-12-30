@@ -16,4 +16,6 @@ game-hall-community-games/*/backend/bin
 tmp
 output
 .data
+.maintenance
+third_party_games
 *.pyc

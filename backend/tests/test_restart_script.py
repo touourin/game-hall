@@ -362,7 +362,7 @@ def test_invalid_https_ingress_config_fails(
         restart.load_ingress_config(dotenv)
 
 
-def test_https_restart_recreates_private_app_then_caddy(monkeypatch) -> None:
+def test_https_restart_recreates_private_app_and_reloads_proxy(monkeypatch) -> None:
     restart = load_restart_script()
     calls: list[tuple[list[str], dict[str, object]]] = []
     ingress = restart.IngressConfig(
@@ -381,18 +381,14 @@ def test_https_restart_recreates_private_app_then_caddy(monkeypatch) -> None:
 
     restart.activate_runtime(ingress, restart_only=True)
 
-    assert [call[0][-1] for call in calls] == ["app", "caddy"]
+    prefix = restart.compose_command(ingress)
+    assert [cmd[len(prefix):] for cmd, _ in calls] == [
+        ["up", "-d", "--no-build", "--no-deps", "--force-recreate", "app"],
+        ["up", "-d", "--no-build", "--no-deps", "caddy"],
+        ["exec", "-T", "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile"],
+    ]
     for command, options in calls:
-        prefix = restart.compose_command(ingress)
         assert command[: len(prefix)] == prefix
-        assert command[len(prefix) :] == [
-            "up",
-            "-d",
-            "--no-build",
-            "--no-deps",
-            "--force-recreate",
-            command[-1],
-        ]
         environment = options["env"]
         assert isinstance(environment, dict)
         assert environment["HTTPS_BACKEND_PORT"] == "10618"
@@ -944,3 +940,25 @@ def test_low_memory_entrypoint_reuses_the_restart_deployer() -> None:
     assert "LOW_MEMORY_BUILD_PROFILE" in entrypoint
     assert "run_cli(build_profile=LOW_MEMORY_BUILD_PROFILE)" in entrypoint
     assert '"build:assets": "npm run plugins:sync && vite build"' in frontend_package
+
+
+def test_https_compose_default_and_proxy_independent_of_application(monkeypatch, tmp_path):
+    restart = load_restart_script()
+    module = ingress_module(restart)
+    monkeypatch.delenv("COMPOSE_FILE", raising=False)
+    monkeypatch.delenv("COMPOSE_PATH_SEPARATOR", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("HTTPS_ENABLED=1\n")
+    with pytest.raises(RuntimeError, match="COMPOSE_FILE"):
+        module.validate_compose_selection(restart.HTTPS_COMPOSE_LAYOUT, env)
+    env.write_text("COMPOSE_FILE=compose.yaml:compose.https.yaml\n")
+    module.validate_compose_selection(restart.HTTPS_COMPOSE_LAYOUT, env)
+    with pytest.raises(RuntimeError, match="COMPOSE_FILE"):
+        module.validate_compose_selection(restart.HTTP_INGRESS, env)
+    assert "depends_on:" not in module.HTTPS_COMPOSE_FILE.read_text()
+    calls = []
+    monkeypatch.setattr(restart, "run_compose", lambda *a, **kw: calls.append(a))
+    with pytest.raises(RuntimeError, match="build"):
+        with restart.suspended_runtime_services(restart.HTTPS_COMPOSE_LAYOUT):
+            raise RuntimeError("build")
+    assert len(calls) == 2 and all("caddy" not in args for args in calls)
