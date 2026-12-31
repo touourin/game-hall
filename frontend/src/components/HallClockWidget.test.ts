@@ -5,7 +5,7 @@ import HallClockWidget from './HallClockWidget.vue'
 describe('HallClockWidget', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-08-20T15:42:30+08:00'))
+    vi.setSystemTime(new Date('2026-08-20T15:42:30'))
   })
 
   afterEach(() => vi.useRealTimers())
