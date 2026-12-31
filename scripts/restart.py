@@ -14,7 +14,7 @@ import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ingress import (
@@ -40,11 +40,15 @@ from ingress import (
 
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+APPLICATION_IMAGE = "game-hall-app:local"
+MIGRATE_SERVICE = "migrate"
 DEFAULT_HEALTH_TIMEOUT = 120
 DEFAULT_BUILD_TIMEOUT = 30 * 60
 BUILD_HEARTBEAT_INTERVAL = 30
 LOW_MEMORY_BUILD_THRESHOLD_BYTES = 2 * 1024**3
 MINIMUM_LOW_MEMORY_SWAP_BYTES = 1024**3
+MINIMUM_BUILD_DISK_BYTES = 6 * 1024**3
+BUILD_CACHE_KEEP_STORAGE = "4GB"
 DEPLOY_BRANCH = "main"
 PLUGIN_VALIDATION_MODULE = "backend.app.games.validate_plugins"
 DEPLOYMENT_LOCK_PATH = Path(tempfile.gettempdir()) / (
@@ -126,7 +130,85 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         metavar="SECONDS",
         help=f"health-check timeout (default: {DEFAULT_HEALTH_TIMEOUT})",
     )
+    parser.add_argument(
+        "--prune-cache",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "prune dangling images and Docker build cache after a healthy build "
+            "deploy (enabled by default in /opt/game-hall)"
+        ),
+    )
+    parser.add_argument(
+        "--frontend-validation",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "run full frontend type, icon, and theme validation during image "
+            "build (skipped by default in /opt/game-hall)"
+        ),
+    )
     return parser.parse_args(argv)
+
+
+def is_production_root() -> bool:
+    try:
+        return PROJECT_DIR.resolve() == PRODUCTION_ROOT.resolve()
+    except OSError:
+        return PROJECT_DIR == PRODUCTION_ROOT
+
+
+def should_prune_cache(args: argparse.Namespace) -> bool:
+    prune_cache = getattr(args, "prune_cache", None)
+    if prune_cache is not None:
+        return bool(prune_cache)
+    return is_production_root()
+
+
+def resolve_build_profile(
+    build_profile: BuildProfile,
+    args: argparse.Namespace,
+) -> BuildProfile:
+    frontend_validation = getattr(args, "frontend_validation", None)
+    if frontend_validation is not None:
+        validate_frontend = bool(frontend_validation)
+    elif is_production_root():
+        validate_frontend = False
+    else:
+        validate_frontend = build_profile.validate_frontend
+    return replace(build_profile, validate_frontend=validate_frontend)
+
+
+def validate_execution_permissions() -> None:
+    if os.geteuid() == 0:
+        return
+    protected_paths = (
+        PROJECT_DIR,
+        PROJECT_DIR / ".git",
+        PROJECT_DIR / ".env",
+        PROJECT_DIR / "Caddyfile",
+        PROJECT_DIR / "compose.yaml",
+        PROJECT_DIR / "compose.https.yaml",
+        PROJECT_DIR / "compose.override.yaml",
+    )
+    requires_root = is_production_root()
+    if not requires_root:
+        for path in protected_paths:
+            try:
+                if path.lstat().st_uid == 0:
+                    requires_root = True
+                    break
+            except FileNotFoundError:
+                continue
+            except PermissionError:
+                requires_root = True
+                break
+    if requires_root:
+        fail(
+            f"Root privileges are required to deploy or restart in "
+            f"{PRODUCTION_ROOT} or against root-owned project files; "
+            "re-run with sudo."
+        )
 
 
 def log(message: str) -> None:
@@ -247,7 +329,7 @@ def managed_deployment() -> bool:
 
 @contextmanager
 def deployment_lock() -> Iterator[None]:
-    production = PROJECT_DIR == PRODUCTION_ROOT or managed_deployment()
+    production = is_production_root() or managed_deployment()
     path = RELEASE_LOCK_PATH if production else DEPLOYMENT_LOCK_PATH
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "r+", encoding="utf-8") as lock_file:
@@ -423,17 +505,96 @@ def update_sources() -> bool:
 def reexec_updated_entrypoint(args: argparse.Namespace) -> None:
     entrypoint = Path(sys.argv[0]).resolve()
     log("Restarting the deployment command with the updated source code")
-    os.execv(
+    command = [
         sys.executable,
-        [
-            sys.executable,
-            str(entrypoint),
-            "--no-pull",
-            "--build-timeout",
-            str(args.build_timeout),
-            "--timeout",
-            str(args.timeout),
-        ],
+        str(entrypoint),
+        "--no-pull",
+        "--build-timeout",
+        str(args.build_timeout),
+        "--timeout",
+        str(args.timeout),
+    ]
+    prune_cache = getattr(args, "prune_cache", None)
+    if prune_cache is True:
+        command.append("--prune-cache")
+    elif prune_cache is False:
+        command.append("--no-prune-cache")
+    frontend_validation = getattr(args, "frontend_validation", None)
+    if frontend_validation is True:
+        command.append("--frontend-validation")
+    elif frontend_validation is False:
+        command.append("--no-frontend-validation")
+    os.execv(sys.executable, command)
+
+
+def docker_root_dir() -> Path | None:
+    result = run(
+        ["docker", "info", "--format", "{{.DockerRootDir}}"],
+        capture_output=True,
+        check=False,
+    )
+    if result is None or getattr(result, "returncode", 1) != 0:
+        return None
+    raw_path = (getattr(result, "stdout", "") or "").strip()
+    if not raw_path:
+        return None
+    path = Path(raw_path)
+    try:
+        if not path.exists():
+            return None
+    except OSError:
+        return None
+    return path
+
+
+def validate_build_disk_space(
+    minimum_bytes: int = MINIMUM_BUILD_DISK_BYTES,
+) -> None:
+    candidates: list[Path] = []
+    if PROJECT_DIR.exists():
+        candidates.append(PROJECT_DIR)
+    docker_root = docker_root_dir()
+    if docker_root is not None:
+        candidates.append(docker_root)
+
+    seen_paths: set[Path] = set()
+    for path in candidates:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        if resolved in seen_paths:
+            continue
+        seen_paths.add(resolved)
+        free = shutil.disk_usage(path).free
+        if free < minimum_bytes:
+            raise RuntimeError(
+                "Insufficient disk space for application image build: need at "
+                f"least {format_memory(minimum_bytes)} free, detected "
+                f"{format_memory(free)} free at {path}; clean up unused Docker "
+                "artifacts or free disk space before deploying (--restart-only "
+                "remains available)."
+            )
+
+
+def resolve_git_revision(repo_dir: Path) -> str:
+    # Check .git directly so an uninitialized submodule never walks up to parent.
+    if not (repo_dir / ".git").exists():
+        return ""
+    result = run(
+        ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if result is None or getattr(result, "returncode", 1) != 0:
+        return ""
+    return (getattr(result, "stdout", "") or "").strip()
+
+
+def resolve_build_revisions() -> tuple[str, str]:
+    return (
+        resolve_git_revision(PROJECT_DIR),
+        resolve_git_revision(PROJECT_DIR / "game-hall-community-games"),
     )
 
 
@@ -442,9 +603,18 @@ def build_application_image(
     *,
     build_profile: BuildProfile = VERIFIED_BUILD_PROFILE,
     ingress: IngressConfig = HTTP_INGRESS,
+    main_revision: str | None = None,
+    community_revision: str | None = None,
 ) -> None:
+    validate_build_disk_space()
     memory = read_memory_info()
     validate_build_memory(memory)
+    if main_revision is None or community_revision is None:
+        detected_main, detected_community = resolve_build_revisions()
+        if main_revision is None:
+            main_revision = detected_main
+        if community_revision is None:
+            community_revision = detected_community
     low_memory_build = (
         build_profile.force_serial_stages
         or low_memory_build_required(memory)
@@ -474,6 +644,12 @@ def build_application_image(
         )
         arguments.extend(
             ["--build-arg", "FRONTEND_BUILD_VALIDATION=0"]
+        )
+    if main_revision:
+        arguments.extend(["--build-arg", f"MAIN_REVISION={main_revision}"])
+    if community_revision:
+        arguments.extend(
+            ["--build-arg", f"COMMUNITY_REVISION={community_revision}"]
         )
     arguments.append(APPLICATION_SERVICE)
 
@@ -522,9 +698,79 @@ def inspect_container(container: str) -> dict[str, object] | None:
         capture_output=True,
         check=False,
     )
-    if result.returncode != 0:
+    if result is None or getattr(result, "returncode", 1) != 0:
         return None
-    return parse_container_inspection(result.stdout)
+    return parse_container_inspection(getattr(result, "stdout", "") or "")
+
+
+def snapshot_application_image() -> str | None:
+    inspection = inspect_container(APPLICATION_CONTAINER)
+    if isinstance(inspection, dict):
+        image_id = inspection.get("Image")
+        if isinstance(image_id, str) and image_id.strip():
+            return image_id.strip()
+
+    result = run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", APPLICATION_IMAGE],
+        capture_output=True,
+        check=False,
+    )
+    if result is None or getattr(result, "returncode", 1) != 0:
+        return None
+    image_id = (getattr(result, "stdout", "") or "").strip()
+    return image_id or None
+
+
+def restore_application_image(image_id: str) -> None:
+    run(["docker", "image", "tag", image_id, APPLICATION_IMAGE])
+
+
+def cleanup_exited_migrate_container(ingress: IngressConfig) -> None:
+    result = run_compose(
+        ingress,
+        "ps",
+        "--all",
+        "--quiet",
+        MIGRATE_SERVICE,
+        capture_output=True,
+        check=False,
+    )
+    if result is None or getattr(result, "returncode", 1) != 0:
+        return
+    if not (getattr(result, "stdout", "") or "").strip():
+        return
+    run_compose(ingress, "rm", "--force", MIGRATE_SERVICE, check=False)
+
+
+def cleanup_docker_artifacts(
+    *,
+    keep_storage: str = BUILD_CACHE_KEEP_STORAGE,
+) -> None:
+    log("Cleaning up dangling images and Docker build cache")
+    image_result = run(["docker", "image", "prune", "--force"], check=False)
+    if image_result is not None and getattr(image_result, "returncode", 0) != 0:
+        print(
+            "Warning: failed to prune dangling Docker images",
+            file=sys.stderr,
+            flush=True,
+        )
+    builder_result = run(
+        [
+            "docker",
+            "builder",
+            "prune",
+            "--force",
+            "--keep-storage",
+            keep_storage,
+        ],
+        check=False,
+    )
+    if builder_result is not None and getattr(builder_result, "returncode", 0) != 0:
+        print(
+            "Warning: failed to prune Docker build cache",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 def published_app_binding() -> tuple[str, int] | None:
@@ -620,6 +866,8 @@ def replace_runtime(
     timeout: int,
     restart_only: bool,
     previous_ingress: IngressConfig | None = None,
+    previous_image_id: str | None = None,
+    restore_dependencies: bool = False,
 ) -> None:
     previous = previous_ingress or detect_running_ingress(ingress)
     try:
@@ -627,15 +875,33 @@ def replace_runtime(
             activate_runtime(ingress, restart_only=restart_only)
         wait_until_healthy(timeout, ingress)
     except BaseException:
-        if previous != ingress:
-            log("Restoring the previous ingress after the failed switch")
+        if previous != ingress or previous_image_id is not None:
+            if previous_image_id is not None:
+                log(
+                    "Restoring the previous application image and runtime "
+                    "after deployment failure"
+                )
+            else:
+                log("Restoring the previous ingress after the failed switch")
             try:
+                if previous_image_id is not None:
+                    restore_application_image(previous_image_id)
+                if restore_dependencies:
+                    run_compose(
+                        previous,
+                        "up",
+                        "-d",
+                        "--no-build",
+                        "mysql",
+                        "redis",
+                        check=False,
+                    )
                 activate_runtime(previous, restart_only=True)
                 wait_until_healthy(DEFAULT_HEALTH_TIMEOUT, previous)
-                print("Previous ingress restored successfully.", flush=True)
+                print("Previous runtime restored successfully.", flush=True)
             except BaseException as rollback_error:
                 print(
-                    f"Warning: automatic ingress rollback failed: {rollback_error}",
+                    f"Warning: automatic runtime rollback failed: {rollback_error}",
                     file=sys.stderr,
                     flush=True,
                 )
@@ -686,9 +952,12 @@ def deploy_application(
     health_timeout: int = DEFAULT_HEALTH_TIMEOUT,
     build_profile: BuildProfile = VERIFIED_BUILD_PROFILE,
     ingress: IngressConfig = HTTP_INGRESS,
+    prune_cache: bool | None = None,
 ) -> None:
     prepare_ingress(ingress)
+    validate_build_disk_space()
     previous_ingress = detect_running_ingress(ingress)
+    previous_image_id = snapshot_application_image()
     runtime_context = (
         suspended_runtime_services(previous_ingress)
         if build_profile.suspend_runtime_services
@@ -700,13 +969,24 @@ def deploy_application(
             build_profile=build_profile,
             ingress=ingress,
         )
-        validate_application_image(ingress)
+        try:
+            validate_application_image(ingress)
+        except BaseException:
+            if previous_image_id is not None:
+                restore_application_image(previous_image_id)
+            raise
         replace_runtime(
             ingress,
             timeout=health_timeout,
             restart_only=False,
             previous_ingress=previous_ingress,
+            previous_image_id=previous_image_id,
+            restore_dependencies=build_profile.suspend_runtime_services,
         )
+    cleanup_exited_migrate_container(ingress)
+    should_prune = is_production_root() if prune_cache is None else prune_cache
+    if should_prune:
+        cleanup_docker_artifacts()
 
 
 def container_status(
@@ -811,6 +1091,7 @@ def main(
     build_profile: BuildProfile = VERIFIED_BUILD_PROFILE,
 ) -> int:
     args = parse_args()
+    validate_execution_permissions()
     with deployment_lock():
         validate_environment()
         ingress = load_ingress_config()
@@ -829,8 +1110,9 @@ def main(
             deploy_application(
                 args.build_timeout,
                 health_timeout=args.timeout,
-                build_profile=build_profile,
+                build_profile=resolve_build_profile(build_profile, args),
                 ingress=ingress,
+                prune_cache=should_prune_cache(args),
             )
     return 0
 
