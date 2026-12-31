@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify incoming Game Hall notifications
+
+[Path]
+PathExistsGlob=/var/lib/game-hall-notify/inbox/*.json
+Unit=game-hall-release@ingest.service
+
+[Install]
+WantedBy=multi-user.target

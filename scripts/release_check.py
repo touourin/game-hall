@@ -1,4 +1,4 @@
-"""Check both registries before publication. Run --image inside the final image."""
+"""Validate the frontend, community plugins and enabled engines. Run --image inside the final image."""
 import json
 import os
 import re
@@ -25,19 +25,22 @@ def plugins(root: Path, *, image: bool):
             raise RuntimeError("Client plugin registry differs from server")
     else:
         from backend.app.ai.douzero_models import require_model_paths
-        require_model_paths(os.environ["DOUZERO_MODEL_DIR"])
-        for name in ("PIKAFISH_PATH", "KATAGO_PATH"):
-            if not os.access(os.environ[name], os.X_OK):
-                raise RuntimeError("Missing AI binary")
-        for name in ("PIKAFISH_EVAL_FILE", "KATAGO_MODEL_PATH", "KATAGO_CONFIG_PATH"):
-            if not Path(os.environ[name]).stat().st_size:
+        if os.environ["ENABLE_DOUZERO_AI"] == "1":
+            require_model_paths(os.environ["DOUZERO_MODEL_DIR"])
+        for engine, files, args, data in (
+            ("KATAGO", ("KATAGO_MODEL_PATH", "KATAGO_CONFIG_PATH"), ["version"], b""),
+            ("PIKAFISH", ("PIKAFISH_EVAL_FILE",), [], b"quit\n"),
+        ):
+            if os.environ[f"ENABLE_{engine}_AI"] != "1":
+                continue
+            if not all(Path(os.environ[name]).stat().st_size for name in files):
                 raise RuntimeError("Missing AI asset")
+            subprocess.run([os.environ[engine + "_PATH"], *args], input=data, check=True,
+                           stdout=sys.stderr, timeout=10)
         for roster in community.glob("*/backend/roster.json"):
             for bot in json.loads(roster.read_text()):
                 if not os.access(roster.parent / "bin/linux" / bot, os.X_OK):
                     raise RuntimeError("Incomplete native roster")
-        subprocess.run([os.environ["KATAGO_PATH"], "version"], check=True, stdout=sys.stderr, timeout=10)
-        subprocess.run([os.environ["PIKAFISH_PATH"]], input=b"quit\n", check=True, stdout=sys.stderr, timeout=10)
     return expected
 
 

@@ -14,4 +14,7 @@ ProtectHome=true
 Nice=12
 CPUWeight=20
 IOWeight=20
-TimeoutStartSec=30min
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

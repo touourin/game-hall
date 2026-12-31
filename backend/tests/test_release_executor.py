@@ -14,7 +14,7 @@ def version(number: int) -> dict:
     return {
         "number": number, "main": str(number) * 40, "community": "c" * 40,
         "plugins": ["plugin-one"], "migration": "20261219_22",
-        "image": "ghcr.io/touourin/game-hall@sha256:" + str(number) * 64,
+        "image": "game-hall-candidate:" + str(number) * 64,
     }
 
 

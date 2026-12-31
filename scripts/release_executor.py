@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from scripts.ingress import APPLICATION_CONTAINER, load_ingress_config
-from scripts.release_pull import verify_image
+from scripts.release_build import verify_image
 from scripts.release_source import FIELDS, validate
 
 STATE = Path("/var/lib/game-hall-release")

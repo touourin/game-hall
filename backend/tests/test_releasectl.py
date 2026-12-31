@@ -1,26 +1,23 @@
 from __future__ import annotations
 
 import base64
-import hashlib
-import io
 import json
 import os
 import subprocess
 import time
-import zipfile
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
 import pytest
 
-from scripts import release_check, release_pull, releasectl as ctl
-from scripts.release_source import BUILD, COMMUNITY, FORCE, IMAGE, MAIN, ROOT, Github, Rejected, resolve
+from scripts import release_check, releasectl as ctl
+from scripts.release_source import BUILD, COMMUNITY, FORCE, IMAGE, MAIN, ROOT, Github, Rejected
 
 
 def version(number):
     return dict(number=number, main=f"{number:040x}", community="b" * 40,
                 migration="20261219_22", plugins=["plugin-test"],
-                image=f"{IMAGE}@sha256:{number:064x}")
+                image=f"{IMAGE}:{number:064x}")
 
 
 def run(workflow, seconds=4):
@@ -36,7 +33,7 @@ def run(workflow, seconds=4):
 
 @pytest.fixture
 def api():
-    api = Github("isolated")
+    api = Github()
     api.get = Mock()
     api.head = Mock(return_value=version(2)["main"])
     api.order = Mock(return_value="ahead")
@@ -44,89 +41,81 @@ def api():
 
 
 def workflow_file(name):
-    return {"content": base64.b64encode((ROOT / ".github/workflows" / name).read_bytes())}
+    return {"type": "file", "encoding": "base64",
+            "content": base64.b64encode((ROOT / ".github/workflows" / name).read_bytes())}
 
 
-@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
-def test_merge_sources_fail_closed(api, event):
-    env = dict(GITHUB_REPOSITORY=MAIN, GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1",
-               GITHUB_SHA=version(2)["main"], GITHUB_EVENT_NAME=event, COMMUNITY_SHA="b"*40,
-               GITHUB_ACTOR="community[bot]", RELEASE_APP_LOGIN="community[bot]")
-    api.head.side_effect = lambda repo: version(2)["main"] if repo == MAIN else "b"*40
-    api.get.side_effect = lambda repo, path: [dict(
-        merged_at="now", merge_commit_sha=path.split("/")[1],
-        base={"ref": "main", "repo": {"full_name": repo}})]
-    assert resolve(api, env) == (version(2)["main"], "b"*40)
-    with pytest.raises(Rejected):
-        resolve(api, dict(env, GITHUB_REF="refs/heads/other"))
-    with pytest.raises(Rejected):
-        resolve(api, dict(env, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR="writer"))
-    with pytest.raises(Rejected):
-        resolve(api, dict(env, GITHUB_EVENT_NAME="workflow_dispatch", COMMUNITY_SHA="c"*40))
-    api.get.side_effect = None
-    api.get.return_value = []
-    with pytest.raises(Rejected):
-        resolve(api, env)
+def event(force=False):
+    return {"run_id": 71, "run_attempt": 1, "repository": MAIN, "actor": "operator",
+            "sha": version(2)["main"], "issued": int(time.time()), "mode": "github" if force else "automatic"}
 
 
-@pytest.mark.parametrize("defect", [None, "fork", "branch", "untrusted_workflow", "hash", "invalid_image", "wrong_run"])
-def test_validate_release(api, defect):
+@pytest.mark.parametrize("repo", [MAIN, COMMUNITY])
+@pytest.mark.parametrize("defect", [None, "fork", "branch", "file", "missing", "mismatch", "rerun", "actor",
+                                    "failed", "wrong_run", "ambiguous"])
+def test_validate_release(api, defect, repo):
+    candidate = version(2)
+    commit = candidate["main" if repo == MAIN else "community"]
+    request = dict(event(), repository=repo, sha=commit)
     response = run(BUILD)
-    record = dict(version(2), checks="passed", source=MAIN, run=71)
-    if defect == "fork":
-        response["head_repository"] = dict(full_name="outsider/game-hall", id=3)
-    if defect == "branch":
-        response["head_branch"] = "dev"
-    if defect == "invalid_image":
-        record["image"] = IMAGE + ":cache"
-    if defect == "wrong_run":
-        record["run"] = 99
-    blob = io.BytesIO()
-    with zipfile.ZipFile(blob, "w") as archive:
-        archive.writestr("release.json", json.dumps(record))
-    data = blob.getvalue()
-    receipt = {"id": 12, "expired": False, "workflow_run": {"id": 71},
-               "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
-    api.get.side_effect = [
-        workflow_file(FORCE if defect == "untrusted_workflow" else BUILD),
-        {"artifacts": [receipt]}, data + b"x" if defect == "hash" else data,
-    ]
-    api.merged = Mock()
+    response.update(repository={"full_name": repo}, head_repository={"full_name": repo}, head_sha=commit)
+    for key, changes in {
+        "fork": dict(head_repository={"full_name": "other/repo"}),
+        "branch": dict(head_branch="feature"), "rerun": dict(run_attempt=2),
+        "actor": dict(actor={"login": "fake"}), "failed": dict(conclusion="failure"),
+        "wrong_run": dict(id=102),
+    }.items():
+        if key == defect:
+            response.update(changes)
+    status = "failure" if defect == "missing" else "success"
+    name = "Verified " + candidate["main"] + " " + candidate["community"]
+    jobs = [dict(name=("Verified " + "c"*40 + " " + "d"*40 if defect == "mismatch" else name),
+                 conclusion=status)]
+    api.get.side_effect = [response, workflow_file(FORCE if defect == "file" else BUILD),
+                           {"jobs": jobs * (2 if defect == "ambiguous" else 1)}]
     if defect:
         with pytest.raises(Rejected):
-            api.candidate(response, "")
+            api.authenticate(request)
     else:
-        assert api.candidate(response, "") == version(2)
-        assert api.merged.call_count == 2
+        assert api.authenticate(request) == {k: candidate[k] for k in ("main", "community")}
 
 
-@pytest.mark.parametrize("defect", [None, "unconfirmed", "permission", "revoked", "rerun", "bot", "stale",
-                                    "actor", "expired", "lookup"])
-def test_permissions(api, defect):
-    request = run(FORCE, 125 if defect == "expired" else 2)
+@pytest.mark.parametrize("defect", [None, "unconfirmed", "bot", "rerun", "stale", "changed_actor"])
+def test_force_permissions(api, defect):
+    request = run(FORCE)
     if defect == "bot":
         request["actor"]["type"] = "Bot"
     if defect == "rerun":
         request["run_attempt"] = 2
-    if defect == "actor":
+    if defect == "changed_actor":
         request["triggering_actor"]["id"] += 1
     if defect == "stale":
         api.head.return_value = "e"*40
-    permission = dict(user={"id": 26 if defect == "revoked" else 28},
-                      permission="read" if defect == "permission" else "write")
-    jobs = {"jobs": [dict(name="Confirm disconnection", conclusion="success",
-                          steps=[] if defect == "unconfirmed" else [dict(name="Confirmed", conclusion="success")])]}
-    api.get.side_effect = [request, workflow_file(FORCE), jobs, OSError() if defect == "lookup" else permission]
+    jobs = {"jobs": [dict(name="Confirm disconnection",
+                          conclusion="skipped" if defect == "unconfirmed" else "success")]}
+    api.get.side_effect = [request, workflow_file(FORCE), jobs]
     if defect:
-        with pytest.raises((Rejected, OSError)):
-            api.force(request, time.time())
+        with pytest.raises(Rejected):
+            api.authenticate(event(True))
     else:
-        api.force(request, time.time())
+        assert api.authenticate(event(True)) == request
+
+
+def test_require_exact_merge_on_main(api):
+    entry = dict(merged_at="now", merge_commit_sha=version(2)["main"],
+                 base={"repo": {"full_name": MAIN}, "ref": "main"})
+    api.get.return_value = [entry]
+    api.merged(MAIN, version(2)["main"])
+    for bad in [dict(entry, merged_at=None), dict(entry, merge_commit_sha="b"*40)]:
+        api.get.return_value = [bad]
+        with pytest.raises(Rejected):
+            api.merged(MAIN, version(2)["main"])
 
 
 @pytest.fixture
 def manager(api, tmp_path, monkeypatch):
-    (tmp_path / "requests").mkdir()
+    for folder in ("requests", "queue", "failed"):
+        (tmp_path / folder).mkdir()
     (tmp_path / "managed").touch()
     ctl.store(tmp_path / "policy.json", dict(automatic=True, github=True, ssh=True))
     os.utime(tmp_path / "policy.json", (time.time()-60, time.time()-60))
@@ -134,9 +123,8 @@ def manager(api, tmp_path, monkeypatch):
     data = manager.ledger()
     data.update(current=version(1), ready=version(2), latest=version(2), ready_at=time.time()-20)
     ctl.store(manager.file, data)
-    api.force = Mock()
+    api.authenticate = Mock(return_value=run(FORCE))
     api.merged = Mock()
-    api.runs = Mock(return_value=[run(FORCE)])
     monkeypatch.setattr(ctl, "execute", Mock(return_value="deployed"))
     monkeypatch.setattr(ctl, "verify_image", Mock())
     monkeypatch.setattr(ctl, "status", lambda: "idle")
@@ -146,8 +134,8 @@ def manager(api, tmp_path, monkeypatch):
 @pytest.mark.parametrize("mode", ["automatic", "ssh", "github"])
 def test_force_and_automatic(manager, mode):
     if mode == "github":
-        manager.poll_force()
-        manager.poll_force()
+        manager.receive(event(True))
+        manager.receive(event(True))
     else:
         assert manager.switch(mode, issued=time.time()) == "deployed"
     ctl.execute.assert_called_once()
@@ -156,10 +144,13 @@ def test_force_and_automatic(manager, mode):
     assert manager.ledger()["ready"] is None
 
 
-@pytest.mark.parametrize("denied", ["busy", "later", "no_candidate", "disabled", "revoked", "dry", "reenabled"])
+@pytest.mark.parametrize("denied", ["busy", "later", "no_candidate", "disabled", "revoked", "expired", "reenabled"])
 def test_request_cannot_be_inherited(manager, denied):
     data = manager.ledger()
-    manager.api.force.side_effect = Rejected("denied") if denied == "revoked" else None
+    if denied == "expired":
+        manager.api.authenticate.return_value = run(FORCE, 130)
+    if denied == "revoked":
+        manager.api.head.return_value = "f"*40
     if denied == "later":
         ctl.store(manager.file, dict(data, ready_at=time.time()))
     if denied == "no_candidate":
@@ -170,14 +161,14 @@ def test_request_cannot_be_inherited(manager, denied):
         ctl.store(manager.config / "policy.json", dict(github=True))
     if denied == "busy":
         with ctl.exclusive(manager.lock):
-            manager.poll_force()
+            manager.receive(event(True))
     else:
-        manager.poll_force(dry=denied == "dry")
-    manager.api.force.side_effect = None
+        manager.receive(event(True))
+    manager.api.head.return_value = version(2)["main"]
     ctl.store(manager.config / "policy.json", dict(github=True))
     os.utime(manager.config / "policy.json", (time.time()-60, time.time()-60))
     ctl.store(manager.file, data)
-    manager.poll_force()
+    manager.receive(event(True))
     ctl.execute.assert_not_called()
 
 
@@ -189,18 +180,19 @@ def test_withdrawn_commit_cannot_be_deployed(manager):
 
 def test_ordering_and_replay(manager, monkeypatch):
     assert manager.switch("automatic", issued=time.time()) == "deployed"
-    manager.api.runs.return_value = [{"id": 3}]
-    manager.api.candidate = Mock(return_value=version(3))
-    monkeypatch.setattr(ctl, "pull", Mock(return_value={"downloaded_layers": 1}))
-    assert manager.fetch() == "ready"
-    assert manager.fetch() == "unchanged"
+    manager.api.authenticate.return_value = dict(main=version(3)["main"], community=version(3)["community"])
+    monkeypatch.setattr(ctl, "build", Mock(return_value=version(3)))
+    assert manager.receive(event()) == "queued"
+    assert manager.receive(event()) == "duplicate"
+    manager.build()
+    assert manager.ledger()["ready"] == version(3)
     assert manager.switch("automatic", issued=time.time()) == "deployed"
     for record in [version(2), dict(version(3), number=8)]:
         assert not manager.allowed(manager.ledger(), record)
     for order in ["behind", "diverged"]:
         manager.api.order.return_value = order
         assert not manager.allowed(manager.ledger(), version(4))
-    ctl.pull.assert_called_once()
+    ctl.build.assert_called_once()
 
 
 @pytest.mark.parametrize("result", ["maintenance", "rolled_back", "rejected"])
@@ -230,22 +222,38 @@ def test_legacy_and_occupied(manager, monkeypatch):
     ctl.execute.assert_not_called()
 
 
-def test_offline_pull_preserves_current(manager, monkeypatch):
-    manager.api.runs.return_value = [{"id": 123}]
-    manager.api.candidate = Mock(return_value=version(3))
-    monkeypatch.setattr(ctl, "pull", Mock(side_effect=TimeoutError))
+def test_failed_build_preserves_current(manager, monkeypatch):
+    manager.api.authenticate.return_value = dict(main=version(3)["main"], community=version(3)["community"])
+    monkeypatch.setattr(ctl, "build", Mock(side_effect=TimeoutError))
     original = manager.ledger()
-    manager.fetch()
+    manager.receive(event())
+    manager.build()
     assert manager.ledger() == original
-    assert ctl.read(manager.state / "fetch.json")["123"]["count"] == 1
+    assert (manager.state / "failed/71.json").is_file()
 
 
-def test_wrong_digest_never_ready(monkeypatch):
-    monkeypatch.setattr(subprocess, "check_output", Mock(return_value=json.dumps({
-        "RepoDigests": [version(1)["image"]], "Config": {"Labels": {}}
-    })))
-    with pytest.raises(Rejected):
-        release_pull.verify_image(version(2))
+def test_ingest_verifies_signed_fields_and_rejects_symlinks(manager, monkeypatch, tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    ctl.store(inbox / "123-71.json", {"jwt": "stub", "mode": "github"})
+    (inbox / "123-72.json").symlink_to(manager.file)
+    monkeypatch.setattr(ctl, "verify", Mock(return_value=event()))
+    manager.api.authenticate.return_value = {"main": "a"*40, "community": "b"*40}
+    manager.ingest(inbox)
+    ctl.verify.assert_called_once_with("stub")
+    assert (manager.state / "queue/71.json").is_file() and manager.file.exists()
+    assert not list(inbox.iterdir())
+    ctl.execute.assert_not_called()
+
+
+def test_no_upstream_calls_when_idle_or_occupied(manager, monkeypatch):
+    monkeypatch.setattr(ctl, "status", lambda: "occupied")
+    def pause(_):
+        ctl.store(manager.config / "policy.json", {"paused": True})
+    monkeypatch.setattr(ctl.time, "sleep", pause)
+    assert manager.automatic() == "disabled"
+    manager.api.merged.assert_not_called()
+    manager.api.authenticate.assert_not_called()
 
 
 def test_missing_community_tree_rejected(tmp_path):

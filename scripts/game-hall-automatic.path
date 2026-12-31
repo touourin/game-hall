@@ -1,0 +1,10 @@
+[Unit]
+Description=Switch Game Hall when a candidate becomes ready
+
+[Path]
+PathChanged=/var/lib/game-hall-release/ledger.json
+PathChanged=/etc/game-hall-release/policy.json
+Unit=game-hall-release@automatic.service
+
+[Install]
+WantedBy=multi-user.target

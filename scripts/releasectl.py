@@ -1,10 +1,12 @@
-"""Host-only pull, observation and single-use deployment requests. Run as a module."""
+"""Event-driven local builds, room-safe cutovers and one-shot force requests. Run as a module."""
 from __future__ import annotations
 
 import argparse
 import fcntl
 import json
 import os
+import re
+import stat
 import subprocess
 import sys
 import time
@@ -13,10 +15,15 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from scripts.release_executor import LOCK, STATE, Cutover, execute, write_record
-from scripts.release_pull import CONFIG, pull, verify_image
+from scripts.release_build import build, verify_image
+from scripts.release_notify import verify
 from scripts.release_source import (
-    BUILD, COMMUNITY, FORCE, MAIN, ROOT, TTL, Github, Rejected, require, timestamp, validate,
+    COMMUNITY, MAIN, ROOT, TTL, Github, Rejected, require, timestamp, validate,
 )
+
+
+CONFIG = Path("/etc/game-hall-release")
+INBOX = Path("/var/lib/game-hall-notify/inbox")
 
 
 def read(path, default=None):
@@ -37,9 +44,9 @@ def store(path, info):
 
 
 @contextmanager
-def exclusive(lock):
+def exclusive(lock, *, wait=False):
     with os.fdopen(os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "a") as file:
-        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(file, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         yield
 
 
@@ -100,53 +107,90 @@ class Manager:
         previous = data.get("latest") or data["current"]
         return not previous or follows(self.api, previous, candidate)
 
-    def fetch(self):
-        # Downloads cannot occupy the production switch lock or defer force requests.
-        with exclusive(self.state / "fetch.lock"):
-            if self.settings().get("paused", False):
-                return "paused"
-            history = self.state / "fetch.json"
-            attempts = read(history, {})
-            for run in self.api.runs(BUILD):
-                ident = str(int(run["id"]))
-                item = attempts.get(ident, {})
-                if item.get("done") or item.get("next", 0) > time.time():
-                    continue
-                try:
-                    record = self.api.candidate(run, self.settings().get("app_login"))
-                    snapshot = self.ledger()
-                    if self.allowed(snapshot, record):
-                        stats = pull(record)
-                        with exclusive(self.lock):
-                            data = self.ledger()
-                            if (self.state / "first-check.json").exists() and not data["current"]:
-                                return "paused"
-                            if data.get("latest") != snapshot.get("latest"):
-                                return "busy"
-                            if not self.blocked(data):
-                                data.update(ready=record, latest=record, ready_at=time.time())
-                                data["seen"].append(pair(record))
-                                store(self.file, data)
-                                self.event("ready", run=ident, version=record, retries=item.get("count", 0), **stats)
-                                attempts[ident] = {"done": True}
-                                store(history, attempts)
-                                return "ready"
-                            if self.blocked(data):
-                                return "paused"
-                    self.event("duplicate_or_older", run=ident)
-                    attempts[ident] = {"done": True}
-                except Rejected as error:
-                    self.event("rejected", run=ident, reason=str(error))
-                    attempts[ident] = {"next": time.time() + 600}
-                except BlockingIOError:
-                    return "busy"
-                except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
-                    count = item.get("count", 0) + 1
-                    attempts[ident] = {"count": count, "next": time.time() + min(3600, 60 * 2 ** min(count, 6))}
-                    self.event("unavailable", run=ident, reason=type(error).__name__,
-                               code=getattr(error, "code", None), retries=count)
-                store(history, attempts)
-            return "unchanged"
+    def receive(self, event):
+        # Keep a root-owned replay barrier independent of the HTTP listener.
+        request = event["run_id"]
+        ticket = self.state / "requests" / str(request)
+        if ticket.exists():
+            return "duplicate"
+        result = self.api.authenticate(event)
+        try:
+            with ticket.open("x") as f:
+                f.write(str(event["issued"]))
+                f.flush()
+                os.fsync(f.fileno())
+        except FileExistsError:
+            return "duplicate"
+        if event["mode"] == "github":
+            # Never defer an interrupt request to a subsequent build or switch.
+            try:
+                return self.switch("github", issued=timestamp(result["created_at"]), run=result)
+            except BlockingIOError:
+                return "busy"
+        store(self.state / "queue" / f"{request}.json", result)
+        return "queued"
+
+    def ingest(self, inbox=INBOX):
+        for path in sorted(inbox.glob("*.json")):
+            try:
+                require(re.fullmatch(r"[0-9]+-[0-9]+[.]json", path.name), "invalid filename")
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as stream:
+                    info = os.fstat(fd)
+                    require(stat.S_ISREG(info.st_mode) and info.st_size <= 16384, "bad notification")
+                    token = json.loads(stream.read(16385))["jwt"]
+                event = verify(token)
+                for attempt in range(3):
+                    try:
+                        result = self.receive(event)
+                        break
+                    except OSError:
+                        if attempt == 2:
+                            raise
+                        time.sleep(3)
+                self.event(result, request=event["run_id"], actor=event["actor"])
+            except (OSError, ValueError, LookupError, TypeError, RecursionError) as error:
+                self.event("notification_rejected", reason=type(error).__name__)
+            finally:
+                path.unlink(missing_ok=True)
+
+    def stage(self, source):
+        # The builder owns a separate lock so a ready candidate can still switch.
+        with exclusive(self.state / "build.lock"):
+            require(not self.settings().get("paused", False), "paused")
+            data = self.ledger()
+            previous = data.get("latest") or data["current"]
+            number = previous["number"] + 1 if previous else 1
+            if pair(source) in data["failed"] + data["seen"] or (
+                previous and not follows(self.api, previous, dict(source, number=number))
+            ):
+                return "duplicate_or_older"
+            self.api.merged(MAIN, source["main"])
+            self.api.merged(COMMUNITY, source["community"])
+            candidate = build(source["main"], source["community"], number)
+            with exclusive(self.lock, wait=True):
+                data = self.ledger()
+                require(not self.blocked(data) and not self.settings().get("paused", False)
+                        and not ((self.state / "first-check.json").exists() and not data["current"]),
+                        "switch blocked")
+                require(pair(source) == pair(candidate) and self.allowed(data, candidate), "stale build")
+                verify_image(candidate)
+                data.update(ready=candidate, latest=candidate, ready_at=time.time())
+                data["seen"].append(pair(candidate))
+                store(self.file, data)
+                self.event("ready", version=candidate)
+                return "ready"
+
+    def build(self):
+        for path in sorted((self.state / "queue").glob("*.json"), key=lambda p: int(p.stem)):
+            try:
+                self.event(self.stage(read(path)), request=int(path.stem))
+            except (OSError, ValueError, LookupError, TypeError, subprocess.SubprocessError) as error:
+                self.event("build_failed", request=int(path.stem), reason=type(error).__name__,
+                           code=getattr(error, "returncode", None))
+                path.rename(self.state / "failed" / path.name)
+            else:
+                path.unlink()
 
     def observe(self):
         data = self.ledger()
@@ -199,7 +243,8 @@ class Manager:
                     try:
                         if issued <= (self.config / "policy.json").stat().st_mtime:
                             return False
-                        self.api.force(run, time.time())
+                        if run["head_sha"] != self.api.head(MAIN):
+                            return False
                     except (OSError, ValueError, KeyError, TypeError):
                         return False
                 return not forced or 0 <= time.time() - issued <= TTL
@@ -242,62 +287,45 @@ class Manager:
             self.event(result, **operation)
             return result
 
-    def poll_force(self, *, dry=False):
-        for run in self.api.runs(FORCE):
-            issued = timestamp(run["created_at"])
-            if not 0 <= time.time() - issued <= TTL:
-                continue
-            # Claim even denied, disabled, busy and empty-queue requests. O_EXCL
-            # prevents overlapping timers from ever using this request twice.
-            request_id = int(run["id"])
-            ticket = self.state / "requests" / str(request_id)
+    def automatic(self):
+        # Only a pending, verified build wakes this service. No GitHub change polling.
+        while self.enabled("automatic") and (self.state / "managed").exists():
+            data = self.ledger()
+            if self.blocked(data) or not data["ready"]:
+                return "inactive"
             try:
-                with ticket.open("x") as file:
-                    file.write(str(issued))
-                    file.flush()
-                    os.fsync(file.fileno())
-            except FileExistsError:
-                continue
-            try:
-                outcome = self.switch("github", issued=issued, run=run, dry=dry)
+                outcome = self.switch("automatic", issued=time.time())
             except BlockingIOError:
-                outcome = "busy"
-            except (OSError, ValueError, KeyError, TypeError):
-                outcome = "denied"
-            self.event(outcome, request=request_id, actor=run["actor"]["login"],
-                       delay=time.time() - issued)
-        return "polled"
+                outcome = "waiting"
+            if outcome != "waiting":
+                return outcome
+            time.sleep(20)
+        return "disabled"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["status", "fetch", "adopt", "automatic", "force", "requests"])
+    parser.add_argument("action", choices=["status", "ingest", "build", "adopt", "automatic", "force", "deploy"])
     parser.add_argument("--confirm-disconnect", action="store_true", help="立即发布会中断在线玩家的连接")
-    parser.add_argument("--dry-run", action="store_true", help="Verify authorization only, consuming requests")
+    parser.add_argument("--dry-run", action="store_true", help="Check a manual request without switching")
     args = parser.parse_args()
     require(os.geteuid() == 0, "sudo required")
     os.umask(0o077)
-    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (STATE / "requests").mkdir(mode=0o700, exist_ok=True)
-    api = None
-    if args.action in {"fetch", "requests", "force", "automatic"}:
-        token = CONFIG / "github.token"
-        require(token.stat().st_uid == 0 and token.stat().st_mode & 0o077 == 0, "private root token required")
-        api = Github(token.read_text().strip())
-    manager = Manager(api)
+    for path in [STATE, STATE / "requests", STATE / "queue", STATE / "failed"]:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    manager = Manager(Github())
+    require(not args.dry_run or args.action in {"force", "deploy"}, "dry-run requires force or deploy")
     if args.action == "status":
         print(json.dumps(manager.observe(), indent=2))
         return
-    if args.action == "requests":
-        result = manager.poll_force(dry=args.dry_run)
-    elif args.action in {"force", "automatic"}:
+    if args.action in {"force", "deploy"}:
         require(args.action != "force" or args.confirm_disconnect, "explicit disconnect confirmation required")
         result = manager.switch("ssh" if args.action == "force" else "automatic",
                                 issued=time.time(), dry=args.dry_run)
     else:
-        require(not args.dry_run, "dry-run is only for requests or switching")
-        result = manager.adopt() if args.action == "adopt" else manager.fetch()
-    print(result)
+        result = getattr(manager, args.action)()
+    if result:
+        print(result)
     if result in {"maintenance", "rolled_back", "rejected", "expired", "expired_or_denied", "unverified_source"}:
         sys.exit(1)
 
