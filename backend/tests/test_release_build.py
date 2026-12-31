@@ -51,6 +51,7 @@ def host(tmp_path, monkeypatch):
         if args[1] == "info":
             return str(tmp_path)
         if args[1] == "buildx":
+            assert options["timeout"] == 3600
             assert options["cwd"] == state.context and not (state.context / ".env").exists()
         if args[1:3] == ("image", "inspect"):
             return json.dumps(state.image)
@@ -69,6 +70,7 @@ def test_build_pins_checkouts_image_and_probe(host):
         main=MAIN, community=COMMUNITY, number=7, image=TAG, **host.check)
     assert host.calls[1:3] == [(builder.MAIN, MAIN), (builder.COMMUNITY, COMMUNITY)]
     build, _, run, tag, inspect, cleanup = host.calls[3:]
+    assert "--build-arg=COMMUNITY_APT_MIRROR=" in build
     assert "--build-arg=ENABLE_DOUZERO_AI=0" in build and "--build-arg=ENABLE_KATAGO_AI=1" in build
     assert "--build-arg=MAIN_REVISION=" + MAIN in build and "--build-arg=COMMUNITY_REVISION=" + COMMUNITY in build
     assert not {"--push", "--pull", "--no-cache"}.intersection(build)
@@ -76,6 +78,17 @@ def test_build_pins_checkouts_image_and_probe(host):
     assert tag == ("docker", "image", "tag", "sha256:" + ID, TAG)
     assert inspect[-1] == TAG and cleanup == ("docker", "image", "rm", build[-2])
     assert not host.context.exists()
+
+
+def test_build_reuses_explicit_compose_mirror_without_credentials(host):
+    mirror = "https://mirror.example.org/debian"
+    with (builder.ROOT / ".env").open("a") as stream:
+        stream.write(f"COMMUNITY_APT_MIRROR={mirror}\n")
+    builder.build(MAIN, COMMUNITY, 7)
+    assert f"--build-arg=COMMUNITY_APT_MIRROR={mirror}" in host.calls[3]
+    (builder.ROOT / ".env").write_text("COMMUNITY_APT_MIRROR=https://test-only-secret@mirror.example.org\n")
+    with pytest.raises(Rejected, match="invalid community mirror"):
+        builder.build(MAIN, COMMUNITY, 8)
 
 
 @pytest.mark.parametrize("problem", ["invalid_sha", "full", "recipe", "ai", "probe", "label", "id"])
