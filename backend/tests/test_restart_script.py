@@ -145,6 +145,7 @@ def test_main_reexecs_updated_code_before_deployment(monkeypatch) -> None:
         timeout=120,
     )
     monkeypatch.setattr(restart, "parse_args", lambda: args)
+    monkeypatch.setattr(restart, "validate_execution_permissions", lambda: None)
     monkeypatch.setattr(restart, "validate_environment", lambda: None)
     monkeypatch.setattr(restart, "load_ingress_config", lambda: restart.HTTP_INGRESS)
     monkeypatch.setattr(restart, "validate_ingress_environment", lambda _config: None)
@@ -172,6 +173,8 @@ def test_main_skips_git_updates_with_no_pull(monkeypatch) -> None:
             timeout=120,
         ),
     )
+    monkeypatch.setattr(restart, "is_production_root", lambda: False)
+    monkeypatch.setattr(restart, "validate_execution_permissions", lambda: None)
     monkeypatch.setattr(restart, "validate_environment", lambda: None)
     monkeypatch.setattr(restart, "load_ingress_config", lambda: restart.HTTP_INGRESS)
     monkeypatch.setattr(restart, "validate_ingress_environment", lambda _config: None)
@@ -191,6 +194,7 @@ def test_main_skips_git_updates_with_no_pull(monkeypatch) -> None:
         health_timeout=120,
         build_profile=restart.VERIFIED_BUILD_PROFILE,
         ingress=restart.HTTP_INGRESS,
+        prune_cache=False,
     )
 
 
@@ -210,6 +214,7 @@ def test_restart_only_skips_source_updates_and_deployment(monkeypatch) -> None:
             timeout=45,
         ),
     )
+    monkeypatch.setattr(restart, "validate_execution_permissions", lambda: None)
     monkeypatch.setattr(restart, "validate_environment", lambda: None)
     monkeypatch.setattr(restart, "load_ingress_config", lambda: restart.HTTP_INGRESS)
     monkeypatch.setattr(restart, "validate_ingress_environment", lambda _config: None)
@@ -619,6 +624,11 @@ def test_production_restart_shares_release_lock_and_refuses_managed_mode(
 def test_deployment_builds_validates_then_restarts(monkeypatch) -> None:
     restart = load_restart_script()
     calls: list[str] = []
+    monkeypatch.setattr(restart, "is_production_root", lambda: False)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
+    monkeypatch.setattr(restart, "cleanup_exited_migrate_container", lambda _i: None)
+    monkeypatch.setattr(restart, "cleanup_docker_artifacts", lambda *_a, **_k: None)
     monkeypatch.setattr(
         restart,
         "prepare_ingress",
@@ -655,6 +665,11 @@ def test_low_memory_deployment_suspends_runtime_services(monkeypatch) -> None:
     commands: list[list[str]] = []
 
     monkeypatch.setattr(restart, "log", lambda _message: None)
+    monkeypatch.setattr(restart, "is_production_root", lambda: False)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
+    monkeypatch.setattr(restart, "cleanup_exited_migrate_container", lambda _i: None)
+    monkeypatch.setattr(restart, "cleanup_docker_artifacts", lambda *_a, **_k: None)
     monkeypatch.setattr(restart, "prepare_ingress", lambda _ingress: None)
     monkeypatch.setattr(
         restart,
@@ -693,6 +708,8 @@ def test_low_memory_deployment_restores_services_after_failure(monkeypatch) -> N
     commands: list[list[str]] = []
 
     monkeypatch.setattr(restart, "log", lambda _message: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
     monkeypatch.setattr(restart, "prepare_ingress", lambda _ingress: None)
     monkeypatch.setattr(
         restart,
@@ -742,6 +759,8 @@ def test_low_memory_build_serializes_heavy_stages(monkeypatch) -> None:
             swap_free_bytes=2 * gibibyte,
         ),
     )
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "resolve_build_revisions", lambda: ("", ""))
     monkeypatch.setattr(restart, "log", messages.append)
     monkeypatch.setattr(
         restart,
@@ -774,6 +793,8 @@ def test_low_memory_profile_builds_runtime_assets_with_a_smaller_heap(
     messages: list[str] = []
 
     monkeypatch.setattr(restart, "read_memory_info", lambda: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "resolve_build_revisions", lambda: ("", ""))
     monkeypatch.setattr(restart, "log", messages.append)
     monkeypatch.setattr(
         restart,
@@ -830,6 +851,8 @@ def test_low_memory_build_without_swap_fails_before_docker(monkeypatch) -> None:
     restart = load_restart_script()
     run = Mock()
     gibibyte = 1024**3
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "resolve_build_revisions", lambda: ("", ""))
     monkeypatch.setattr(
         restart,
         "read_memory_info",
@@ -850,6 +873,8 @@ def test_low_memory_build_without_swap_fails_before_docker(monkeypatch) -> None:
 
 def test_build_timeout_keeps_current_application_image(monkeypatch) -> None:
     restart = load_restart_script()
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "resolve_build_revisions", lambda: ("", ""))
     monkeypatch.setattr(restart, "read_memory_info", lambda: None)
 
     def run(command: list[str], **_kwargs) -> None:
@@ -869,6 +894,8 @@ def test_failed_plugin_validation_keeps_current_application_running(
 ) -> None:
     restart = load_restart_script()
     replace_runtime = Mock()
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
     monkeypatch.setattr(restart, "prepare_ingress", lambda _ingress: None)
     monkeypatch.setattr(
         restart,
@@ -993,3 +1020,660 @@ def test_only_application_uses_unprivileged_runtime():
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text()
     assert "useradd --uid 10001 --gid 10001" in dockerfile
     assert "\nUSER " not in dockerfile.split("AS runtime\n", 1)[1]
+
+
+@pytest.mark.parametrize("low_target", ["project", "docker_root"])
+def test_build_aborts_before_docker_when_disk_space_is_below_minimum(
+    monkeypatch,
+    tmp_path,
+    low_target: str,
+) -> None:
+    restart = load_restart_script()
+    project_dir = tmp_path / "project"
+    docker_dir = tmp_path / "docker-root"
+    project_dir.mkdir()
+    docker_dir.mkdir()
+    run = Mock()
+
+    monkeypatch.setattr(restart, "PROJECT_DIR", project_dir)
+    monkeypatch.setattr(restart, "read_memory_info", lambda: None)
+    monkeypatch.setattr(
+        restart,
+        "docker_root_dir",
+        lambda: None if low_target == "project" else docker_dir,
+    )
+
+    def fake_disk_usage(path: Path) -> SimpleNamespace:
+        is_low = (low_target == "project" and path == project_dir) or (
+            low_target == "docker_root" and path == docker_dir
+        )
+        free = (
+            restart.MINIMUM_BUILD_DISK_BYTES - 1024**2
+            if is_low
+            else restart.MINIMUM_BUILD_DISK_BYTES * 4
+        )
+        return SimpleNamespace(total=100 * 1024**3, used=0, free=free)
+
+    monkeypatch.setattr(restart.shutil, "disk_usage", fake_disk_usage)
+    monkeypatch.setattr(restart, "run", run)
+
+    with pytest.raises(RuntimeError, match="Insufficient disk space"):
+        restart.build_application_image(900)
+
+    run.assert_not_called()
+
+
+def test_docker_root_dir_handles_none_and_non_zero(monkeypatch) -> None:
+    restart = load_restart_script()
+    monkeypatch.setattr(restart, "run", lambda *_a, **_k: None)
+    assert restart.docker_root_dir() is None
+
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=1, stdout="/var/lib/docker\n"),
+    )
+    assert restart.docker_root_dir() is None
+
+
+@pytest.mark.parametrize(
+    ("in_production", "cli_prune_cache", "expect_prune"),
+    [
+        (False, None, False),
+        (True, None, True),
+        (False, True, True),
+        (True, False, False),
+    ],
+)
+def test_deploy_application_cleans_up_migrate_and_prunes_cache_after_healthy_deploy(
+    monkeypatch,
+    in_production: bool,
+    cli_prune_cache: bool | None,
+    expect_prune: bool,
+) -> None:
+    restart = load_restart_script()
+    events: list[tuple[str, list[str]]] = []
+
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+    monkeypatch.setattr(restart, "is_production_root", lambda: in_production)
+    monkeypatch.setattr(restart, "prepare_ingress", lambda _i: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "detect_running_ingress", lambda i: i)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
+    monkeypatch.setattr(restart, "build_application_image", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "validate_application_image", lambda _i: None)
+    monkeypatch.setattr(
+        restart,
+        "replace_runtime",
+        lambda *_a, **_k: events.append(("replace", [])),
+    )
+
+    def fake_run(command: list[str], **_kwargs) -> SimpleNamespace:
+        if command[-4:] == ["ps", "--all", "--quiet", restart.MIGRATE_SERVICE]:
+            return SimpleNamespace(returncode=0, stdout="migrate-cid\n")
+        if command[-3:] == ["rm", "--force", restart.MIGRATE_SERVICE]:
+            assert "--stop" not in command
+            events.append(("migrate-rm", command))
+        elif command == ["docker", "image", "prune", "--force"]:
+            events.append(("image-prune", command))
+        elif command[:4] == ["docker", "builder", "prune", "--force"]:
+            events.append(("builder-prune", command))
+        return SimpleNamespace(returncode=0, stdout="")
+
+    monkeypatch.setattr(restart, "run", fake_run)
+
+    restart.deploy_application(900, prune_cache=cli_prune_cache)
+
+    names = [name for name, _ in events]
+    if expect_prune:
+        assert names == ["replace", "migrate-rm", "image-prune", "builder-prune"]
+        builder_cmd = events[-1][1]
+        assert "--keep-storage" in builder_cmd
+        assert restart.BUILD_CACHE_KEEP_STORAGE in builder_cmd
+    else:
+        assert names == ["replace", "migrate-rm"]
+
+
+def test_failed_deploy_skips_migrate_cleanup_and_cache_pruning(monkeypatch) -> None:
+    restart = load_restart_script()
+    cleanup_migrate = Mock()
+    cleanup_artifacts = Mock()
+
+    monkeypatch.setattr(restart, "is_production_root", lambda: True)
+    monkeypatch.setattr(restart, "prepare_ingress", lambda _i: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "detect_running_ingress", lambda i: i)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: None)
+    monkeypatch.setattr(restart, "build_application_image", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "validate_application_image", lambda _i: None)
+    monkeypatch.setattr(
+        restart,
+        "replace_runtime",
+        Mock(side_effect=RuntimeError("health check failed")),
+    )
+    monkeypatch.setattr(restart, "cleanup_exited_migrate_container", cleanup_migrate)
+    monkeypatch.setattr(restart, "cleanup_docker_artifacts", cleanup_artifacts)
+
+    with pytest.raises(RuntimeError, match="health check failed"):
+        restart.deploy_application(900, prune_cache=True)
+
+    cleanup_migrate.assert_not_called()
+    cleanup_artifacts.assert_not_called()
+
+
+def test_cleanup_helpers_handle_none_and_non_zero_results(
+    monkeypatch,
+    capsys,
+) -> None:
+    restart = load_restart_script()
+    commands: list[list[str]] = []
+
+    def run_none_or_empty(command: list[str], **_kwargs):
+        commands.append(command)
+        return None
+
+    monkeypatch.setattr(restart, "run", run_none_or_empty)
+    restart.cleanup_exited_migrate_container(restart.HTTP_INGRESS)
+    assert len(commands) == 1
+
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda command, **_kwargs: SimpleNamespace(returncode=1, stdout=""),
+    )
+    restart.cleanup_docker_artifacts()
+    stderr = capsys.readouterr().err
+    assert "Warning:" in stderr
+
+
+def test_snapshot_application_image_prefers_container_then_falls_back_to_tag(
+    monkeypatch,
+) -> None:
+    restart = load_restart_script()
+
+    monkeypatch.setattr(
+        restart,
+        "inspect_container",
+        lambda _name: {"Image": "sha256:running-id"},
+    )
+    assert restart.snapshot_application_image() == "sha256:running-id"
+
+    monkeypatch.setattr(restart, "inspect_container", lambda _name: None)
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda command, **_kwargs: (
+            SimpleNamespace(returncode=0, stdout="sha256:tag-id\n")
+            if command == [
+                "docker",
+                "image",
+                "inspect",
+                "--format",
+                "{{.Id}}",
+                restart.APPLICATION_IMAGE,
+            ]
+            else None
+        ),
+    )
+    assert restart.snapshot_application_image() == "sha256:tag-id"
+
+    monkeypatch.setattr(restart, "run", lambda *_a, **_k: None)
+    assert restart.snapshot_application_image() is None
+
+
+def test_same_ingress_update_failure_rolls_back_image_and_verifies_health(
+    monkeypatch,
+) -> None:
+    restart = load_restart_script()
+    https_ingress = restart.IngressConfig(
+        https_enabled=True,
+        app_host_port=10618,
+        bind_host="127.0.0.1",
+        domain="departedspirit.com",
+    )
+    events: list[tuple[object, ...]] = []
+    cleanup_migrate = Mock()
+
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+    monkeypatch.setattr(restart, "is_production_root", lambda: False)
+    monkeypatch.setattr(restart, "prepare_ingress", lambda _i: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "detect_running_ingress", lambda _i: https_ingress)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: "sha256:prev123")
+    monkeypatch.setattr(restart, "build_application_image", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "validate_application_image", lambda _i: None)
+    monkeypatch.setattr(restart, "cleanup_exited_migrate_container", cleanup_migrate)
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda command, **_k: events.append(("run", command)),
+    )
+    monkeypatch.setattr(
+        restart,
+        "activate_runtime",
+        lambda ingress, *, restart_only: events.append(
+            ("activate", ingress, restart_only)
+        ),
+    )
+
+    def fake_wait(timeout: int, ingress) -> None:
+        events.append(("health", timeout, ingress))
+        if len([e for e in events if e[0] == "health"]) == 1:
+            raise RuntimeError("new image unhealthy")
+
+    monkeypatch.setattr(restart, "wait_until_healthy", fake_wait)
+
+    with pytest.raises(RuntimeError, match="new image unhealthy"):
+        restart.deploy_application(900, health_timeout=60, ingress=https_ingress)
+
+    assert events == [
+        ("activate", https_ingress, False),
+        ("health", 60, https_ingress),
+        (
+            "run",
+            [
+                "docker",
+                "image",
+                "tag",
+                "sha256:prev123",
+                restart.APPLICATION_IMAGE,
+            ],
+        ),
+        ("activate", https_ingress, True),
+        ("health", restart.DEFAULT_HEALTH_TIMEOUT, https_ingress),
+    ]
+    cleanup_migrate.assert_not_called()
+
+
+def test_low_memory_rollback_restores_dependencies_before_health_check(
+    monkeypatch,
+) -> None:
+    restart = load_restart_script()
+    replace_spy = Mock(side_effect=RuntimeError("unhealthy"))
+
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+    monkeypatch.setattr(restart, "is_production_root", lambda: False)
+    monkeypatch.setattr(restart, "prepare_ingress", lambda _i: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "detect_running_ingress", lambda i: i)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: "sha256:prev123")
+    monkeypatch.setattr(restart, "build_application_image", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "validate_application_image", lambda _i: None)
+    monkeypatch.setattr(restart, "replace_runtime", replace_spy)
+    monkeypatch.setattr(restart, "run", lambda *_a, **_k: None)
+
+    with pytest.raises(RuntimeError, match="unhealthy"):
+        restart.deploy_application(
+            900,
+            build_profile=restart.LOW_MEMORY_BUILD_PROFILE,
+        )
+
+    assert replace_spy.call_args.kwargs["previous_image_id"] == "sha256:prev123"
+    assert replace_spy.call_args.kwargs["restore_dependencies"] is True
+
+    # Verify replace_runtime starts mysql and redis before recreating app and probing health.
+    events: list[tuple[object, ...]] = []
+    monkeypatch.undo()
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda command, **_k: events.append(("run", command)),
+    )
+    monkeypatch.setattr(
+        restart,
+        "activate_runtime",
+        lambda ingress, *, restart_only: events.append(
+            ("activate", ingress, restart_only)
+        ),
+    )
+
+    def fake_wait(timeout: int, ingress) -> None:
+        events.append(("health", timeout, ingress))
+        if len([e for e in events if e[0] == "health"]) == 1:
+            raise RuntimeError("app failed after build")
+
+    monkeypatch.setattr(restart, "wait_until_healthy", fake_wait)
+
+    with pytest.raises(RuntimeError, match="app failed after build"):
+        restart.replace_runtime(
+            restart.HTTP_INGRESS,
+            timeout=60,
+            restart_only=False,
+            previous_ingress=restart.HTTP_INGRESS,
+            previous_image_id="sha256:prev123",
+            restore_dependencies=True,
+        )
+
+    assert events == [
+        ("activate", restart.HTTP_INGRESS, False),
+        ("health", 60, restart.HTTP_INGRESS),
+        (
+            "run",
+            [
+                "docker",
+                "image",
+                "tag",
+                "sha256:prev123",
+                restart.APPLICATION_IMAGE,
+            ],
+        ),
+        (
+            "run",
+            restart.compose_command(
+                restart.HTTP_INGRESS,
+                "up",
+                "-d",
+                "--no-build",
+                "mysql",
+                "redis",
+            ),
+        ),
+        ("activate", restart.HTTP_INGRESS, True),
+        ("health", restart.DEFAULT_HEALTH_TIMEOUT, restart.HTTP_INGRESS),
+    ]
+
+
+def test_failed_plugin_validation_restores_previous_application_image(
+    monkeypatch,
+) -> None:
+    restart = load_restart_script()
+    restore_image = Mock()
+    replace_runtime = Mock()
+
+    monkeypatch.setattr(restart, "prepare_ingress", lambda _i: None)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "detect_running_ingress", lambda i: i)
+    monkeypatch.setattr(restart, "snapshot_application_image", lambda: "sha256:prev123")
+    monkeypatch.setattr(restart, "build_application_image", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        restart,
+        "validate_application_image",
+        Mock(side_effect=subprocess.CalledProcessError(1, ["validate"])),
+    )
+    monkeypatch.setattr(restart, "restore_application_image", restore_image)
+    monkeypatch.setattr(restart, "replace_runtime", replace_runtime)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        restart.deploy_application(900)
+
+    restore_image.assert_called_once_with("sha256:prev123")
+    replace_runtime.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["production_root", "root_owned_env", "permission_error"])
+def test_non_root_in_production_or_root_owned_files_fails_before_lock_git_or_docker(
+    monkeypatch,
+    tmp_path,
+    case: str,
+) -> None:
+    restart = load_restart_script()
+    env_file = tmp_path / ".env"
+    env_file.write_text("HTTPS_ENABLED=0\n", encoding="utf-8")
+
+    monkeypatch.setattr(restart, "PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(
+        restart,
+        "PRODUCTION_ROOT",
+        tmp_path if case == "production_root" else tmp_path / "other-prod",
+    )
+    monkeypatch.setattr(restart.os, "geteuid", lambda: 1000)
+
+    original_lstat = Path.lstat
+
+    def fake_lstat(path: Path):
+        if path == env_file:
+            if case == "permission_error":
+                raise PermissionError(13, "Permission denied", str(path))
+            if case == "root_owned_env":
+                return SimpleNamespace(st_uid=0)
+        if path == tmp_path or path.parent == tmp_path:
+            return SimpleNamespace(st_uid=1000)
+        return original_lstat(path)
+
+    if case != "production_root":
+        monkeypatch.setattr(Path, "lstat", fake_lstat)
+
+    deployment_lock = Mock()
+    validate_environment = Mock()
+    update_sources = Mock()
+    run = Mock()
+
+    monkeypatch.setattr(
+        restart,
+        "parse_args",
+        lambda: SimpleNamespace(
+            no_pull=False,
+            restart_only=False,
+            build_timeout=900,
+            timeout=120,
+        ),
+    )
+    monkeypatch.setattr(restart, "deployment_lock", deployment_lock)
+    monkeypatch.setattr(restart, "validate_environment", validate_environment)
+    monkeypatch.setattr(restart, "update_sources", update_sources)
+    monkeypatch.setattr(restart, "run", run)
+
+    with pytest.raises(RuntimeError, match=r"(?is)(?=.*sudo)(?=.*root)"):
+        restart.main()
+
+    deployment_lock.assert_not_called()
+    validate_environment.assert_not_called()
+    update_sources.assert_not_called()
+    run.assert_not_called()
+
+
+def test_execution_permissions_allow_root_and_user_owned_dev_checkout(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    restart = load_restart_script()
+    monkeypatch.setattr(restart, "PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(restart, "PRODUCTION_ROOT", tmp_path)
+    monkeypatch.setattr(restart.os, "geteuid", lambda: 0)
+    restart.validate_execution_permissions()
+
+    (tmp_path / ".env").write_text("HTTPS_ENABLED=0\n", encoding="utf-8")
+    monkeypatch.setattr(restart, "PRODUCTION_ROOT", tmp_path / "prod")
+    monkeypatch.setattr(restart.os, "geteuid", lambda: 1000)
+    original_lstat = Path.lstat
+    monkeypatch.setattr(
+        Path,
+        "lstat",
+        lambda path: (
+            SimpleNamespace(st_uid=1000)
+            if path == tmp_path or (path.parent == tmp_path and path.exists())
+            else original_lstat(path)
+        ),
+    )
+    restart.validate_execution_permissions()
+
+
+def test_build_passes_main_and_community_revisions_from_git_heads(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    restart = load_restart_script()
+    (tmp_path / ".git").mkdir()
+    submodule_dir = tmp_path / "game-hall-community-games"
+    submodule_dir.mkdir()
+    (submodule_dir / ".git").write_text("gitdir: ../.git/modules/sub\n", encoding="utf-8")
+
+    monkeypatch.setattr(restart, "PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "read_memory_info", lambda: None)
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+
+    build_commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **_kwargs):
+        if command == ["git", "-C", str(tmp_path), "rev-parse", "HEAD"]:
+            return SimpleNamespace(returncode=0, stdout="main-sha-123\n")
+        if command == ["git", "-C", str(submodule_dir), "rev-parse", "HEAD"]:
+            return SimpleNamespace(returncode=0, stdout="comm-sha-456\n")
+        build_commands.append(command)
+        return SimpleNamespace(returncode=0, stdout="")
+
+    monkeypatch.setattr(restart, "run", fake_run)
+
+    restart.build_application_image(900)
+
+    assert len(build_commands) == 1
+    cmd = build_commands[0]
+    assert ["--build-arg", "MAIN_REVISION=main-sha-123"] == [
+        cmd[cmd.index("MAIN_REVISION=main-sha-123") - 1],
+        cmd[cmd.index("MAIN_REVISION=main-sha-123")],
+    ]
+    assert ["--build-arg", "COMMUNITY_REVISION=comm-sha-456"] == [
+        cmd[cmd.index("COMMUNITY_REVISION=comm-sha-456") - 1],
+        cmd[cmd.index("COMMUNITY_REVISION=comm-sha-456")],
+    ]
+
+
+def test_uninitialized_submodule_does_not_inherit_parent_revision(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    restart = load_restart_script()
+    (tmp_path / ".git").mkdir()
+    submodule_dir = tmp_path / "game-hall-community-games"
+    submodule_dir.mkdir()
+
+    monkeypatch.setattr(restart, "PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "read_memory_info", lambda: None)
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+
+    git_calls: list[list[str]] = []
+    build_commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **_kwargs):
+        if command[0] == "git":
+            git_calls.append(command)
+            if command[2] == str(tmp_path):
+                return SimpleNamespace(returncode=0, stdout="main-sha-123\n")
+            raise AssertionError("uninitialized submodule should not invoke git")
+        build_commands.append(command)
+        return SimpleNamespace(returncode=0, stdout="")
+
+    monkeypatch.setattr(restart, "run", fake_run)
+
+    assert restart.resolve_git_revision(submodule_dir) == ""
+    restart.build_application_image(900)
+
+    assert git_calls == [["git", "-C", str(tmp_path), "rev-parse", "HEAD"]]
+    assert len(build_commands) == 1
+    assert "MAIN_REVISION=main-sha-123" in build_commands[0]
+    assert not any(arg.startswith("COMMUNITY_REVISION=") for arg in build_commands[0])
+
+
+@pytest.mark.parametrize(
+    ("in_production", "argv", "base_profile", "expected_validate", "expect_skip_arg"),
+    [
+        (False, [], "VERIFIED_BUILD_PROFILE", True, False),
+        (True, [], "VERIFIED_BUILD_PROFILE", False, True),
+        (True, ["--frontend-validation"], "VERIFIED_BUILD_PROFILE", True, False),
+        (False, ["--no-frontend-validation"], "VERIFIED_BUILD_PROFILE", False, True),
+        (False, ["--frontend-validation"], "LOW_MEMORY_BUILD_PROFILE", True, False),
+        (True, ["--no-frontend-validation"], "LOW_MEMORY_BUILD_PROFILE", False, True),
+    ],
+)
+def test_frontend_validation_defaults_and_cli_overrides(
+    monkeypatch,
+    in_production: bool,
+    argv: list[str],
+    base_profile: str,
+    expected_validate: bool,
+    expect_skip_arg: bool,
+) -> None:
+    restart = load_restart_script()
+    profile = getattr(restart, base_profile)
+    original_validate = profile.validate_frontend
+
+    monkeypatch.setattr(restart, "is_production_root", lambda: in_production)
+    resolved = restart.resolve_build_profile(profile, restart.parse_args(argv))
+
+    assert resolved.validate_frontend is expected_validate
+    assert profile.validate_frontend is original_validate
+
+    build_commands: list[list[str]] = []
+    monkeypatch.setattr(restart, "validate_build_disk_space", lambda *_a, **_k: None)
+    monkeypatch.setattr(restart, "resolve_build_revisions", lambda: ("", ""))
+    monkeypatch.setattr(restart, "read_memory_info", lambda: None)
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+    monkeypatch.setattr(
+        restart,
+        "run",
+        lambda command, **_kwargs: build_commands.append(command),
+    )
+
+    restart.build_application_image(900, build_profile=resolved)
+
+    assert len(build_commands) == 1
+    has_skip_arg = "FRONTEND_BUILD_VALIDATION=0" in build_commands[0]
+    assert has_skip_arg is expect_skip_arg
+
+
+@pytest.mark.parametrize(
+    ("in_production", "argv", "expected_prune"),
+    [
+        (False, [], False),
+        (True, [], True),
+        (False, ["--prune-cache"], True),
+        (True, ["--no-prune-cache"], False),
+    ],
+)
+def test_prune_cache_defaults_and_cli_overrides(
+    monkeypatch,
+    in_production: bool,
+    argv: list[str],
+    expected_prune: bool,
+) -> None:
+    restart = load_restart_script()
+    monkeypatch.setattr(restart, "is_production_root", lambda: in_production)
+    assert restart.should_prune_cache(restart.parse_args(argv)) is expected_prune
+
+
+@pytest.mark.parametrize(
+    ("prune_cache", "frontend_validation", "extra_flags"),
+    [
+        (True, True, ["--prune-cache", "--frontend-validation"]),
+        (False, False, ["--no-prune-cache", "--no-frontend-validation"]),
+        (True, None, ["--prune-cache"]),
+        (None, False, ["--no-frontend-validation"]),
+    ],
+)
+def test_reexec_forwards_cache_and_frontend_validation_flags(
+    monkeypatch,
+    prune_cache: bool | None,
+    frontend_validation: bool | None,
+    extra_flags: list[str],
+) -> None:
+    restart = load_restart_script()
+    execv = Mock()
+    args = SimpleNamespace(
+        build_timeout=1800,
+        timeout=90,
+        prune_cache=prune_cache,
+        frontend_validation=frontend_validation,
+    )
+    entrypoint = str((PROJECT_ROOT / "scripts" / "restart.py").resolve())
+    monkeypatch.setattr(restart.sys, "argv", [entrypoint])
+    monkeypatch.setattr(restart.os, "execv", execv)
+    monkeypatch.setattr(restart, "log", lambda _m: None)
+
+    restart.reexec_updated_entrypoint(args)
+
+    execv.assert_called_once_with(
+        restart.sys.executable,
+        [
+            restart.sys.executable,
+            entrypoint,
+            "--no-pull",
+            "--build-timeout",
+            "1800",
+            "--timeout",
+            "90",
+            *extra_flags,
+        ],
+    )
