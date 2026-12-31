@@ -6,6 +6,7 @@ import type {
 } from './game-platform/types'
 import { createScoredGameRecords } from './game-platform/recordFormatting'
 import { GENERATED_COMMUNITY_GAME_MODULES } from './generated/communityGameModules'
+import type { PersistentClient } from './plugin-sdk'
 import type { PluginArcadeGameKey } from './types/arcade'
 
 export interface CommunityGameManifest {
@@ -19,6 +20,7 @@ export interface CommunityGameManifest {
   description: string
   category: string
   tone: string
+  launchMode?: 'room' | 'persistent'
   roomLayout?: 'standard' | 'wide' | 'immersive'
   players: {
     min: number
@@ -85,10 +87,15 @@ export function buildCommunityGameRegistration(
   const component = defineAsyncComponent({
     loader: async () => (await generated.loadView()).default,
     errorComponent: {
-      setup: () => () => h(
+      setup: (_, { attrs }) => () => h(
         'section',
         { class: 'surface plugin-game-load-error', role: 'alert' },
-        '社区游戏界面加载失败，请联系插件作者。',
+        [
+          '社区游戏界面加载失败，请联系插件作者。',
+          ...(manifest.launchMode === 'persistent'
+            ? [h('button', { type: 'button', onClick: () => (attrs.client as PersistentClient).exit() }, '返回')]
+            : []),
+        ],
       ),
     },
   })
@@ -99,6 +106,7 @@ export function buildCommunityGameRegistration(
     key: manifest.id,
     source: 'community',
     availability: status,
+    launchMode: manifest.launchMode ?? 'room',
     plugin: Object.freeze({
       version: manifest.version,
       author: manifest.author,

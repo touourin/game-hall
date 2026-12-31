@@ -124,7 +124,7 @@ class ReleaseControl:
     def _occupied(self) -> bool:
         rt = self.runtime
         return bool(
-            rt.rooms.rooms or rt.rooms.has_seats or rt.spectators or rt.watched_rooms
+            rt.persistent.connections or rt.rooms.rooms or rt.rooms.has_seats or rt.spectators or rt.watched_rooms
             or any(rt.active_sids.values()) or any(rt.spectator_sids.values())
         )
 
@@ -134,7 +134,8 @@ class ReleaseControl:
         return {
             "ok": True, "phase": self.phase, "ready": self.running,
             "idle": self.running and not self.writes and not self._occupied(),
-            "plugins": sorted(r.key for r in PLUGIN_GAME_REGISTRATIONS if r.key in self.runtime.engines),
+            "plugins": sorted(r.key for r in PLUGIN_GAME_REGISTRATIONS
+                              if r.key in self.runtime.engines or r.key in self.runtime.persistent.engines),
         }
 
     def start(self, log_dir: Path, store: RedisRoomStateStore) -> None:
@@ -265,6 +266,7 @@ class ReleaseControl:
                 rt.rooms.update_presence(room, now=now)
             if room.game_key == "pixel_push":
                 rt.engines[room.game_key].repair_restored_room(room)
+        rt.persistent.connections.clear()
         rt.active_sids.clear()
         rt.spectator_sids.clear()
         rt.spectators.clear()
@@ -285,6 +287,8 @@ class ReleaseControl:
                     socket.queue.put_nowait(None)
 
     async def _check_saves(self) -> None:
+        if self.runtime.persistent.engines and os.environ.get("DATABASE_URL"):
+            await run_db(self.runtime.persistent.check_saves)
         engine = self.runtime.engines["deepwild"]
         for room in self.runtime.rooms.rooms.values():
             if room.game_key != "deepwild" or room.phase != "playing":

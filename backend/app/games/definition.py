@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from backend.app.games.base import GameEngine
+from backend.app.games.base import RegisteredEngine
 
 
 @dataclass(frozen=True)
@@ -151,13 +151,14 @@ class GamePluginMetadata:
 @dataclass(frozen=True)
 class GameRegistration:
     key: str
-    engine_factory: Callable[[], GameEngine]
+    engine_factory: Callable[[], RegisteredEngine]
     catalog: GameCatalogMetadata
     capabilities: GameCapabilities = field(default_factory=GameCapabilities)
     records: GameRecords = field(default_factory=GameRecords)
     source: GameSource = "official"
     availability: GameAvailability = "enabled"
     plugin: GamePluginMetadata | None = None
+    launch_mode: Literal["room", "persistent"] = "room"
 
     def __post_init__(self) -> None:
         if self.source == "official" and self.plugin is not None:
@@ -165,7 +166,7 @@ class GameRegistration:
         if self.source == "community" and self.plugin is None:
             raise ValueError("社区游戏必须携带插件元数据")
 
-    def create_engine(self) -> GameEngine:
+    def create_engine(self) -> RegisteredEngine:
         engine = self.engine_factory()
         if engine.key != self.key:
             raise ValueError(
@@ -194,4 +195,7 @@ class GameRegistration:
 
     @property
     def catalog_entry(self) -> dict[str, str]:
-        return self.catalog.as_dict(self.key)
+        entry = self.catalog.as_dict(self.key)
+        if self.launch_mode != "room":
+            entry["launchMode"] = self.launch_mode
+        return entry

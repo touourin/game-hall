@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, Literal, cast
 
-from backend.app.games.base import GameEngine
+from backend.app.games.base import RegisteredEngine
 from backend.app.games.definition import (
     GameCapabilities,
     GameCatalogMetadata,
@@ -47,6 +47,7 @@ PLUGIN_MANIFEST_FIELDS = frozenset(
         "category",
         "tone",
         "roomLayout",
+        "launchMode",
         "players",
         "capabilities",
         "records",
@@ -93,7 +94,7 @@ class GamePlugin:
     registration: GameRegistration
 
     @property
-    def engine(self) -> GameEngine:
+    def engine(self) -> RegisteredEngine:
         """Compatibility helper for callers that need a fresh engine instance."""
 
         return self.registration.create_engine()
@@ -326,6 +327,12 @@ def _read_manifest(path: Path) -> dict[str, Any]:
     players = _validate_players(payload.get("players"))
     capabilities = _validate_capabilities(payload.get("capabilities"))
     records = _validate_records(payload.get("records"))
+    mode = payload.get("launchMode", "room")
+    if mode not in ("room", "persistent"):
+        raise ValueError("launchMode 只能是 room 或 persistent")
+    if mode == "persistent" and (any(capabilities.values()) or records["scoreKind"] != "outcome"
+                                 or payload.get("defaultOptions") or payload.get("ruleLabels")):
+        raise ValueError("长期游戏仅限注册账号，不支持对局功能或计分")
     payload["players"] = players
     payload["capabilities"] = capabilities
     payload["records"] = records
@@ -416,13 +423,14 @@ def _validate_records(candidate: Any) -> dict[str, Any]:
 def _build_registration(
     entry: PluginRegistryEntry,
     manifest: dict[str, Any],
-    engine_factory: Callable[[], GameEngine],
+    engine_factory: Callable[[], RegisteredEngine],
 ) -> GameRegistration:
     players = manifest["players"]
     capabilities = manifest["capabilities"]
     return GameRegistration(
         key=manifest["id"],
         engine_factory=engine_factory,
+        launch_mode=manifest.get("launchMode", "room"),
         catalog=GameCatalogMetadata(
             order=entry.order,
             name=manifest["name"],
@@ -468,7 +476,7 @@ def _validate_required_files(directory: Path) -> None:
 def _load_engine_factory(
     directory: Path,
     plugin_key: str,
-) -> Callable[[], GameEngine]:
+) -> Callable[[], RegisteredEngine]:
     backend_directory = directory / "backend"
     entry = backend_directory / "plugin.py"
     package_name = f"game_hall_plugin_{plugin_key.replace('-', '_')}"
@@ -480,7 +488,7 @@ def _load_engine_factory(
     if loaded is not None and loaded.__file__ == str(entry.resolve()):
         factory = getattr(loaded, "create_engine", None)
         if callable(factory):
-            return cast(Callable[[], GameEngine], factory)
+            return cast(Callable[[], RegisteredEngine], factory)
     _remove_plugin_modules(package_name)
 
     package = ModuleType(package_name)
@@ -507,7 +515,7 @@ def _load_engine_factory(
     if not callable(factory):
         _remove_plugin_modules(package_name)
         raise ValueError("backend/plugin.py 必须导出 create_engine()")
-    return cast(Callable[[], GameEngine], factory)
+    return cast(Callable[[], RegisteredEngine], factory)
 
 
 def _remove_plugin_modules(package_name: str) -> None:
@@ -522,7 +530,7 @@ def _execute_module(loader: Any, module: ModuleType) -> None:
     loader.exec_module(module)
 
 
-def _validate_engine(engine: GameEngine, manifest: dict[str, Any]) -> None:
+def _validate_engine(engine: RegisteredEngine, manifest: dict[str, Any]) -> None:
     players = manifest["players"]
     if getattr(engine, "key", None) != manifest["id"]:
         raise ValueError("引擎 key 必须与 manifest id 一致")
@@ -532,7 +540,11 @@ def _validate_engine(engine: GameEngine, manifest: dict[str, Any]) -> None:
         raise ValueError("引擎 min_players 必须与 manifest players.min 一致")
     if getattr(engine, "max_players", None) != players["max"]:
         raise ValueError("引擎 max_players 必须与 manifest players.max 一致")
-    for method in ("initial_state", "start", "act", "view", "player_result"):
+    if manifest.get("launchMode") == "persistent":
+        methods = ("command", "snapshot")
+    else:
+        methods = ("initial_state", "start", "act", "view", "player_result")
+    for method in methods:
         if not callable(getattr(engine, method, None)):
             raise ValueError(f"插件引擎缺少方法：{method}")
     if (

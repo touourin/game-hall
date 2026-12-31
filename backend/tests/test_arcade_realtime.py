@@ -96,7 +96,7 @@ class FakeSocketServer:
 
 @pytest.mark.parametrize(
     "game_key",
-    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled"],
+    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled" and game.launch_mode == "room"],
 )
 async def test_lobby_entry_does_not_require_a_started_game(
     game_key: str, monkeypatch: pytest.MonkeyPatch

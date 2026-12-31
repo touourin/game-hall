@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, cast
 
 from backend.app.games.base import GameEngine
 from backend.app.games.builtin import BUILTIN_GAME_REGISTRATIONS
@@ -66,8 +66,9 @@ class GameRegistry:
 
     def create_engines(self) -> dict[str, GameEngine]:
         return {
-            registration.key: registration.create_engine()
+            registration.key: cast(GameEngine, registration.create_engine())
             for registration in self.registrations
+            if registration.launch_mode == "room"
         }
 
 

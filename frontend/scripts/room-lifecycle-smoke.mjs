@@ -2,6 +2,8 @@
 // enabling a new community game automatically includes it in this test.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { io } from 'socket.io-client'
 import { emitAck, roomTarget } from './room-client.mjs'
 
@@ -33,6 +35,41 @@ async function connect(auth) {
   } catch (error) {
     socket.disconnect()
     throw error
+  }
+}
+
+async function registered() {
+  const { token } = await request('/api/access/session', { method: 'POST' })
+  const credentials = { username: randomUUID(), password: randomUUID() }
+  const login = async (register = false) => {
+    const { token: accountToken } = await request('/api/auth/' + (register ? 'register' : 'login'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Game-Hall-Access': token },
+      body: JSON.stringify(register ? { ...credentials, player_name: '同事' + randomUUID().slice(0, 8) } : credentials),
+    })
+    return connect({ token, accountToken })
+  }
+  return { socket: await login(true), login }
+}
+
+async function persistent(gameKey) {
+  const visitor = await connect(await guest('长期游戏游客'))
+  const player = await registered()
+  try {
+    const denied = await visitor.timeout(6000).emitWithAck('persistent:request', { game_key: gameKey, action: 'open' })
+    assert.equal(denied.errorCode, 'REGISTERED_ONLY')
+    for (const socket of [visitor, player.socket]) {
+      await assert.rejects(emitAck(socket, 'arcade:create', { game_key: gameKey }))
+      assert.equal((await emitAck(socket, 'arcade:membership')).membership, null)
+    }
+    const root = new URL('../../game-hall-community-games/', import.meta.url)
+    const registry = JSON.parse(await readFile(new URL('registry.json', root), 'utf8'))
+    const entry = registry.plugins.find(item => item.id === gameKey)
+    const { smoke } = await import(new URL(entry.path + '/tests/smoke.mjs', root))
+    await smoke({ player, registered, emitAck })
+    console.log('PASS', gameKey, 'registered only, independent sessions')
+  } finally {
+    visitor.disconnect()
+    player.socket.disconnect()
   }
 }
 
@@ -99,7 +136,8 @@ assert.ok(games.length > 0)
 const failures = []
 for (const [index, game] of games.entries()) {
   try {
-    await exercise(game.key, index)
+    if (game.launchMode === 'persistent') await persistent(game.key)
+    else await exercise(game.key, index)
   } catch (error) {
     failures.push(game.key)
     console.error('FAIL', game.key, error)

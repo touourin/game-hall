@@ -25,6 +25,7 @@ from backend.app.release_control import PAUSED, ReleaseControl
 
 from .admission import can_invite_friends, watch_restriction
 from .models import ArcadeGameRequestKind, ArcadePlayer, ArcadeRoom, ArcadeSpectator
+from .persistent import PersistentHub
 from .rooms import (
     ACTION_ERRORS,
     ActiveRoomError,
@@ -206,6 +207,7 @@ class ArcadeRealtime:
         self.engines = build_engine_registry()
         self.engines["deepwild"].async_storage = True
         self.rooms = ArcadeRoomManager(self.engines)
+        self.persistent = PersistentHub()
         self.active_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.spectator_sids: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.spectators: dict[tuple[str, str], ArcadeSpectator] = {}
@@ -235,6 +237,7 @@ class ArcadeRealtime:
 
     def bind(self, sio: socketio.AsyncServer) -> None:
         self.sio = sio
+        self._bind_event(sio, "persistent:request", self.persistent_request)
         self._bind_event(sio, "arcade:create", self.create_room)
         self._bind_event(sio, "arcade:join", self.join_room)
         self._bind_event(sio, "arcade:active", self.active_room)
@@ -267,6 +270,9 @@ class ArcadeRealtime:
             sio, "arcade:rules:update", self.update_rules
         )
         self._bind_event(sio, "arcade:list", self.list_rooms)
+
+    async def persistent_request(self, sid: str, raw: Any) -> dict:
+        return await self.persistent.request(self._server, sid, raw, self.sid_accounts)
 
     def _bind_event(self, sio, event_name: str, handler) -> None:
         @wraps(handler)
@@ -408,6 +414,8 @@ class ArcadeRealtime:
 
     async def on_disconnect(self, sid: str) -> None:
         account_id = self.sid_accounts.pop(sid, None)
+        if sid in self.persistent.connections:
+            await self.persistent.close(self._server, sid)
         if account_id is not None:
             self.account_sids[account_id].discard(sid)
             if not self.account_sids[account_id]:
@@ -754,6 +762,7 @@ class ArcadeRealtime:
     async def create_room(self, sid: str, raw_data: Any) -> dict[str, Any]:
         try:
             payload = CreatePayload.model_validate(raw_data or {})
+            self.rooms.engine(payload.game_key)
             identity = await self._identity(sid)
             request_key = (identity["id"], payload.request_id) if payload.request_id else None
             previous = self.created_requests.get(request_key) if request_key else None

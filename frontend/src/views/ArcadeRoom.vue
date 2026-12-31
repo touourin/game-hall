@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import {
+  BriefcaseBusiness,
   Eye,
   QrCode,
   RotateCcw,
@@ -32,7 +33,8 @@ import UiIconButton from '../components/ui/UiIconButton.vue'
 import { useArcadeStore } from '../stores/arcade'
 import type { ArcadeSnapshot } from '../types/arcade'
 import { withDefaultGameRules } from '../gameRules'
-import { isSoloGameKey } from '../gameCatalog'
+import { GAME_CATALOG, isSoloGameKey } from '../gameCatalog'
+import PersistentGame from '../components/PersistentGame.vue'
 import FriendButton from '../components/friends/FriendButton.vue'
 import {
   gameSkinCssVariables,
@@ -63,6 +65,8 @@ const moduleWaitingMessage = computed(() => (
 ))
 const ruleEditor = ref<Record<string, unknown> | null>(null)
 const showQr = ref(false)
+const persistentGames = GAME_CATALOG.filter(game => game.launchMode === 'persistent')
+const activeGame = ref('')
 const sharedChat = ref<{ openChat: () => Promise<void> } | null>(null)
 const activeGameSkin = ref<GameSkinId>(storedGameSkin())
 const isSpectating = computed(() => props.snapshot.viewer?.mode === 'spectator')
@@ -201,7 +205,15 @@ function openSharedChat() {
         <component :is="moduleHeaderDetails" :snapshot="snapshot" />
       </template>
       <template #tools>
-        <FriendButton v-if="!viewerIsGuest" compact />
+        <template v-if="!viewerIsGuest">
+          <UiIconButton
+            v-for="game in persistentGames" :key="game.key" compact
+            :aria-label="'打开' + game.name" :title="game.name" @click="activeGame = game.key"
+          >
+            <BriefcaseBusiness :size="18" />
+          </UiIconButton>
+          <FriendButton compact />
+        </template>
         <component v-if="moduleHeaderActions" :is="moduleHeaderActions" :snapshot="snapshot" />
       </template>
       <template #invite>
@@ -435,7 +447,7 @@ function openSharedChat() {
         <GameRuleSettings v-model="ruleEditor" :game-key="snapshot.gameKey" :guest-mode="viewerIsGuest" />
         <UiButton variant="primary" block :disabled="arcade.busy" @click="saveRules">保存规则</UiButton>
     </BaseModal>
-
+    <PersistentGame v-if="activeGame" :game-key="activeGame" @exit="activeGame = ''" />
   </main>
 </template>
 

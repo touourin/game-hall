@@ -325,3 +325,33 @@ def test_plugin_match_is_registered_and_visible_in_stats(
         first.id, game_key=registration.key
     )
     assert history[0]["gameName"] == registration.catalog.name
+
+
+def test_persistent_plugins_are_registered_outside_match_engines(tmp_path) -> None:
+    from backend.app.games.registry import GameRegistry
+
+    directory = write_plugin(tmp_path, plugin_id="plugin-long-lived")
+    manifest = directory / "manifest.json"
+    contents = json.loads(manifest.read_text())
+    contents["launchMode"] = "persistent"
+    manifest.write_text(json.dumps(contents))
+    with pytest.raises(GamePluginValidationError, match="仅限注册账号"):
+        validate_game_plugins(tmp_path)
+    contents["capabilities"]["spectators"] = False
+    manifest.write_text(json.dumps(contents))
+    with pytest.raises(GamePluginValidationError, match="command"):
+        validate_game_plugins(tmp_path)
+    # Loaded modules keep their identity for saved rooms. Test a fresh checkout.
+    root = tmp_path / "second"
+    directory = write_plugin(root, plugin_id="plugin-long-lived")
+    (directory / "manifest.json").write_text(json.dumps(contents))
+    source = directory / "backend/plugin.py"
+    source.write_text(source.read_text().replace(
+        "def initial_state(self): return {}",
+        "def command(self, ctx, action, payload): pass\n    def snapshot(self, ctx): return {}",
+    ))
+    game = validate_game_plugins(root)[0].registration
+    registry = GameRegistry((game,))
+    assert registry.catalog[0]["launchMode"] == "persistent"
+    assert not registry.create_engines()
+    assert not registry.scored_game_keys

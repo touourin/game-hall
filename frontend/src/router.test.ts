@@ -11,7 +11,7 @@ describe('application routes', () => {
     const router = createAppRouter(createMemoryHistory())
     for (const game of GAME_CATALOG) {
       await router.push({ name: 'room', params: { gameKey: game.key, roomCode: 'TEST' } })
-      await router.replace(parentPage(router.currentRoute.value).to)
+      if (game.launchMode !== 'persistent') await router.replace(parentPage(router.currentRoute.value).to)
       expect(router.currentRoute.value.fullPath).toBe(`/games/${game.key}`)
 
       await router.replace(parentPage(router.currentRoute.value).to)

@@ -255,6 +255,7 @@ export interface GameRegistration<
   key: Key
   source: GameSource
   availability: GameAvailability
+  launchMode?: 'room' | 'persistent'
   plugin?: GamePluginMetadata
   catalog: BuiltinGameCatalogMetadata
   capabilities: BuiltinGameCapabilities
