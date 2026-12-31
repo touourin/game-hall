@@ -38,7 +38,13 @@ Caddy 通过只读挂载中的 Unix 套接字将请求转给无特权接收器�
 
 ## 7. 启用和日常操作
 
-首次接管成功后用 root 权限原子更新 policy.json，使 automatic、ssh、github 为 true，paused 为 false。启用 game-hall-automatic.path 和开机执行一次的 game-hall-release@automatic.service。只有就绪版本等待切换时才会每 20 秒检查一次本地房间状态。房间、座位或观战连接会阻止自动切换，仅在大厅停留允许切换。切换前再次验证来源、旧应用、资源和数据库版本。兼容性未确认时不执行迁移或自动回滚。切换后恢复校验失败会保持维护，检查 transitions.jsonl、attention.json、Redis 封存状态和运行容器，禁止盲目重试。
+首次接管成功后用 root 权限原子更新 policy.json，使 automatic、ssh、github 为 true，paused 为 false。启用 game-hall-automatic.path 和开机执行一次的 game-hall-release@automatic.service。
+
+每个就绪版本只自动尝试一次。有受保护房间、座位或观战连接，无法确认房间状态，或发布锁已被占用时，立即跳过本次发布。只有大厅用户时允许切换。切换前复检发现新房间也会取消切换。程序不会轮询等待空房。
+
+自动尝试前会创建 `/var/lib/game-hall-release/requests/automatic-<版本号>`。即使服务重启、策略改变或账本更新，也不会再次自动尝试同一版本。若版本仍处于就绪状态，`status` 的 `decision` 显示 `manual_only`，可在 `events.jsonl` 查看跳过原因。管理员可以稍后手动执行 `deploy`，也可以等下一个版本就绪后自动尝试。不要删除尝试记录来触发重试。
+
+切换前再次验证来源、旧应用、资源和数据库版本。兼容性未确认时不执行迁移或自动回滚。切换后恢复校验失败会保持维护，检查 transitions.jsonl、attention.json、Redis 封存状态和运行容器，禁止盲目重试。
 
 在 /opt/game-hall 目录执行以下命令。
 

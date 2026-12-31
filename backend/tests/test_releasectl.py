@@ -218,7 +218,7 @@ def test_legacy_and_occupied(manager, monkeypatch):
     assert ctl.Manager.observe(manager)["current"] == version(1)
     for condition in ["unknown", "occupied"]:
         monkeypatch.setattr(ctl, "status", lambda: condition)
-        assert manager.switch("automatic", issued=time.time()) == "waiting"
+        assert manager.switch("automatic", issued=time.time()) == f"skipped_{condition}"
     ctl.execute.assert_not_called()
 
 
@@ -246,14 +246,82 @@ def test_ingest_verifies_signed_fields_and_rejects_symlinks(manager, monkeypatch
     ctl.execute.assert_not_called()
 
 
-def test_no_upstream_calls_when_idle_or_occupied(manager, monkeypatch):
-    monkeypatch.setattr(ctl, "status", lambda: "occupied")
-    def pause(_):
-        ctl.store(manager.config / "policy.json", {"paused": True})
-    monkeypatch.setattr(ctl.time, "sleep", pause)
-    assert manager.automatic() == "disabled"
+@pytest.mark.parametrize("rooms", ["occupied", "unknown"])
+def test_automatic_skips_once_even_after_restart(manager, monkeypatch, rooms):
+    monkeypatch.setattr(ctl.time, "sleep", Mock(side_effect=AssertionError("unexpected retry")))
+    monkeypatch.setattr(ctl, "status", Mock(return_value=rooms))
+    assert manager.automatic() == f"skipped_{rooms}"
+    assert json.loads(manager.audit.read_text())["result"] == f"skipped_{rooms}"
+    ctl.status.return_value = "idle"
+    ctl.store(manager.config / "policy.json", {"automatic": True})
+    ctl.store(manager.file, manager.ledger())
+    restarted = ctl.Manager(manager.api, state=manager.state, config=manager.config,
+                            root=manager.root, lock=manager.lock)
+    assert restarted.automatic() == "already_attempted"
+    ctl.status.assert_called_once()
+    assert restarted.observe()["decision"] == "manual_only"
+    assert restarted.ledger()["ready"] == version(2)
+    assert restarted.ledger()["failed"] == []
     manager.api.merged.assert_not_called()
     manager.api.authenticate.assert_not_called()
+    ctl.execute.assert_not_called()
+    assert restarted.switch("automatic", issued=time.time()) == "deployed"
+    assert not ctl.execute.call_args.kwargs["force"]
+
+
+def test_automatic_drops_lock_conflict_but_allows_next_build(manager, monkeypatch):
+    with ctl.exclusive(manager.lock):
+        assert manager.automatic() == "skipped_busy"
+    assert manager.automatic() == "already_attempted"
+    ctl.execute.assert_not_called()
+    monkeypatch.setattr(ctl, "build", Mock(return_value=version(3)))
+    assert manager.stage(version(3)) == "ready"
+    assert manager.automatic() == "deployed"
+    assert manager.ledger()["current"] == version(3)
+    ctl.execute.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", ["ssh", "github"])
+def test_late_room_blocks_automatic_but_preserves_force(manager, mode):
+    ctl.execute.return_value = "waiting"
+    assert manager.automatic() == "skipped_occupied"
+    assert manager.ledger()["current"] == version(1)
+    assert manager.ledger()["last"] == "skipped_occupied"
+    assert manager.automatic() == "already_attempted"
+    ctl.execute.assert_called_once()
+    ctl.execute.return_value = "deployed"
+    if mode == "ssh":
+        assert manager.switch(mode, issued=time.time()) == "deployed"
+    else:
+        manager.api.authenticate.return_value = run(FORCE, seconds=0)
+        assert manager.receive(event(True)) == "deployed"
+    assert ctl.execute.call_args.kwargs["force"]
+
+
+def test_automatic_attempt_cannot_switch_a_newer_build(manager, monkeypatch):
+    switch = manager.switch
+
+    def replace_candidate(*args, **kwargs):
+        ctl.store(manager.file, dict(manager.ledger(), ready=version(3), latest=version(3)))
+        return switch(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "switch", replace_candidate)
+    assert manager.automatic() == "superseded"
+    ctl.execute.assert_not_called()
+    assert manager.automatic() == "deployed"
+
+
+def test_disabled_and_dry_run_do_not_consume_automatic_attempt(manager, monkeypatch):
+    ctl.store(manager.config / "policy.json", {"paused": True, "automatic": True})
+    assert manager.automatic() == "disabled"
+    ctl.store(manager.config / "policy.json", {"automatic": True})
+    monkeypatch.setattr(ctl, "status", lambda: "occupied")
+    assert manager.observe()["decision"] == "would_skip"
+    assert manager.switch("automatic", issued=time.time(), dry=True) == "skipped_occupied"
+    assert not manager.audit.exists()
+    monkeypatch.setattr(ctl, "status", lambda: "idle")
+    assert manager.automatic() == "deployed"
+    assert manager.automatic() == "inactive"
 
 
 def test_missing_community_tree_rejected(tmp_path):
