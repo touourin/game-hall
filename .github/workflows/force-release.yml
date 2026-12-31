@@ -1,0 +1,29 @@
+name: Request immediate release
+on:
+  workflow_dispatch:
+    inputs:
+      disconnect:
+        description: 立即发布会中断在线玩家的连接
+        type: boolean
+        default: false
+        required: true
+permissions: {}
+jobs:
+  confirm:
+    name: Confirm disconnection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirmed
+        env:
+          CONFIRMED: ${{ inputs.disconnect }}
+          ACTOR_TYPE: ${{ github.event.sender.type }}
+          TRIGGER: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = touourin/game-hall
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$ACTOR_TYPE" = User
+          test "$GITHUB_ACTOR" = "$TRIGGER"
+          test "$CONFIRMED" = true
+          echo '已提交断线确认。服务器将独立核验授权，实际发布结果以服务器记录为准。' >> "$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
+import os
 import secrets
 import time
 from contextlib import suppress
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import socketio
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
@@ -46,6 +46,7 @@ from .games.definition import GameRecordQueryError, GameRecords
 from .games.deepwild.saves import DeepwildSaves
 from .arcade.realtime import arcade_realtime
 from .friend_api import install_friends
+from .frontend_assets import FINGERPRINTED_ASSET
 from .guests import GuestSessionError, guest_for_token, issue_guest_session
 from .infrastructure import redis_status
 from .logging_config import (
@@ -62,9 +63,11 @@ from .realtime import (
     resume_bot_turns,
     resume_realtime_games,
     restore_room_state,
+    room_state_store,
     sio,
     warm_game_engines,
 )
+from .release_control import PAUSED
 
 
 logger = logging.getLogger(__name__)
@@ -90,7 +93,9 @@ async def lifespan(_: FastAPI):
     restored = False
     cleanup_task: asyncio.Task[None] | None = None
     warmup_task: asyncio.Task[None] | None = None
+    control = arcade_realtime.release
     try:
+        control.start(log_dir, room_state_store)
         logger.info(
             "Game hall is starting",
             extra={
@@ -110,6 +115,7 @@ async def lifespan(_: FastAPI):
         await resume_bot_turns()
         await resume_realtime_games()
         cleanup_task = asyncio.create_task(maintain_game_rooms())
+        await control.listen()
         logger.info(
             "Game hall is ready",
             extra={"event": "application.ready"},
@@ -132,13 +138,16 @@ async def lifespan(_: FastAPI):
                 await cleanup_task
         try:
             await close_game_engines()
-            if restored:
+            if restored and control.running:
                 for room in arcade_realtime.rooms.rooms.values():
                     if room.game_key == "deepwild":
                         await arcade_realtime.engines["deepwild"].checkpoint_async(room)
                 await persist_room_state()
         finally:
-            await close_room_state_store()
+            try:
+                await close_room_state_store()
+            finally:
+                await control.close()
         logger.info(
             "Game hall stopped",
             extra={"event": "application.stopped"},
@@ -150,6 +159,21 @@ api = FastAPI(title="Game Hall", version="0.2.0", lifespan=lifespan)
 
 @api.middleware("http")
 async def log_http_request(request: Request, call_next):
+    read = request.method in {"GET", "HEAD", "OPTIONS"}
+    # Authenticated GETs may also clean up expired SQL sessions. Drain them
+    # without making lobby polling a reason to postpone a release.
+    if not read or (request.url.path.startswith("/api/") and request.url.path != "/api/health"):
+        with arcade_realtime.release.operation(background=read) as accepted:
+            if not accepted:
+                return JSONResponse(
+                    PAUSED, status_code=503,
+                    headers={"Retry-After": "2", "X-Game-Hall-Maintenance": "1", "Cache-Control": "no-store"},
+                )
+            return await _log_http_request(request, call_next)
+    return await _log_http_request(request, call_next)
+
+
+async def _log_http_request(request: Request, call_next):
     request_id = secrets.token_hex(8)
     raw_path = request.url.path
     path = (
@@ -390,13 +414,18 @@ def delivery_policy() -> EmailPolicy:
 
 
 @api.get("/api/auth/capabilities")
-def auth_capabilities(response: Response) -> dict[str, bool]:
+def auth_capabilities(response: Response) -> dict[str, bool | int]:
     response.headers["Cache-Control"] = "no-store"
     try:
         delivery_policy()
+        email_available = True
     except HTTPException:
-        return {"emailVerification": False}
-    return {"emailVerification": True}
+        email_available = False
+    return {
+        "emailVerification": email_available,
+        "clientProtocolMin": 1,
+        "clientProtocolMax": 1,
+    }
 
 
 async def _deliver_email_challenge(challenge: EmailChallenge) -> None:
@@ -427,6 +456,11 @@ async def _deliver_email_challenge(challenge: EmailChallenge) -> None:
 
 @api.get("/api/health")
 def health() -> dict[str, str]:
+    if not arcade_realtime.release.running:
+        raise HTTPException(
+            status_code=503, detail="服务正在更新",
+            headers={"Retry-After": "2", "X-Game-Hall-Maintenance": "1", "Cache-Control": "no-store"},
+        )
     try:
         account_store().ping()
         cache_status = redis_status()
@@ -1070,25 +1104,45 @@ def match_detail(
     return {"ok": True, "match": match}
 
 
-FINGERPRINTED_ASSET = re.compile(r"/assets/[^/]+-[a-zA-Z0-9_-]{8}\.[a-zA-Z0-9]+")
 frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-assets_dir = frontend_dist / "assets"
 retired_avatar_paths = {
     f"avatars/{old}.webp": f"/avatars/{new}.webp"
     for old, new in RETIRED_AVATAR_PRESETS.items()
 }
 
-if assets_dir.exists():
-    api.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+class FrontendAssets(StaticFiles):
+    """Keep open tabs working across releases without serving stale entry pages."""
+
+    def __init__(self, current: Path, retained: str | None) -> None:
+        super().__init__(directory=current if current.is_dir() else None)
+        self.retained = StaticFiles(directory=Path(retained) / "assets") if retained else None
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        result = super().lookup_path(path)
+        if result[1] is None and self.retained and FINGERPRINTED_ASSET.fullmatch("/assets/" + path):
+            return self.retained.lookup_path(path)
+        return result
+
+
+api.mount(
+    "/assets",
+    FrontendAssets(frontend_dist / "assets", os.getenv("GAME_HALL_RELEASE_ASSETS")),
+    name="assets",
+)
 
 
 @api.get("/{path:path}", include_in_schema=False)
 async def serve_spa(path: str):
     if path in retired_avatar_paths:
         return RedirectResponse(retired_avatar_paths[path])
-    requested_file = frontend_dist / path
+    requested_file = (frontend_dist / path).resolve()
+    if not requested_file.is_relative_to(frontend_dist):
+        raise HTTPException(status_code=404)
     if path and requested_file.is_file():
         return FileResponse(requested_file)
+    if path == "assets" or requested_file.suffix:
+        raise HTTPException(status_code=404)
     index_file = frontend_dist / "index.html"
     if index_file.exists():
         return FileResponse(index_file)

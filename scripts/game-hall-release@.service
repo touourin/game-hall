@@ -1,0 +1,17 @@
+[Unit]
+Description=Game Hall release task %i
+After=network-online.target docker.service
+ConditionPathExists=/etc/game-hall-release/policy.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/game-hall
+ExecStart=/usr/bin/python3 -B -m scripts.releasectl %i
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+Nice=12
+CPUWeight=20
+IOWeight=20
+TimeoutStartSec=30min

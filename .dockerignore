@@ -1,4 +1,15 @@
 .git
+**/.git
+**/.github
+**/.env
+**/.env.*
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/*.pem
+**/*.key
+.release-assets
 .gitignore
 .DS_Store
 .env

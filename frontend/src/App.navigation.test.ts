@@ -307,3 +307,48 @@ it('offers an explicit refresh for a missing chunk without clearing the room', a
   expect(app.wrapper.text()).toContain('刷新页面')
   expect(localStorage.getItem('game-hall:arcade-session')).toBe(saved)
 })
+
+it('checks compatibility after reconnect and only suggests an update in the hall', async () => {
+  let minimum = 1
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    clientProtocolMin: minimum, clientProtocolMax: 2, emailVerification: false,
+  })))
+  const { router, wrapper, store } = await openApp('/')
+  const reconnect = mocks.socket.on.mock.calls.find(([event]) => event === 'connect')![1]
+  expect(wrapper.text()).not.toContain('版本不兼容')
+  minimum = 2
+  reconnect()
+  await flushPromises()
+  expect(wrapper.text()).toContain('版本不兼容')
+  expect(wrapper.text()).toContain('刷新页面')
+  store.membership = activeMember()
+  store.snapshot = roomSnapshot()
+  await router.push('/games/gomoku/rooms/TEST')
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('版本不兼容')
+  expect(store.snapshot?.self.id).toBe('p1')
+  await router.push('/categories/board')
+  await flushPromises()
+  expect(wrapper.text()).toContain('版本不兼容')
+  minimum = 1
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('版本不兼容')
+  expect(localStorage.getItem('game-hall:account-token')).toBe('navigation-test')
+})
+
+it('ignores a delayed maintenance probe from before a successful reconnect', async () => {
+  let finish!: (value: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  vi.stubGlobal('fetch', vi.fn((path: string) => path === '/api/health'
+    ? pending : Promise.resolve(Response.json({ emailVerification: false }))))
+  const { wrapper } = await openApp('/')
+  const emit = (name: string) => mocks.socket.on.mock.calls
+    .filter(([event]) => event === name).forEach(([, handler]) => handler())
+  emit('connect_error')
+  emit('connect')
+  finish(new Response(null, { status: 503, headers: { 'X-Game-Hall-Maintenance': '1' } }))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('游戏大厅维护中')
+  expect(wrapper.find('.hall-hub').exists()).toBe(true)
+})

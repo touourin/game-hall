@@ -51,6 +51,9 @@ DEPLOYMENT_LOCK_PATH = Path(tempfile.gettempdir()) / (
     "game-hall-deploy-"
     f"{hashlib.sha256(str(PROJECT_DIR).encode()).hexdigest()[:12]}.lock"
 )
+PRODUCTION_ROOT = Path("/opt/game-hall")
+RELEASE_LOCK_PATH = Path("/run/lock/game-hall-release.lock")
+MANAGED_MARKER = Path("/var/lib/game-hall-release/managed")
 MEMINFO_PATH = Path("/proc/meminfo")
 
 
@@ -232,23 +235,39 @@ def progress_heartbeat(
         reporter.join()
 
 
+def managed_deployment() -> bool:
+    for marker in (MANAGED_MARKER, MANAGED_MARKER.with_name("first-check.json")):
+        try:
+            marker.lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
 @contextmanager
 def deployment_lock() -> Iterator[None]:
-    with DEPLOYMENT_LOCK_PATH.open("a+", encoding="utf-8") as lock_file:
+    production = PROJECT_DIR == PRODUCTION_ROOT or managed_deployment()
+    path = RELEASE_LOCK_PATH if production else DEPLOYMENT_LOCK_PATH
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+", encoding="utf-8") as lock_file:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             lock_file.seek(0)
-            owner_pid = lock_file.read().strip()
+            owner_pid = "" if production else lock_file.read().strip()
             owner = f" (process {owner_pid})" if owner_pid else ""
             raise RuntimeError(
                 "Another game hall deployment or restart is already running"
                 f"{owner}"
             ) from error
-        lock_file.seek(0)
-        lock_file.truncate()
-        lock_file.write(f"{os.getpid()}\n")
-        lock_file.flush()
+        if managed_deployment():
+            raise RuntimeError("Managed deployment active. Use releasectl instead.")
+        if not production:
+            lock_file.seek(0)
+            lock_file.truncate()
+            lock_file.write(f"{os.getpid()}\n")
+            lock_file.flush()
         yield
 
 
@@ -825,7 +844,7 @@ def run_cli(
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         return 130
-    except (RuntimeError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 

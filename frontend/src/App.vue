@@ -48,8 +48,11 @@ import UsernameMigrationModal from './components/UsernameMigrationModal.vue'
 import UiIconButton from './components/ui/UiIconButton.vue'
 
 const SettingsModal = defineAsyncComponent(() => import('./components/SettingsModal.vue'))
+const CLIENT_PROTOCOL = 1
 const refreshRequired = ref(false)
+const incompatibleProtocol = ref(false)
 const emailAvailable = ref(false)
+let capabilitiesRequest = 0
 
 function onPreloadFailure(event: Event) {
   event.preventDefault()
@@ -57,11 +60,19 @@ function onPreloadFailure(event: Event) {
 }
 
 async function refreshCapabilities() {
+  const request = ++capabilitiesRequest
   try {
     const response = await fetch('/api/auth/capabilities', { cache: 'no-store' })
-    emailAvailable.value = response.ok && (await response.json()).emailVerification === true
+    const data = response.ok ? await response.json() : null
+    if (request !== capabilitiesRequest) return
+    emailAvailable.value = data?.emailVerification === true
+    if (data) {
+      // Servers predating negotiation speak protocol 1.
+      const { clientProtocolMin = 1, clientProtocolMax = 1 } = data
+      incompatibleProtocol.value = CLIENT_PROTOCOL < clientProtocolMin || CLIENT_PROTOCOL > clientProtocolMax
+    }
   } catch {
-    emailAvailable.value = false
+    if (request === capabilitiesRequest) emailAvailable.value = false
   }
 }
 
@@ -75,12 +86,15 @@ const accountBusy = ref(false)
 const accountError = ref<string | null>(null)
 const maintenance = ref(false)
 let nextHealthCheck = 0
+let healthCheckEpoch = 0
 
 async function checkMaintenance() {
   if (Date.now() < nextHealthCheck) return
   nextHealthCheck = Date.now() + 5000
+  const epoch = ++healthCheckEpoch
   try {
     const response = await fetch('/api/health', { cache: 'no-store' })
+    if (epoch !== healthCheckEpoch) return
     maintenance.value = response.status === 503
       && response.headers.get('X-Game-Hall-Maintenance') === '1'
   } catch {
@@ -89,7 +103,10 @@ async function checkMaintenance() {
 }
 
 function clearMaintenance() {
+  ++healthCheckEpoch
+  nextHealthCheck = 0
   maintenance.value = false
+  void refreshCapabilities()
 }
 
 function retryConnection() {
@@ -589,6 +606,14 @@ onUnmounted(() => {
   <div class="app-shell">
     <div v-if="refreshRequired && !maintenance" class="toast" role="alert">
       <span>游戏资源加载失败，请刷新页面后重试。</span>
+      <button type="button" @click="retryConnection">刷新页面</button>
+    </div>
+    <div
+      v-else-if="!maintenance && incompatibleProtocol && (route.name === 'hall' || route.name === 'category')"
+      class="toast"
+      role="alert"
+    >
+      <span>当前页面与服务器版本不兼容，请刷新后再进入游戏。</span>
       <button type="button" @click="retryConnection">刷新页面</button>
     </div>
     <main v-if="maintenance" class="maintenance-notice" role="status">
