@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
 
-from scripts.release_executor import LOCK, STATE, Cutover, execute, write_record
+from scripts.release_executor import LOCK, STATE, Cutover, execute, sync_parent, write_record
 from scripts.release_build import build, verify_image
 from scripts.release_notify import verify
 from scripts.release_source import (
@@ -192,14 +192,19 @@ class Manager:
             else:
                 path.unlink()
 
+    def automatic_ticket(self, candidate):
+        return self.state / "requests" / f"automatic-{candidate['number']}"
+
     def observe(self):
         data = self.ledger()
         rooms = status()
-        decision = {"idle": "would_release", "occupied": "waiting", "unknown": "unknown"}[rooms]
+        decision = {"idle": "would_release", "occupied": "would_skip", "unknown": "unknown"}[rooms]
         if self.blocked(data):
             decision = "paused"
         elif not data["ready"]:
             decision = "no_ready_version"
+        elif self.automatic_ticket(data["ready"]).exists():
+            decision = "manual_only"
         return {"current": data["current"], "ready": data["ready"], "rooms": rooms, "decision": decision,
                 "blocked": self.blocked(data), "in_progress": data.get("in_progress"),
                 "last": data.get("last"), "failed": data["failed"],
@@ -223,7 +228,7 @@ class Manager:
             self.event("adopted", version=candidate)
             return "adopted"
 
-    def switch(self, mode, *, issued, run=None, dry=False):
+    def switch(self, mode, *, issued, run=None, dry=False, expected=None):
         require(mode in ("automatic", "ssh", "github"), "invalid request")
         forced = mode != "automatic"
         if mode == "github":
@@ -235,6 +240,8 @@ class Manager:
             if not dry and not self.enabled(mode):
                 return "disabled"
             current, candidate = data["current"], data["ready"]
+            if expected is not None and candidate != expected:
+                return "superseded"
 
             def guard():
                 if not dry and not self.enabled(mode):
@@ -253,8 +260,13 @@ class Manager:
                 return "expired_or_denied"
             if not current or not candidate or issued < max(data.get("finished", 0), data.get("ready_at", 0)):
                 return "authorized_no_candidate" if dry else "no_ready_version"
-            if not forced and status() != "idle":
-                return "waiting"
+            if not forced:
+                rooms = status()
+                if rooms != "idle":
+                    result = f"skipped_{rooms}"
+                    if not dry:
+                        self.event(result, mode=mode, number=candidate["number"])
+                    return result
             try:
                 self.api.merged(MAIN, candidate["main"])
                 self.api.merged(COMMUNITY, candidate["community"])
@@ -273,7 +285,10 @@ class Manager:
             data["in_progress"] = operation
             store(self.file, data)
             result = execute(self.root, self.state, current, candidate, force=forced, guard=guard)
-            require(result in {"deployed", "waiting", "expired", "rolled_back", "rejected", "maintenance"},
+            if result == "waiting":
+                # The executor found a room during preflight or admission.
+                result = "skipped_occupied"
+            require(result in {"deployed", "skipped_occupied", "expired", "rolled_back", "rejected", "maintenance"},
                     "ambiguous release result")
             if result == "deployed":
                 data.update(previous=current, current=candidate, ready=None)
@@ -288,19 +303,25 @@ class Manager:
             return result
 
     def automatic(self):
-        # Only a pending, verified build wakes this service. No GitHub change polling.
-        while self.enabled("automatic") and (self.state / "managed").exists():
-            data = self.ledger()
-            if self.blocked(data) or not data["ready"]:
-                return "inactive"
-            try:
-                outcome = self.switch("automatic", issued=time.time())
-            except BlockingIOError:
-                outcome = "waiting"
-            if outcome != "waiting":
-                return outcome
-            time.sleep(20)
-        return "disabled"
+        if not self.enabled("automatic") or not (self.state / "managed").is_file():
+            return "disabled"
+        candidate = self.ledger()["ready"]
+        if not candidate:
+            return "inactive"
+        # Claim once before taking the nonblocking lock. Policy, ledger and boot
+        # events can wake this service again while the same build is still ready.
+        validate(candidate)
+        ticket = self.automatic_ticket(candidate)
+        try:
+            ticket.touch(mode=0o600, exist_ok=False)
+        except FileExistsError:
+            return "already_attempted"
+        sync_parent(ticket)
+        try:
+            return self.switch("automatic", issued=time.time(), expected=candidate)
+        except BlockingIOError:
+            self.event("skipped_busy", mode="automatic", number=candidate["number"])
+            return "skipped_busy"
 
 
 def main():
