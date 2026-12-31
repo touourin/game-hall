@@ -33,6 +33,7 @@ const manifestFields = new Set([
   'category',
   'tone',
   'roomLayout',
+  'launchMode',
   'players',
   'capabilities',
   'records',
@@ -296,6 +297,14 @@ function validateManifest(candidate, entry) {
 
   const records = assertObject(manifest.records, `${entry.id}/records`)
   rejectUnknownFields(records, recordFields, `${entry.id}/records`)
+  if (manifest.launchMode !== undefined && !['room', 'persistent'].includes(manifest.launchMode)) {
+    throw new Error(`${entry.id}: launchMode 不符合约束`)
+  }
+  if (manifest.launchMode === 'persistent' && (
+    Object.values(capabilities).some(value => Array.isArray(value) ? value.length : value)
+    || records.scoreKind !== 'outcome' || Object.keys(manifest.defaultOptions ?? {}).length
+    || manifest.ruleLabels?.length
+  )) throw new Error(`${entry.id}: 长期游戏仅限注册账号，不支持对局功能或计分`)
   if (!scoreKinds.has(records.scoreKind)) {
     throw new Error(`${entry.id}: records.scoreKind 不符合约束`)
   }

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.app.arcade.models import ArcadePlayer, ArcadeRoom
+    from backend.app.games.persistent import PersistentSession
 
 
 class GameRuleError(ValueError):
@@ -42,3 +43,19 @@ class GameEngine(Protocol):
     def player_result(
         self, room: ArcadeRoom, player: ArcadePlayer
     ) -> tuple[str, str, bool]: ...
+
+
+class PersistentEngine(Protocol):
+    """A long-lived game has no match, spectators, or result lifecycle."""
+
+    key: str
+    name: str
+    min_players: int
+    max_players: int
+
+    def command(self, ctx: PersistentSession, action: str, payload: dict) -> Any: ...
+
+    def snapshot(self, ctx: PersistentSession) -> dict: ...
+
+
+RegisteredEngine = GameEngine | PersistentEngine

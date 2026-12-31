@@ -80,6 +80,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     const game = gameCatalogItem(to.params.gameKey)
     if (!game) return { name: 'hall', replace: true }
     if (to.name === 'game') return true
+    if (game.launchMode === 'persistent') return { name: 'game', params: { gameKey: game.key }, replace: true }
 
     const roomCode = normalizedRoomCode(to.params.roomCode)
     if (!roomCode) {

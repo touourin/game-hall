@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import PersistentGame from './components/PersistentGame.vue'
 import { WifiOff, X } from '@lucide/vue'
 import {
   clearAccountToken,
@@ -670,6 +671,14 @@ onUnmounted(() => {
         @select="openGame"
         @open-room="openRoom"
         @resume-room="resumeRoom"
+      />
+      <PersistentGame
+        v-else-if="route.name === 'game' && selectedGame?.launchMode === 'persistent'"
+        :key="selectedGame.key + account.id"
+        :game-key="selectedGame.key"
+        :guest="account.isGuest"
+        @exit="goToParent"
+        @login="logout"
       />
       <component
         :is="Component"

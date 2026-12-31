@@ -4,6 +4,7 @@ import type { GameCatalogItem } from './types/arcade'
 
 export interface GameCatalogEntry extends GameCatalogItem {
   source: GameSource
+  launchMode?: 'room' | 'persistent'
   tone: string
   category: string
 }
@@ -14,6 +15,7 @@ function catalogEntry(
   return {
     key: registration.key,
     source: registration.source,
+    launchMode: registration.launchMode,
     name: registration.catalog.name,
     players: gamePlayerLabel(registration.catalog.players),
     description: registration.catalog.description,

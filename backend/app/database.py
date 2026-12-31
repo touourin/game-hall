@@ -109,6 +109,37 @@ direct_messages = Table(
     UniqueConstraint("thread", "sender", "client_id"),
 )
 
+persistent_profiles = Table(
+    "persistent_profiles",
+    metadata,
+    Column("game_key", String(32), primary_key=True),
+    Column("account_id", String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("active_space", String(32)),
+    Column("version", Integer, nullable=False),
+    Column("data", JSON, nullable=False),
+)
+
+persistent_spaces = Table(
+    "persistent_spaces",
+    metadata,
+    Column("id", String(32), primary_key=True),
+    Column("game_key", String(32), nullable=False),
+    Column("owner", String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("name", String(64), nullable=False),
+    Column("code", String(6), nullable=False),
+    UniqueConstraint("game_key", "code"),
+)
+
+persistent_members = Table(
+    "persistent_members",
+    metadata,
+    Column("space_id", String(32), ForeignKey("persistent_spaces.id", ondelete="CASCADE"), primary_key=True),
+    Column("account_id", String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("ordinal", Integer, nullable=False),
+    UniqueConstraint("space_id", "ordinal"),
+    Index("ix_persistent_members_account", "account_id"),
+)
+
 account_sessions = Table(
     "account_sessions",
     metadata,

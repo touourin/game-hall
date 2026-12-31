@@ -1,5 +1,6 @@
 export { usePluginGameActions } from './actions'
 export type { PluginGameActions } from './actions'
+export type { PersistentClient } from './persistent'
 
 export { formatPluginDuration, formatPluginScore } from './formatting'
 export { usePluginFullscreen } from './fullscreen'

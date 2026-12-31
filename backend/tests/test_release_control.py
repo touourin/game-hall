@@ -399,3 +399,17 @@ async def test_recovery_rejects_a_changed_sql_checkpoint(monkeypatch):
     engine.saves.get.return_value["packet"] = "unexpected"
     assert not (await candidate.release.command("verify", seal))["ok"]
     assert not candidate.release.running and transport.waits == 1
+
+
+async def test_active_persistent_game_blocks_release_but_saved_progress_does_not(monkeypatch):
+    from backend.app.arcade.persistent import Presence
+
+    rt, _ = await runtime(monkeypatch)
+    rt.persistent.connections["open"] = Presence("plugin-office", "player", "office")
+    assert not rt.release.status()["idle"]
+    assert await rt.release.command("prepare", {}) == BUSY
+    rt.persistent.connections.clear()
+    with rt.release.operation() as admitted:
+        assert admitted and not rt.release.status()["idle"]
+    assert rt.release.status()["idle"]
+    assert (await rt.release.command("prepare", {}))["receipt"]["rooms"] == 0

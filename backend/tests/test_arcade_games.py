@@ -275,7 +275,7 @@ def test_avalon_waiting_room_shows_settings_without_dealing_roles() -> None:
 
 @pytest.mark.parametrize(
     "game_key",
-    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled"],
+    [game.key for game in GAME_REGISTRATIONS if game.availability == "enabled" and game.launch_mode == "room"],
 )
 def test_every_enabled_game_can_render_an_exact_player_spectator_view(
     game_key: str, monkeypatch: pytest.MonkeyPatch
