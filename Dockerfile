@@ -274,6 +274,11 @@ FROM node:24-bookworm-slim AS deepwild-node
 
 FROM application-runtime AS runtime
 
+ARG MAIN_REVISION
+ARG COMMUNITY_REVISION
+LABEL org.opencontainers.image.revision="${MAIN_REVISION}" \
+      net.game-hall.community="${COMMUNITY_REVISION}"
+
 ARG ENABLE_PIKAFISH_AI
 ARG ENABLE_KATAGO_AI
 ARG ENABLE_DOUZERO_AI

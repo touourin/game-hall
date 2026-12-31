@@ -120,6 +120,15 @@ async def restore_room_state() -> None:
         return
     restored = snapshot_rooms(state)
     restored_at = datetime.now(timezone.utc)
+    if room_state_store.seal:
+        # A sealed generation already contains the exact disconnect times and
+        # game checkpoints. Do not run legacy repairs or rewrite it on startup.
+        control = arcade_realtime.release
+        if control.store is not room_state_store:
+            raise RuntimeError("A sealed hall requires release control")
+        control.phase = "restoring"
+        arcade_realtime.rooms.restore_rooms(restored, now=restored_at)
+        return
     await run_db(prepare_rooms, restored, room_state_store.first_restore_at or restored_at)
     arcade_realtime.rooms.restore_rooms(restored, now=datetime.now(timezone.utc))
     room_state_store.ready = True
@@ -159,21 +168,31 @@ async def close_game_engines() -> None:
 async def maintain_game_rooms() -> None:
     while True:
         await asyncio.sleep(1)
-        try:
-            await arcade_realtime.maintain()
-        except Exception:
-            logger.exception(
-                "Room maintenance iteration failed",
-                extra={"event": "maintenance.failed"},
-            )
-        try:
-            await persist_room_state()
-        except Exception:
-            logger.exception("Room persistence failed", extra={"event": "room.save_failed"})
+        with arcade_realtime.release.operation(background=True) as accepted:
+            if not accepted:
+                continue
+            try:
+                await arcade_realtime.maintain()
+            except Exception:
+                logger.exception(
+                    "Room maintenance iteration failed",
+                    extra={"event": "maintenance.failed"},
+                )
+            try:
+                await persist_room_state()
+            except Exception:
+                logger.exception("Room persistence failed", extra={"event": "room.save_failed"})
 
 
 @sio.event
 async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
+    with arcade_realtime.release.operation(background=True) as accepted:
+        if not accepted:
+            return False
+        return await _connect(sid, auth)
+
+
+async def _connect(sid: str, auth: Any) -> bool | None:
     token = auth.get("token") if isinstance(auth, dict) else None
     if not verify_access_token(token):
         logger.warning(
@@ -219,7 +238,9 @@ async def connect(sid: str, environ: dict, auth: Any) -> bool | None:
 
 @sio.event
 async def disconnect(sid: str, reason: str) -> None:
-    await arcade_realtime.on_disconnect(sid)
+    with arcade_realtime.release.operation(disconnect=True) as accepted:
+        if accepted:
+            await arcade_realtime.on_disconnect(sid)
 
 
 async def replace_account_session_connections(account_id: str) -> int:

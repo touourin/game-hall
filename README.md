@@ -171,6 +171,8 @@ docker compose run --rm --no-deps app python -m backend.app.room_state init-empt
 已运行的实例如遇快照缺失、损坏或读取失败，必须保留维护状态，先排查数据库、卷与版本。
 不要通过初始化空大厅来恢复访问。正常发布和重启无需再次初始化。
 
+已启用双仓自动部署的服务器请使用[自动部署操作手册](docs/RELEASE.md)，通过 `releasectl status` 确认当前版本。以下命令适用于未接管的服务器。
+
 日常只需要重启现有应用或应用入口时，使用轻量模式；它不会拉取代码、构建镜像或重启 MySQL 和 Redis，但会应用 `.env` 中最新的 HTTP/HTTPS 配置：
 
 ```bash

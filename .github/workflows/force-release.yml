@@ -1,0 +1,55 @@
+name: Request immediate release
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_disconnect:
+        description: 确认立即发布最新就绪版本，会中断在线玩家的连接
+        type: boolean
+        default: false
+        required: true
+
+permissions: {}
+jobs:
+  confirm:
+    name: Confirm disconnection
+    if: github.repository == 'touourin/game-hall' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - name: Confirm interruption and verify write access
+        shell: bash
+        env:
+          CONFIRMED: ${{ inputs.confirm_disconnect }}
+          ACTOR_TYPE: ${{ github.event.sender.type }}
+          TRIGGER: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$ACTOR_TYPE" = User
+          test "$GITHUB_ACTOR" = "$TRIGGER"
+          test "$CONFIRMED" = true
+          gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" |
+            jq -e '.permission == "write" or .permission == "admin"'
+
+  force:
+    name: Force release
+    needs: confirm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Request immediate release of the newest ready version
+        shell: bash
+        run: |
+          endpoint=https://departedspirit.com/_deploy/notify
+          opts=(-fsS --retry 2 --retry-delay 3 --retry-all-errors --connect-timeout 6 --max-time 18)
+          token=$(curl "${opts[@]}" -G --data-urlencode "audience=$endpoint" \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" |
+            jq -er '.value | select(type == "string" and length > 0)')
+          echo "::add-mask::$token"
+          code=$(curl "${opts[@]}" -o /dev/null -w '%{http_code}' --data '' \
+            -H "Authorization: Bearer $token" "$endpoint")
+          [[ "$code" == 202 || "$code" == 200 ]]

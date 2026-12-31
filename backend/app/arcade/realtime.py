@@ -21,6 +21,7 @@ from backend.app.accounts import account_store
 from backend.app.db_async import run_db
 from backend.app.games.registry import build_engine_registry, game_registration
 from backend.app.logging_config import bind_game_context, reset_game_context
+from backend.app.release_control import PAUSED, ReleaseControl
 
 from .admission import can_invite_friends, watch_restriction
 from .models import ArcadeGameRequestKind, ArcadePlayer, ArcadeRoom, ArcadeSpectator
@@ -230,6 +231,7 @@ class ArcadeRealtime:
             tuple[str, str], deque[float]
         ] = defaultdict(deque)
         self.closing = False
+        self.release = ReleaseControl(self)
 
     def bind(self, sio: socketio.AsyncServer) -> None:
         self.sio = sio
@@ -328,7 +330,14 @@ class ArcadeRealtime:
             finally:
                 reset_game_context(tokens)
 
-        sio.on(event_name)(logged_handler)
+        @wraps(handler)
+        async def admitted(sid: str, *args):
+            with self.release.operation(background=event_name in {"arcade:list", "arcade:membership"}) as accepted:
+                if not accepted:
+                    return PAUSED.copy()
+                return await logged_handler(sid, *args)
+
+        sio.on(event_name)(admitted)
 
     async def _event_log_context(
         self, sid: str, raw_data: Any
@@ -1275,6 +1284,7 @@ class ArcadeRealtime:
     def _can_run(self, room: ArcadeRoom) -> bool:
         return (
             not self.closing
+            and self.release.running
             and self.rooms.rooms.get(room.code) is room
             and room.has_online_humans
         )

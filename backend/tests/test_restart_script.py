@@ -596,6 +596,26 @@ def test_deployment_lock_rejects_overlapping_runs(monkeypatch, tmp_path) -> None
                 pytest.fail("overlapping deployment unexpectedly acquired the lock")
 
 
+def test_production_restart_shares_release_lock_and_refuses_managed_mode(
+    monkeypatch, tmp_path,
+) -> None:
+    restart = load_restart_script()
+    monkeypatch.setattr(restart, "PRODUCTION_ROOT", restart.PROJECT_DIR)
+    monkeypatch.setattr(restart, "RELEASE_LOCK_PATH", tmp_path / "shared.lock")
+    monkeypatch.setattr(restart, "MANAGED_MARKER", tmp_path / "managed")
+    with restart.deployment_lock():
+        assert restart.RELEASE_LOCK_PATH.is_file()
+        with pytest.raises(RuntimeError, match="already running"):
+            with restart.deployment_lock():
+                pytest.fail("overlapping production restart")
+    for marker in (restart.MANAGED_MARKER, tmp_path / "first-check.json"):
+        marker.touch()
+        with pytest.raises(RuntimeError, match="releasectl"):
+            with restart.deployment_lock():
+                pytest.fail("legacy restart in managed mode")
+        marker.unlink()
+
+
 def test_deployment_builds_validates_then_restarts(monkeypatch) -> None:
     restart = load_restart_script()
     calls: list[str] = []

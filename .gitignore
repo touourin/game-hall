@@ -19,6 +19,7 @@ __pycache__/
 htmlcov/
 .data/
 .maintenance/
+.release-assets/
 
 # Node.js and Vue artifacts
 node_modules/

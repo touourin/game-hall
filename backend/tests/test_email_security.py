@@ -250,7 +250,8 @@ def test_public_capabilities_and_old_client_errors_do_not_expose_smtp(monkeypatc
     monkeypatch.delenv("SMTP_PASS", raising=False)
     client = TestClient(api)
     res = client.get("/api/auth/capabilities")
-    assert res.json() == {"emailVerification": False}
+    protocol = {"clientProtocolMin": 1, "clientProtocolMax": 1}
+    assert res.json() == {"emailVerification": False, **protocol}
     assert res.headers["Cache-Control"] == "no-store"
     for path, body in [
         ("register/email/code", {"email": "player@example.com"}),
@@ -261,6 +262,6 @@ def test_public_capabilities_and_old_client_errors_do_not_expose_smtp(monkeypatc
         assert failure.status_code == 503 and "SMTP" not in failure.text
     monkeypatch.setenv("SMTP_USER", "user@example.com")
     monkeypatch.setenv("SMTP_PASS", "dummy")
-    assert client.get("/api/auth/capabilities").json() == {"emailVerification": True}
+    assert client.get("/api/auth/capabilities").json() == {"emailVerification": True, **protocol}
     monkeypatch.setenv("SMTP_PORT", "invalid")
-    assert client.get("/api/auth/capabilities").json() == {"emailVerification": False}
+    assert client.get("/api/auth/capabilities").json() == {"emailVerification": False, **protocol}

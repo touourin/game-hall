@@ -1,0 +1,9 @@
+[Unit]
+Description=Build notified Game Hall versions
+
+[Path]
+PathExistsGlob=/var/lib/game-hall-release/queue/*.json
+Unit=game-hall-release@build.service
+
+[Install]
+WantedBy=multi-user.target

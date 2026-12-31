@@ -1,0 +1,17 @@
+# Managed releases use a preloaded digest. Never build or fetch in the cutover.
+services:
+  migrate:
+    image: ${GAME_HALL_RELEASE_IMAGE:?Set GAME_HALL_RELEASE_IMAGE to a verified digest}
+    pull_policy: never
+    user: "10001:10001"
+  app:
+    image: ${GAME_HALL_RELEASE_IMAGE:?Set GAME_HALL_RELEASE_IMAGE to a verified digest}
+    build: !reset null
+    pull_policy: never
+    # The executor promotes only a verified, healthy writer to unless-stopped.
+    restart: "no"
+    environment:
+      GAME_HALL_RELEASE_CONTROL: "1"
+      GAME_HALL_RELEASE_ASSETS: /var/lib/game-hall/release-assets
+    volumes:
+      - ./.release-assets:/var/lib/game-hall/release-assets:ro

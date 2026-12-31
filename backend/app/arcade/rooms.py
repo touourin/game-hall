@@ -332,6 +332,21 @@ class ArcadeRoomManager:
     ) -> tuple[ArcadeRoom, ArcadePlayer] | None:
         return self._seats.get(account_id)
 
+    @property
+    def has_seats(self) -> bool:
+        return bool(self._seats)
+
+    def validate_seats(self) -> None:
+        count = 0
+        for room in self.rooms.values():
+            for player in room.human_players:
+                seat = self._seats.get(player.account_id)
+                if not seat or seat[0] is not room or seat[1] is not player:
+                    raise RuntimeError("Missing or inconsistent account seat")
+                count += 1
+        if count != len(self._seats):
+            raise RuntimeError("Orphaned account seat")
+
     def restore_rooms(self, rooms: dict[str, ArcadeRoom], *, now: datetime) -> None:
         """Discard abandoned snapshots before rebuilding the account index."""
         active: dict[str, ArcadeRoom] = {}

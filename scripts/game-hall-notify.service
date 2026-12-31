@@ -1,0 +1,25 @@
+[Unit]
+Description=Game Hall GitHub Actions notification receiver
+After=network-online.target
+
+[Service]
+User=game-hall-notify
+WorkingDirectory=/opt/game-hall
+ExecStart=/usr/bin/python3 -B -m scripts.release_notify
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=128M
+ReadWritePaths=/opt/game-hall/.maintenance/notify /var/lib/game-hall-notify/inbox /var/lib/game-hall-notify/seen
+
+[Install]
+WantedBy=multi-user.target

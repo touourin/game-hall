@@ -17,6 +17,15 @@
 
 {$HTTPS_DOMAIN} {
 	encode zstd gzip
+	@notify path /_deploy/notify
+	handle @notify {
+		request_body {
+			max_size 1KB
+		}
+		reverse_proxy unix//etc/game-hall/notify/notify.sock {
+			header_up -Cookie
+		}
+	}
 	@paused file {
 		root /etc/game-hall
 		try_files /enabled
