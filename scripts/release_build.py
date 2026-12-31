@@ -111,6 +111,10 @@ def build(main: str, community: str, number: int) -> dict:
     settings = read_dotenv(ROOT / ".env")
     flags = {key: settings.get(key) or "1" for key in AI}
     require(all(value in ("0", "1") for value in flags.values()), "invalid AI setting")
+    # Compose passes an explicit empty argument. Omitting it invalidates the compiler cache.
+    mirror = settings.get("COMMUNITY_APT_MIRROR") or ""
+    require(not mirror or re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9_./-]*)?", mirror),
+            "invalid community mirror")
     disk = _run("docker", "info", "--format", "{{.DockerRootDir}}", capture=True)
     with TemporaryDirectory(prefix="game-hall-build-") as directory:
         env = dict(ENV, HOME=directory)
@@ -128,12 +132,13 @@ def build(main: str, community: str, number: int) -> dict:
         require(shutil.disk_usage(disk).free >= MIN_FREE, "insufficient build space")
         name = "game-hall-check-" + uuid4().hex
         temporary = f"{IMAGE}:{name}"
-        flags.update(MAIN_REVISION=main, COMMUNITY_REVISION=community, FRONTEND_BUILD_VALIDATION="0")
+        flags.update(MAIN_REVISION=main, COMMUNITY_REVISION=community, FRONTEND_BUILD_VALIDATION="0",
+                     COMMUNITY_APT_MIRROR=mirror)
         _run("docker", "buildx", "build", "--load", "--platform=linux/amd64",
              "--resource=memory=3g", "--resource=cpu-quota=100000",
              "--label", "org.opencontainers.image.source=" + SOURCE,
              *(f"--build-arg={k}={v}" for k, v in flags.items()),
-             "--tag", temporary, ".", cwd=context, timeout=1800, env=env)
+             "--tag", temporary, ".", cwd=context, timeout=3600, env=env)
         try:
             info = _inspect(temporary)
             image_id = info["Id"]
